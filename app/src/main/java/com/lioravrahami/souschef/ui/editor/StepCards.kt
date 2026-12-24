@@ -176,7 +176,8 @@ private fun ChipView(chip: Chip) {
 /** "flour 240 g · 2 cups". When the name is long, the amount moves to the next line in one piece. */
 private fun Chip.sentence() = buildAnnotatedString {
     if (name.isNotEmpty()) append(isolated(name) + " ")
-    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(if (value.length <= SHORT) value.unbroken() else value.split(" · ").joinToString(" · ") { it.unbroken() }) }
+    val amount = if (value.length <= SHORT) value.unbroken() else value.split(" · ").joinToString(" · ") { it.unbroken() }
+    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(amount) }
 }
 
 /** This many characters fit into one line of a card, even in large letters. */

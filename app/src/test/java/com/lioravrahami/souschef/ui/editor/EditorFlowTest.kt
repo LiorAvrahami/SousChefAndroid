@@ -1,6 +1,7 @@
 package com.lioravrahami.souschef.ui.editor
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -23,8 +24,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.Shots
 import com.lioravrahami.souschef.core.model.Step
-import com.lioravrahami.souschef.show
 import com.lioravrahami.souschef.ui.TestTags
+import com.lioravrahami.souschef.ui.theme.SousChefTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,8 +45,13 @@ class EditorFlowTest {
     private var saved: String? = null
     private var hasLeft = false
 
-    private fun openEditor(recipeId: String? = null) = rule.show {
-        EditorScreen(app, recipeId, versionId = null, onSaved = { saved = it }, onBack = { hasLeft = true })
+    /** Without the rule, which can do this only once: turning the phone needs it twice. */
+    private fun openEditor(recipeId: String? = null) {
+        rule.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                SousChefTheme { EditorScreen(app, recipeId, versionId = null, onSaved = { saved = it }, onBack = { hasLeft = true }) }
+            }
+        }
     }
 
     private fun waitFor(matcher: SemanticsMatcher) = rule.waitUntil(15_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
