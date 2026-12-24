@@ -67,7 +67,7 @@ internal fun RunCard(run: NotebookEntry.Run, onOpen: () -> Unit, modifier: Modif
 private fun WhatWasDifferent(run: NotebookEntry.Run) {
     val style = MaterialTheme.typography.bodyMedium
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         run.version?.let { Text("Cooked as “${isolated(it)}”", style = style) }
         run.differences?.take(MOST_DIFFERENCES)?.forEach { Text(it.inWords(), style = style) }
         val more = (run.differences?.size ?: 0) - MOST_DIFFERENCES

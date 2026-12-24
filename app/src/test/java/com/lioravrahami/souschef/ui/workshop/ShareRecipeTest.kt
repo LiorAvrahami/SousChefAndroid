@@ -1,6 +1,8 @@
 package com.lioravrahami.souschef.ui.workshop
 
 import com.lioravrahami.souschef.core.model.Step
+import com.lioravrahami.souschef.core.recipe.CookPage
+import com.lioravrahami.souschef.core.recipe.CookPlanner
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import org.junit.Assert.assertEquals
@@ -25,7 +27,9 @@ class ShareRecipeTest {
 
         val pasted = RecipeText.parsePasted(plainRecipe("Microwaved Rice", rice, "", AmountFormatter()))
         assertEquals("Microwaved Rice", pasted.name)
-        assertEquals(RecipeText.values(rice), RecipeText.values(pasted.steps))
+        val same = CookPlanner.plan(pasted.steps)
+        assertEquals(CookPlanner.plan(rice).gather, same.gather)
+        assertEquals("the timer as well", listOf(900), same.pages.filterIsInstance<CookPage.Wait>().map { it.seconds })
     }
 
     @Test

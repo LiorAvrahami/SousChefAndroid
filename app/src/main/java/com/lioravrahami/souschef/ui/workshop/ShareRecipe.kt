@@ -58,7 +58,7 @@ internal fun plainRecipe(name: String, steps: List<Step>, notes: String, formatt
     val needed = CookPlanner.plan(steps, formatter = formatter).gather.map { card ->
         "- ${card.name}: ${card.view.primary}" + card.view.secondary?.let { " ($it)" }.orEmpty()
     }
-    val hebrew = (method + name).joinToString("").let { text -> text.count { it in '\u05D0'..'\u05EA' } > text.count { it in 'a'..'z' || it in 'A'..'Z' } }
+    val hebrew = isHebrew(name + method.joinToString(""))
     return buildString {
         appendLine(name)
         if (needed.isNotEmpty()) {
@@ -71,11 +71,15 @@ internal fun plainRecipe(name: String, steps: List<Step>, notes: String, formatt
     }.trim()
 }
 
+private fun isHebrew(text: String) = text.count { it in HEBREW } > text.count { it in 'a'..'z' || it in 'A'..'Z' }
+
+private val HEBREW = '\u05D0'..'\u05EA'
+
 /** "Add 1¾ cups water", with every amount the way the app shows it. Hebrew units stay as they were written. */
 private fun sentence(step: Step, stepIndex: Int, amounts: List<Amount>, formatter: AmountFormatter): String {
     if (step !is Step.Text) return RecipeText.plain(step, stepIndex, amounts)
     return amounts.filter { it.stepIndex == stepIndex }.asReversed().fold(step.text) { text, amount ->
-        val written = if (amount.unit.any { it in '\u05D0'..'\u05EA' }) "${AmountFormatter.number(amount.value)} ${amount.unit}"
+        val written = if (amount.unit.any { it in HEBREW }) "${AmountFormatter.number(amount.value)} ${amount.unit}"
         else formatter.view(amount.value, amount.unit, amount.name).written
         amount.span?.let { text.replaceRange(it, written) } ?: text
     }

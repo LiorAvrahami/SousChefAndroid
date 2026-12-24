@@ -81,7 +81,9 @@ internal object WorkshopSamples {
         otherVersion = null,
     )
 
-    val baseline = NextExperiment(ExperimentPlan("v", emptyList(), "", PlanKind.BASELINE), emptyList(), null)
+    val baseline = NextExperiment(
+        ExperimentPlan("v", emptyList(), "First cook it as it is, so that there is something to compare with.", PlanKind.BASELINE), emptyList(), null,
+    )
     val nothingToTry = NextExperiment(ExperimentPlan("v", emptyList(), "Every amount of this recipe is fixed.", PlanKind.NOTHING_TO_TRY), emptyList(), null)
 
     val notebook = listOf(

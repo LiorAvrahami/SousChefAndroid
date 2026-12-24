@@ -31,7 +31,13 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Where things are in the picture of an amount: the amount from left to right, the score from bottom to top. */
-internal class CurveFrame(curve: Picture.Curve, private val left: Float, private val right: Float, private val top: Float, private val bottom: Float) {
+internal class CurveFrame(
+    curve: Picture.Curve,
+    private val left: Float,
+    private val right: Float,
+    private val top: Float,
+    private val bottom: Float,
+) {
     private val from = curve.insight.x.first()
     private val to = curve.insight.x.last()
 
@@ -65,23 +71,20 @@ internal fun KnobCurve(curve: Picture.Curve, modifier: Modifier = Modifier) {
             val frame = CurveFrame(curve, inset, size.width - inset, now.size.height + 6.dp.toPx(), size.height - inset)
             val ticks = frame.ticks.map { it to measurer.measure("$it", style) }
             val insight = curve.insight
-            val line = Path().apply {
-                insight.x.forEachIndexed { i, x -> Offset(frame.x(x), frame.y(insight.mean[i])).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
-            }
-            val band = Path().apply {
-                insight.x.forEachIndexed { i, x -> Offset(frame.x(x), frame.y(insight.high[i])).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
-                insight.x.indices.reversed().forEach { lineTo(frame.x(insight.x[it]), frame.y(insight.low[it])) }
-                close()
-            }
+            fun points(scores: List<Double>) = insight.x.zip(scores) { x, score -> Offset(frame.x(x), frame.y(score)) }
+            val line = pathThrough(points(insight.mean))
+            val band = pathThrough(points(insight.high) + points(insight.low).asReversed())
             onDrawBehind {
                 val top = now.size.height + 4.dp.toPx()
-                val zone = frame.x(insight.sweetFrom)
-                drawRoundRect(
-                    colors.sweetSpot,
-                    topLeft = Offset(zone, top),
-                    size = Size((frame.x(insight.sweetTo) - zone).coerceAtLeast(6.dp.toPx()), size.height - top),
-                    cornerRadius = CornerRadius(8.dp.toPx()),
-                )
+                if (curve.showBest) {
+                    val zone = frame.x(insight.sweetFrom)
+                    drawRoundRect(
+                        colors.sweetSpot,
+                        topLeft = Offset(zone, top),
+                        size = Size((frame.x(insight.sweetTo) - zone).coerceAtLeast(6.dp.toPx()), size.height - top),
+                        cornerRadius = CornerRadius(8.dp.toPx()),
+                    )
+                }
                 ticks.forEach { (tick, label) ->
                     val y = frame.y(tick.toDouble())
                     drawLine(colors.grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
@@ -89,7 +92,8 @@ internal fun KnobCurve(curve: Picture.Curve, modifier: Modifier = Modifier) {
                 }
                 clipRect(top = top) { drawPath(band, colors.band) }
                 val today = frame.x(curve.today)
-                drawLine(colors.today, Offset(today, top), Offset(today, size.height), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+                val dashes = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+                drawLine(colors.today, Offset(today, top), Offset(today, size.height), 1.5.dp.toPx(), pathEffect = dashes)
                 drawText(now, topLeft = Offset((today - now.size.width / 2f).coerceIn(0f, size.width - now.size.width), 0f))
                 drawPath(line, colors.line, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 frame.dots.forEach { run(Offset(frame.x(it.amount), frame.y(it.score)), colors) }
@@ -99,6 +103,10 @@ internal fun KnobCurve(curve: Picture.Curve, modifier: Modifier = Modifier) {
 }
 
 internal val CurveHeight = 136.dp
+
+private fun pathThrough(points: List<Offset>) = Path().apply {
+    points.forEachIndexed { i, point -> if (i == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y) }
+}
 
 private class CurveColors(val line: Color, val band: Color, val sweetSpot: Color, val run: Color, val today: Color, val grid: Color, val card: Color)
 

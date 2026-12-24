@@ -167,7 +167,13 @@ internal sealed interface Picture {
     data object Pending : Picture
 
     /** The predicted score over the range, and what really happened. */
-    data class Curve(val insight: KnobInsight, val today: Double, val dots: List<Dot>) : Picture
+    data class Curve(
+        val insight: KnobInsight,
+        val today: Double,
+        val dots: List<Dot>,
+        /** False when the best amount could be anywhere: a zone as wide as the picture would say nothing. */
+        val showBest: Boolean = true,
+    ) : Picture
 }
 
 /** A real run: so much was used, and this was its score. */

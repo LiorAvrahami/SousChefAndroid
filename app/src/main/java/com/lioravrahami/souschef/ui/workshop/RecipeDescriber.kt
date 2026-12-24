@@ -3,6 +3,7 @@ package com.lioravrahami.souschef.ui.workshop
 import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.Insight
 import com.lioravrahami.souschef.core.model.Knob
+import com.lioravrahami.souschef.core.model.KnobInsight
 import com.lioravrahami.souschef.core.model.LabChange
 import com.lioravrahami.souschef.core.model.LabNote
 import com.lioravrahami.souschef.core.model.RecipeDetails
@@ -118,9 +119,9 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         .sortedByDescending { it.tuning }
 
     private fun describe(knob: Knob, amount: Amount, insight: Insight?): Tweak {
-        val runs = details.doneTrials.size
-        // A curve in another unit belongs to the recipe before it was edited; the new one is on its way.
-        val learned = insight?.knobs?.firstOrNull { it.knobId == knob.id && it.x.size > 1 && amount.value in it.x.first()..it.x.last() }
+        val hasRuns = details.doneTrials.isNotEmpty()
+        val curve = insight?.knobs?.firstOrNull { it.knobId == knob.id && it.fits(amount) }?.takeIf { hasRuns }
+        val verdict = curve?.verdict(amount.value) ?: Verdict.UNKNOWN
         return Tweak(
             amount = amount,
             name = knob.name.replaceFirstChar { it.uppercase() },
@@ -131,19 +132,20 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
             reason = knob.reason.trim(),
             story = when {
                 !knob.tuning -> "Experiments never change it."
-                runs == 0 -> Verdict.UNKNOWN.inWords(amount, "")
-                learned != null -> learned.verdict(amount.value).inWords(amount, inShort(snapped(learned.peak, amount), amount))
-                insight == null -> "Let me think …"
-                else -> Verdict.UNKNOWN.inWords(amount, "")
+                hasRuns && insight == null -> "Let me think …"
+                else -> verdict.inWords(amount, peak = curve?.let { inShort(snapped(it.peak, amount), amount) }.orEmpty())
             },
             picture = when {
-                !knob.tuning || runs == 0 -> Picture.None
-                learned != null -> Picture.Curve(learned, amount.value, dots(knob, amount))
-                insight == null -> Picture.Pending
+                !knob.tuning -> Picture.None
+                hasRuns && insight == null -> Picture.Pending
+                curve != null -> Picture.Curve(curve, amount.value, dots(knob, amount), showBest = verdict != Verdict.UNKNOWN)
                 else -> Picture.None
             },
         )
     }
+
+    /** A curve in another unit belongs to the recipe before it was edited; the new one is on its way. */
+    private fun KnobInsight.fits(amount: Amount) = x.size > 1 && amount.value in x.first()..x.last()
 
     private fun range(knob: Knob, amount: Amount): TweakRange {
         val range = Knobs.range(knob, amount.value)

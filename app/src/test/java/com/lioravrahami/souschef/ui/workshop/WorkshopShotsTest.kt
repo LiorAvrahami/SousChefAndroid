@@ -239,6 +239,20 @@ class WorkshopShotsTest(private val phone: String, private val qualifiers: Strin
         save("20-hebrew")
     }
 
+    /** Android would mirror everything: "g 440", and a chart that begins at the oldest run. */
+    @Test
+    fun aPhoneInHebrew() {
+        RuntimeEnvironment.setQualifiers("iw-ldrtl-$qualifiers")
+        rule.activityRule.scenario.recreate()
+        rule.show { RecipePages(riceRecipe, AmountFormatter(), actions, onBack = {}) }
+        save("22-hebrew-phone")
+        rule.onNodeWithTag(TestTags.SCORE_CHART).performTouchInput { click(Offset(width - 12.dp.toPx(), height * 0.8f)) }
+        assertEquals(listOf("open run12"), done)
+        press("Tweaks")
+        scrollTo(hasText("300 g"))
+        save("23-hebrew-phone-tweaks")
+    }
+
     @Test
     fun range() {
         show {

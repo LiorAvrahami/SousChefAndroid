@@ -89,16 +89,13 @@ private fun NextCard(next: NextExperiment?, actions: ExperimentsActions, onTweak
         }
         PlanKind.BASELINE -> SousCard(color = teal) {
             Text("First, your recipe as it is", style = MaterialTheme.typography.headlineSmall)
-            Text(
-                "I need to know how it tastes today. Cook it normally and rate it; after that the experiments begin.",
-                style = MaterialTheme.typography.bodyLarge,
-            )
+            Text(next.plan.why, style = MaterialTheme.typography.bodyLarge)
             BigButton("Cook it", { actions.cook(experiment = false) }, Modifier.padding(top = 8.dp), icon = SousIcons.Cook)
             BigButton("I know how it tastes", actions::addRun, role = ButtonRole.QUIET)
         }
         PlanKind.NOTHING_TO_TRY -> SousCard(color = teal) {
             Text("Nothing to try", style = MaterialTheme.typography.headlineSmall)
-            Text(next.plan.why.ifBlank { "Every amount of this recipe is fixed." }, style = MaterialTheme.typography.bodyLarge)
+            Text(next.plan.why, style = MaterialTheme.typography.bodyLarge)
             BigButton("Choose what may change", onTweaks, Modifier.padding(top = 8.dp), role = ButtonRole.QUIET)
         }
         PlanKind.EXPERIMENT, PlanKind.REQUESTED -> ExperimentCard("Next experiment", next.plan, next.changes) {

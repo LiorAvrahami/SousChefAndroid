@@ -66,7 +66,13 @@ internal class RangeSteps(private val amount: Amount, floor: Double? = null) {
 /** How far may experiments go with this amount? */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RangeSheet(tweak: Tweak, formatter: AmountFormatter, onSave: (low: Double, high: Double) -> Unit, onUsual: () -> Unit, onDismiss: () -> Unit) {
+internal fun RangeSheet(
+    tweak: Tweak,
+    formatter: AmountFormatter,
+    onSave: (low: Double, high: Double) -> Unit,
+    onUsual: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -119,17 +125,18 @@ private fun Stepper(
     move: (from: Double, up: Boolean) -> Double,
     onChange: (Double) -> Unit,
 ) {
+    val type = MaterialTheme.typography
     val view = formatter.view(value, amount.unit, amount.name)
     val less = move(value, false)
     val more = move(value, true)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(title, style = type.titleMedium)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StepButton("−", "$title: less", enabled = less != value) { onChange(less) }
             Column(Modifier.weight(1f).heightIn(min = 76.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-                Text(view.primary, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                Text(view.primary, style = type.headlineMedium, textAlign = TextAlign.Center)
                 view.secondary?.let {
-                    Text(glued(it), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                    Text(glued(it), style = type.titleSmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
                 }
             }
             StepButton("+", "$title: more", enabled = more != value) { onChange(more) }

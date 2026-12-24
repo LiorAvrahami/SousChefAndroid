@@ -85,7 +85,7 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
 
     private var learned: Pair<String, Insight>? = null
 
-    /** What the runs have taught. That takes a second, so the last picture stays until something it depends on has changed and the new one is ready. */
+    /** What the runs have taught. Worked out again only when something it depends on has changed; until then the last picture stays. */
     private val insight: Flow<Insight?> = studied
         .distinctUntilChangedBy { (_, basis) -> basis }
         .mapLatest { (recipe, basis) ->

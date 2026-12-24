@@ -3,9 +3,12 @@ package com.lioravrahami.souschef.ui.workshop
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,7 +19,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -197,12 +199,13 @@ private fun OtherVersion(version: VersionLine, actions: WrittenActions) {
     var open by rememberSaveable { mutableStateOf(false) }
     QuietLink(if (open) "Hide the steps" else "Show the steps", { open = !open }, Modifier.offset(x = (-12).dp))
     if (open) Steps(version.steps)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        BigButton("Use this", { actions.useVersion(version.id) }, Modifier.weight(1f), tight = true)
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val half = Modifier.weight(1f).fillMaxHeight()
+        BigButton("Use this", { actions.useVersion(version.id) }, half, tight = true)
         BigButton(
             if (version.archived) "Bring back" else "Put away",
             { actions.putAway(version.id, away = !version.archived) },
-            Modifier.weight(1f),
+            half,
             ButtonRole.QUIET,
             tight = true,
         )
@@ -214,8 +217,8 @@ private fun Share(actions: WrittenActions) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("Share")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BigButton("As text", actions::shareText, Modifier.weight(1f), ButtonRole.QUIET, Icons.Default.Share, tight = true)
-            BigButton("As a file", actions::shareFile, Modifier.weight(1f), ButtonRole.QUIET, Icons.Default.Share, tight = true)
+            BigButton("As text", actions::shareText, Modifier.weight(1f), ButtonRole.QUIET, tight = true)
+            BigButton("As a file", actions::shareFile, Modifier.weight(1f), ButtonRole.QUIET, tight = true)
         }
         Text(
             "The file also holds all runs and scores, for Sous Chef on another phone.",

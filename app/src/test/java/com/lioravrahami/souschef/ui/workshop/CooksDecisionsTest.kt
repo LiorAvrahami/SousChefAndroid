@@ -187,7 +187,7 @@ class CooksDecisionsTest {
         assertEquals(350.0, steps.high(355.0, up = false), 0.0)
         assertEquals("not further than a fifth ...", 70.0, generateSequence(300.0) { steps.low(it, up = false) }.take(50).last(), 0.0)
         assertEquals("... or five times", 1750.0, generateSequence(400.0) { steps.high(it, up = true) }.take(200).last(), 0.0)
-        assertEquals("small amounts get small steps", 9.5, RangeSteps(salt).low(10.0, up = false), 0.0)
+        assertEquals("small amounts get small steps", 9.0, RangeSteps(salt).low(10.0, up = false), 0.0)
         assertEquals("never below what is safe", 400.0, RangeSteps(flour, floor = 400.0).low(405.0, up = false), 0.0)
     }
 

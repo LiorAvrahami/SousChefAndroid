@@ -140,10 +140,10 @@ private fun Explanation(text: String) =
 
 /** All scores from the oldest to the newest, and the best so far as a staircase. A tap opens the nearest run. */
 @Composable
-internal fun ScoreChart(runs: List<ScoredRun>, onOpenRun: (trialId: String) -> Unit, modifier: Modifier = Modifier) {
+internal fun ScoreChart(runs: List<ScoredRun>, onOpenRun: (trialId: String) -> Unit) {
     val scroll = rememberScrollState(initial = Int.MAX_VALUE)
     ShowNewest(runs.size, scroll)
-    Row(modifier.fillMaxWidth().height(ChartHeight)) {
+    Row(Modifier.fillMaxWidth().height(ChartHeight)) {
         ScoreAxis(runs)
         BoxWithConstraints(Modifier.weight(1f).softEdges(scroll, MaterialTheme.colorScheme.surfaceContainerLow)) {
             Plot(runs, onOpenRun, Modifier.horizontalScroll(scroll).size(maxOf(maxWidth, ColumnWidth * runs.size), ChartHeight))
@@ -262,8 +262,11 @@ private fun Path.closedAt(bottom: Float): Path {
     }
 }
 
+/** A text and where it goes. */
+private typealias PlacedText = Pair<TextLayoutResult, Offset>
+
 /** A date under every so many runs, counted from the newest one. */
-private fun CacheDrawScope.dates(runs: List<ScoredRun>, frame: ChartFrame, measurer: TextMeasurer, style: TextStyle): List<Pair<TextLayoutResult, Offset>> {
+private fun CacheDrawScope.dates(runs: List<ScoredRun>, frame: ChartFrame, measurer: TextMeasurer, style: TextStyle): List<PlacedText> {
     val needed = measurer.measure("28 Sep", style).size.width + 14.dp.toPx()
     val every = ceil(needed / (size.width / runs.size)).toInt().coerceAtLeast(1)
     val top = size.height - BottomRoom.toPx() + 20.dp.toPx()
@@ -277,7 +280,7 @@ private fun CacheDrawScope.dates(runs: List<ScoredRun>, frame: ChartFrame, measu
 }
 
 /** Only two scores are written out: the best one and the last one. The axis is enough for the others. */
-private fun CacheDrawScope.scores(runs: List<ScoredRun>, frame: ChartFrame, measurer: TextMeasurer, style: TextStyle): List<Pair<TextLayoutResult, Offset>> {
+private fun CacheDrawScope.scores(runs: List<ScoredRun>, frame: ChartFrame, measurer: TextMeasurer, style: TextStyle): List<PlacedText> {
     val best = runs.indices.filter { !runs[it].ignored }.maxByOrNull { runs[it].score }
     return listOfNotNull(best, runs.lastIndex).distinct().map { i ->
         val label = measurer.measure(scoreText(runs[i].score), style)

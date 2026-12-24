@@ -50,7 +50,7 @@ fun RecipeScreen(
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
-    /** Leaves the page, once: a second tap while the page is already sliding away does nothing. */
+    /** Goes somewhere else, once: a second tap while this page is already on its way out does nothing. */
     fun go(leave: () -> Unit) {
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) leave()
     }
@@ -70,7 +70,7 @@ fun RecipeScreen(
                 override fun cook(experiment: Boolean) = go { onCook(experiment) }
                 override fun undo(noteId: String) = vm.undo(noteId)
                 override fun thinkAgain() = vm.thinkAgain()
-                override fun watch(url: String) = context.open(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                override fun watch(url: String) = go { context.open(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 override fun connectClaude() = go(onConnectClaude)
                 override fun hideClaudeOffer() = vm.hideClaudeOffer()
                 override fun keepWishes(text: String) = vm.keepWishes(text)
@@ -82,8 +82,8 @@ fun RecipeScreen(
                 override fun useVersion(versionId: String) = vm.useVersion(versionId)
                 override fun putAway(versionId: String, away: Boolean) = vm.putAway(versionId, away)
                 override fun keepNotes(text: String) = vm.keepNotes(text)
-                override fun shareText() = vm.shareText(context::open)
-                override fun shareFile() = vm.shareFile(context, context::open)
+                override fun shareText() = vm.shareText { go { context.open(it) } }
+                override fun shareFile() = vm.shareFile(context) { go { context.open(it) } }
                 override fun moveToTrash() = go {
                     vm.moveToTrash()
                     onBack()

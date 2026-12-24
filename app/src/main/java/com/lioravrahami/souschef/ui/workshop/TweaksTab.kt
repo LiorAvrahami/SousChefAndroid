@@ -139,14 +139,16 @@ private fun Hint(text: String, modifier: Modifier = Modifier) = Text(
 
 @Composable
 private fun Headline(state: TweaksState) {
+    val style = MaterialTheme.typography.bodyMedium.balanced()
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle("What experiments may change")
-        Text(
-            if (state.tweaks.isEmpty()) "Nothing yet: there are no amounts in this recipe. Write them into the steps, like “Add 2 cups of flour”."
-            else "Switch off what must always stay the same. ${state.outlook}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (state.tweaks.isEmpty()) {
+            Text("Nothing yet: the steps have no amounts. Write them down, like “Add 2 cups of flour”.", style = style, color = quiet)
+        } else {
+            Text("Switch off what must always stay the same.", style = style, color = quiet)
+            Text(state.outlook, style = style, color = quiet)
+        }
         if (state.tweaks.any { it.picture is Picture.Curve }) CurveLegend(Modifier.padding(top = 4.dp))
     }
 }
