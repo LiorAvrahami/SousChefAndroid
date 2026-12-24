@@ -37,6 +37,7 @@ import com.lioravrahami.souschef.show
 import com.lioravrahami.souschef.ui.TestTags
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -129,7 +130,7 @@ class RateFlowTest {
         rule.onNodeWithTag(TestTags.RATE_COMMENT).performScrollTo().performTextInput("A bit dry at the top. ")
         rule.onNodeWithText("I did something differently").performScrollTo().performClick()
         rule.onNodeWithContentDescription("More: Water").performScrollTo().performClick()
-        waitFor("instead of 400 g")
+        waitFor("instead of 400\u00A0g")
         rule.onNodeWithTag(TestTags.RATE_SAVE).assertIsEnabled().performClick()
 
         waitFor("Saved")
@@ -181,6 +182,17 @@ class RateFlowTest {
     }
 
     @Test
+    fun aPageOpenedOnARatedRunMakesUpForWhatIsMissing() {
+        past(3, score = 6.0, water = 400.0)
+        val id = details().trials.single().id
+        assertNull("the app was closed before the next experiment was planned", app.laboratory.prepared(details()))
+        trialId = id
+        rule.show { RateScreen(app, id, onDone = {}, onOpenRecipe = {}) }
+        waitFor("Saved")
+        waitFor("Next experiment")
+    }
+
+    @Test
     fun halfFinishedAnswersWaitForTheCook() {
         val id = cooked()
         open(id)
@@ -216,7 +228,7 @@ class RateFlowTest {
         val id = cooked()
         runBlocking { app.repository.updateTrial(id) { it.copy(values = it.values.dropLast(1) + 1028.0, extra = it.extra.copy(planned = it.values)) } }
         open(id)
-        rule.onNodeWithText("Microwave: 17 min instead of 15 min").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Microwave: 17\u00A0min instead of 15\u00A0min").performScrollTo().assertIsDisplayed()
         score(7f)
         rule.onNodeWithTag(TestTags.RATE_SAVE).performClick()
         waitFor("Saved")

@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
@@ -55,10 +56,12 @@ import com.lioravrahami.souschef.ui.rate.FormPage
 import com.lioravrahami.souschef.ui.rate.RunDraft
 import com.lioravrahami.souschef.ui.rate.RunFormActions
 import com.lioravrahami.souschef.ui.rate.SaveBar
-import com.lioravrahami.souschef.ui.rate.ScoreQuestion
+import com.lioravrahami.souschef.ui.rate.ScoreInContext
 import com.lioravrahami.souschef.ui.rate.TasteQuestion
-import com.lioravrahami.souschef.ui.rate.isLowScreen
+import com.lioravrahami.souschef.ui.rate.dayInFull
 import com.lioravrahami.souschef.ui.rate.isolated
+import com.lioravrahami.souschef.ui.rate.pickerDay
+import com.lioravrahami.souschef.ui.rate.shortDay
 import com.lioravrahami.souschef.ui.theme.SousTheme
 
 /** One run in detail, editable; or, with [trialId] null, a form for a cooking from memory. */
@@ -113,7 +116,6 @@ internal fun RunPage(run: RunState.Ready, draft: RunDraft, canSave: Boolean, ans
     var askDelete by rememberSaveable { mutableStateOf(false) }
     val form = run.form
     val changed = draft != run.stored
-    val scoreFirst = isLowScreen()
     val leave: () -> Unit = { if (changed) askLeave = true else actions.leave() }
     BackHandler(enabled = changed) { askLeave = true }
 
@@ -123,13 +125,19 @@ internal fun RunPage(run: RunState.Ready, draft: RunDraft, canSave: Boolean, ans
         bottomBar = { if (run.isNew || changed) SaveBar(canSave, actions::save) },
     ) { padding ->
         FormPage(padding) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(form.recipeName, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                DateCard(draft.cookedAt, actions::cookedOn)
-                if (!scoreFirst) WhatWasSpecial(run)
+            ScoreInContext(draft.score, form.marks, answers::score) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(
+                        form.recipeName,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    DateCard(draft.cookedAt, actions::cookedOn)
+                    WhatWasSpecial(run)
+                }
             }
-            ScoreQuestion(draft.score, form.marks, answers::score)
-            if (scoreFirst) WhatWasSpecial(run)
             TasteQuestion(form.axes, draft.axes, form.readAxes, answers::taste)
             CommentQuestion(draft.comment, answers::comment)
             AmountsQuestion("Amounts and times", "Something wrong? Correct it here.", form.amounts, form.scale, answers::amount)
@@ -229,17 +237,17 @@ private fun DialogButton(text: String, onClick: () -> Unit) {
 
 /** "That was the one!": the amounts of this run become the recipe. */
 @Composable
-private fun RecipeChoice(place: Place, actions: RunActions) {
+private fun RecipeChoice(place: RunPlace, actions: RunActions) {
     when (place) {
-        Place.Outdated -> Unit
-        is Place.IsRecipe -> SousCard {
+        RunPlace.Outdated -> Unit
+        is RunPlace.IsRecipe -> SousCard {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Default.Check, contentDescription = null, tint = SousTheme.accents.good, modifier = Modifier.size(36.dp))
                 Text("This is your recipe today.", style = MaterialTheme.typography.titleLarge)
             }
             place.noteId?.let { BigButton("Undo", { actions.undo(it) }, Modifier.padding(top = 8.dp), role = ButtonRole.QUIET) }
         }
-        is Place.CouldBeRecipe -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        is RunPlace.CouldBeRecipe -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             BigButton("Make this my recipe", actions::makeRecipe)
             Text(
                 if (place.otherVersion == null) "Your recipe gets the amounts and times of this run."

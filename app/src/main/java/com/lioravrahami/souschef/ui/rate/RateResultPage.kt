@@ -193,7 +193,7 @@ private fun Plain(text: String) {
 @Composable
 private fun Quiet(text: String, onClick: () -> Unit) {
     Box(
-        Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onClick).heightIn(min = 60.dp).widthIn(min = 96.dp),
+        Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).widthIn(min = 96.dp),
         contentAlignment = Alignment.CenterStart,
     ) { Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
 }

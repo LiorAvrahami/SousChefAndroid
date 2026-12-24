@@ -70,12 +70,11 @@ internal fun RatingPage(
     onThrowAway: () -> Unit,
 ) {
     var askThrowAway by rememberSaveable { mutableStateOf(false) }
-    val scoreFirst = isLowScreen()
     SousScreen(form.recipeName, onBack = onNotNow, bottomBar = { SaveBar(canSave, onSave) }) { padding ->
         FormPage(padding) {
-            if (!scoreFirst) ThisTime(form)
-            ScoreQuestion(draft.score, form.marks, answers::score)
-            if (scoreFirst) ThisTime(form)
+            ScoreInContext(draft.score, form.marks, answers::score) {
+                if (form.changes.isNotEmpty()) ChangesStrip("This time", form.changes, form.isExperiment)
+            }
             TasteQuestion(form.axes, draft.axes, form.readAxes, answers::taste)
             CommentQuestion(draft.comment, answers::comment)
             AmountsQuestion("I did something differently", "Another amount? A longer time? Correct it here.", form.amounts, form.scale, answers::amount)
@@ -99,9 +98,4 @@ internal fun RatingPage(
             onDismiss = { askThrowAway = false },
         )
     }
-}
-
-@Composable
-private fun ThisTime(form: RunForm) {
-    if (form.changes.isNotEmpty()) ChangesStrip("This time", form.changes, form.isExperiment)
 }

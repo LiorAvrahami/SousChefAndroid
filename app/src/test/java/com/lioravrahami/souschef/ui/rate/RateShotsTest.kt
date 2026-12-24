@@ -154,7 +154,7 @@ class RateShotsTest(private val phone: String, private val qualifiers: String, p
         rule.onNodeWithTag(TestTags.RATE_COMMENT).performScrollTo().performTextInput("Perfectly fluffy, only the top was a bit dry. Next time I would cover the bowl and use a little less salt.")
         rule.onNodeWithText("I did something differently").performScrollTo()
         shoot("4-comment")
-        rule.onNodeWithText("Microwave: 19 min instead of 17 min").assertIsDisplayed()
+        rule.onNodeWithText("Microwave: 19\u00A0min instead of 17\u00A0min").assertIsDisplayed()
         rule.onNodeWithText("I did something differently").performClick()
         rule.onNodeWithContentDescription("More: Water").performScrollTo()
         shoot("5-amounts")

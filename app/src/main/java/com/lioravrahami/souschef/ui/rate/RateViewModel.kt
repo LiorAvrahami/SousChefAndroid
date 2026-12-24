@@ -10,10 +10,8 @@ import androidx.lifecycle.viewModelScope
 import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.core.model.AmountKind
 import com.lioravrahami.souschef.core.model.RecipeDetails
-import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.model.TrialStatus
-import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.session.RateReminder
@@ -66,6 +64,8 @@ class RateViewModel(private val app: AppContainer, private val trialId: String, 
     /** The answers as they were when the page was opened, maybe half finished at an earlier visit. */
     private val opened = viewModelScope.async(Dispatchers.Default) {
         val trial = app.repository.trial(trialId) ?: return@async null
+        // Rated long ago, or the app was closed right after saving: make sure that the next experiment does get planned.
+        if (trial.status == TrialStatus.DONE) app.scope.launch { app.laboratory.nextExperiment(trial.recipeId) }
         val steps = app.repository.details(trial.recipeId)?.version(trial.versionId)?.steps.orEmpty()
         trial.recipeId to RunDraft.of(trial).copy(values = trial.measuredValues(steps))
     }
@@ -176,28 +176,4 @@ class RateViewModel(private val app: AppContainer, private val trialId: String, 
         const val SAVED_AT = "savedAt"
         const val KEEP_AFTER_MS = 600L
     }
-}
-
-/**
- * What was really used. Times measured by a timer are rounded to what one would write into a recipe (17 min, not 17 min 8 s),
- * because they become the recipe if this turns out to be the best run.
- */
-internal fun Trial.measuredValues(steps: List<Step>): List<Double> {
-    val written = RecipeText.amounts(steps)
-    if (written.size != values.size) return values
-    val planned = plannedValues
-    return written.map { a -> values[a.index].let { if (RunAmounts.same(it, planned[a.index])) it else Knobs.snap(it, a.unit, a.kind) } }
-}
-
-/** Keeps answers with an open run without rating it. A run that is over is left as it is. */
-internal fun Trial.withHalfFinished(draft: RunDraft): Trial {
-    if (status != TrialStatus.IN_PROGRESS) return this
-    val used = draft.values.takeIf { it.size == values.size } ?: values
-    return copy(
-        overallScore = draft.score,
-        axes = draft.axes,
-        notes = draft.comment,
-        values = used,
-        extra = extra.copy(planned = extra.planned ?: values.takeIf { it != used }),
-    )
 }

@@ -63,7 +63,7 @@ class RunShotsTest(private val phone: String, private val qualifiers: String, pr
         isNew = false,
         why = "The rice was a bit dry last time, so let's see what more water and more time do.",
         doubt = "",
-        place = Place.CouldBeRecipe(null),
+        place = RunPlace.CouldBeRecipe(null),
         amounts = null,
     )
 
@@ -116,7 +116,7 @@ class RunShotsTest(private val phone: String, private val qualifiers: String, pr
     @Test
     fun theRunThatIsTheRecipe() {
         draft = stored.copy(counts = false)
-        page(run.copy(stored = draft, place = Place.IsRecipe("note"), doubt = "You forgot it in the microwave.", form = run.form.copy(changes = emptyList())))
+        page(run.copy(stored = draft, place = RunPlace.IsRecipe("note"), doubt = "You forgot it in the microwave.", form = run.form.copy(changes = emptyList())))
         shoot("5-is-recipe-top")
         rule.onNodeWithText("Delete this run").performScrollTo()
         shoot("6-is-recipe")
@@ -127,7 +127,7 @@ class RunShotsTest(private val phone: String, private val qualifiers: String, pr
     @Test
     fun anEarlierCooking() {
         draft = RunDraft(values = List(5) { 1.0 }, cookedAt = System.currentTimeMillis())
-        page(run.copy(stored = draft, isNew = true, form = run.form.copy(isExperiment = false, changes = emptyList(), readAxes = emptyMap()), place = Place.IsRecipe(null)))
+        page(run.copy(stored = draft, isNew = true, form = run.form.copy(isExperiment = false, changes = emptyList(), readAxes = emptyMap()), place = RunPlace.IsRecipe(null)))
         shoot("7-memory")
         rule.onNodeWithTag(TestTags.RATE_SAVE).assertIsNotEnabled()
         rule.onAllNodesWithText("Delete this run").assertCountEquals(0)

@@ -362,7 +362,7 @@ private fun Remark(text: String, timed: Boolean) {
     val color = if (timed) SousTheme.accents.timer else MaterialTheme.colorScheme.primary
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (timed) Icon(SousIcons.Timer, contentDescription = "Timer", tint = color, modifier = Modifier.size(22.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = color)
+        Text(text.unbroken(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = color)
     }
 }
 

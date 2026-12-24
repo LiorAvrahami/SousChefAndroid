@@ -33,7 +33,9 @@ import com.lioravrahami.souschef.session.Rating
 import com.lioravrahami.souschef.show
 import com.lioravrahami.souschef.ui.TestTags
 import com.lioravrahami.souschef.ui.rate.Ruler
+import com.lioravrahami.souschef.ui.rate.movedToDay
 import com.lioravrahami.souschef.ui.rate.patientlyWaitUntil
+import com.lioravrahami.souschef.ui.rate.pickerDay
 import com.lioravrahami.souschef.ui.rate.startWorkManager
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

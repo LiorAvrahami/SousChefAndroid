@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lioravrahami.souschef.ui.TestTags
@@ -59,11 +60,22 @@ import com.lioravrahami.souschef.ui.theme.SousTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** The one question that matters. A dash instead of a number until the cook has touched the scale. */
+/**
+ * The one question that matters, with [context] (what there is to know about the run) above it. On a low screen the context
+ * comes below, because the scale has to be there without scrolling.
+ */
 @Composable
-internal fun ScoreQuestion(score: Double?, marks: ScoreMarks, onScore: (Double) -> Unit, modifier: Modifier = Modifier) {
-    val size = if (isLowScreen()) 88.sp else 128.sp
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+internal fun ScoreInContext(score: Double?, marks: ScoreMarks, onScore: (Double) -> Unit, context: @Composable () -> Unit) {
+    val low = LocalConfiguration.current.screenHeightDp < 800
+    if (!low) context()
+    ScoreQuestion(score, marks, if (low) 88.sp else 128.sp, onScore)
+    if (low) context()
+}
+
+/** A dash instead of a number until the cook has touched the scale. */
+@Composable
+private fun ScoreQuestion(score: Double?, marks: ScoreMarks, size: TextUnit, onScore: (Double) -> Unit) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             score?.let(::scoreText) ?: "–",
             style = MaterialTheme.typography.displayLarge.tabular().copy(fontSize = size, lineHeight = size * 1.05f),
@@ -73,10 +85,6 @@ internal fun ScoreQuestion(score: Double?, marks: ScoreMarks, onScore: (Double) 
         ScoreScale(score, marks, onScore, Modifier.padding(top = 16.dp))
     }
 }
-
-/** On a low screen everything makes room for the scale, which has to be there without scrolling. */
-@Composable
-internal fun isLowScreen(): Boolean = LocalConfiguration.current.screenHeightDp < 800
 
 private val TRACK = 64.dp
 private val THUMB = 52.dp
@@ -148,7 +156,7 @@ private fun Track(score: Double?, marks: ScoreMarks, onScore: (Double) -> Unit) 
                 marks.last?.let { drawMark(it.score, ink, above = false) }
             },
     ) {
-        if (score == null || score < 9) {
+        if (score == null || score <= 8) {
             Text(
                 "10",
                 style = MaterialTheme.typography.titleSmall,
