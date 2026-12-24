@@ -74,19 +74,17 @@ internal fun RateResultPage(result: RateResult, onUndo: (noteId: String) -> Unit
 
 @Composable
 private fun Saved(result: RateResult) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Icon(Icons.Default.Check, contentDescription = null, tint = SousTheme.accents.good, modifier = Modifier.size(48.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Saved", style = MaterialTheme.typography.headlineLarge)
-            if (result.isExperiment && result.improvement == null && result.next != null) {
-                Text("Your recipe stays as it is.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    Column(Modifier.padding(horizontal = 4.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 72.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Icon(Icons.Default.Check, contentDescription = null, tint = SousTheme.accents.good, modifier = Modifier.size(48.dp))
+            Text("Saved", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+            ScoreBadge(result.score, large = true)
         }
-        ScoreBadge(result.score, large = true)
+        if (result.isExperiment && result.improvement == null && result.next != null) Plain("Your recipe stays as it is.")
     }
 }
 
@@ -133,7 +131,7 @@ private fun ChefCard(news: ChefNews, onUndo: (noteId: String) -> Unit) {
     SousCard {
         when (news) {
             ChefNews.NotConnected -> {
-                CardTitle(SousIcons.Sparkle, "Your comment is saved")
+                CardTitle(SousIcons.Sparkle, "Comment saved")
                 Plain("Connect Claude in the settings, and Sous Chef will read it.")
             }
             ChefNews.Waiting -> Busy("Sous Chef will have a look at it …")

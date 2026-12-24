@@ -29,6 +29,7 @@ import com.lioravrahami.souschef.ui.rate.withRemembered
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -202,6 +203,8 @@ class RunViewModel(
         leaving = true
         viewModelScope.launch {
             withContext(NonCancellable) { block() }
+            // Whoever has pressed back in the meantime is not sent back twice.
+            ensureActive()
             then()
         }
     }

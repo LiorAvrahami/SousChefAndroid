@@ -36,7 +36,6 @@ import com.lioravrahami.souschef.ui.rate.Ruler
 import com.lioravrahami.souschef.ui.rate.movedToDay
 import com.lioravrahami.souschef.ui.rate.patientlyWaitUntil
 import com.lioravrahami.souschef.ui.rate.pickerDay
-import com.lioravrahami.souschef.ui.rate.startWorkManager
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -46,7 +45,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,9 +86,6 @@ class RunFlowTest {
 
     private fun waitFor(text: String) = waitUntil { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
     private fun waitUntil(condition: () -> Boolean) = rule.patientlyWaitUntil(condition)
-
-    @Before
-    fun setUp() = startWorkManager(rule.activity)
 
     private fun score(score: Float) = rule.onNodeWithTag(TestTags.RATE_SCORE).performScrollTo().performTouchInput {
         click(Offset(Ruler(width.toFloat(), height.toFloat()).x(score), centerY))

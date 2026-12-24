@@ -22,6 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -143,6 +144,7 @@ class RateViewModel(private val app: AppContainer, private val trialId: String, 
                 app.sessions.discard(trialId)
                 RateReminder.cancel(context.applicationContext, trialId)
             }
+            ensureActive()
             then()
         }
     }

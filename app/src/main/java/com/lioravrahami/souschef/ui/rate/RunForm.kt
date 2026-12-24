@@ -327,7 +327,10 @@ internal fun AmountsQuestion(
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         SousCard(padding = PaddingValues(0.dp)) {
             Row(
-                Modifier.clickable(onClickLabel = if (open) "Hide" else "Show") { open = !open }.heightIn(min = 88.dp).padding(horizontal = 20.dp, vertical = 14.dp),
+                Modifier
+                    .clickable(onClickLabel = if (open) "Hide" else "Show") { open = !open }
+                    .heightIn(min = 88.dp)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -370,7 +373,12 @@ private fun Remark(text: String, timed: Boolean) {
 private fun AmountStepper(row: AmountRow, onStep: (up: Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(row.name, style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                row.name,
+                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             Text(row.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             if (row.detail != null) Text(row.detail.unbroken(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             row.remark?.let { Remark(it, row.timed) }

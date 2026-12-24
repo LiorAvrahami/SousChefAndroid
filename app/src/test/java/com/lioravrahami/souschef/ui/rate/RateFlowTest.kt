@@ -1,6 +1,5 @@
 package com.lioravrahami.souschef.ui.rate
 
-import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,8 +21,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.work.Configuration
-import androidx.work.WorkManager
 import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.Shots
 import com.lioravrahami.souschef.core.model.Recipe
@@ -39,16 +36,10 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-
-/** Android starts WorkManager through a content provider, which Robolectric does not run. */
-internal fun startWorkManager(context: Context) {
-    if (!WorkManager.isInitialized()) WorkManager.initialize(context.applicationContext, Configuration.Builder().build())
-}
 
 /**
  * Also lets the main thread go on, which Robolectric only does when it is asked to. Planning an experiment takes seconds, on a
@@ -114,9 +105,6 @@ class RateFlowTest {
     private fun score(score: Float) = rule.onNodeWithTag(TestTags.RATE_SCORE).performScrollTo().performTouchInput {
         click(Offset(Ruler(width.toFloat(), height.toFloat()).x(score), centerY))
     }
-
-    @Before
-    fun setUp() = startWorkManager(rule.activity)
 
     /** The page is gone for good, as after pressing back. */
     private fun forgetPage() {

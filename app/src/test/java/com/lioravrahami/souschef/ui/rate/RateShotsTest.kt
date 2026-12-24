@@ -283,6 +283,8 @@ class RateShotsTest(private val phone: String, private val qualifiers: String, p
             arrayOf("small", Shots.SMALL_PHONE, 1f),
             arrayOf("dark", Shots.PHONE_DARK, 1f),
             arrayOf("bigtext", Shots.SMALL_PHONE, 1.3f),
+            // The phone's own language is Hebrew.
+            arrayOf("hebrew", "iw-ldrtl-" + Shots.PHONE, 1f),
         )
     }
 }
