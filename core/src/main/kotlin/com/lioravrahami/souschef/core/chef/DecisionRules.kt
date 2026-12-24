@@ -339,8 +339,11 @@ object DecisionRules {
             )
             is LabChange.RecipeImproved -> {
                 val version = details.version(change.versionId) ?: return details
-                if (RecipeText.amounts(version.steps).size != change.before.size) return details
-                val old = version.copy(steps = RecipeText.withValues(version.steps, change.before))
+                val now = RecipeText.values(version.steps)
+                if (now.size != change.before.size || now.size != change.after.size) return details
+                // Only what this change has changed; later improvements of other amounts stay.
+                val values = now.mapIndexed { i, value -> if (change.before[i] == change.after[i]) value else change.before[i] }
+                val old = version.copy(steps = RecipeText.withValues(version.steps, values))
                 details.copy(
                     recipe = details.recipe.copy(currentVersionId = change.previousVersionId ?: details.recipe.currentVersionId),
                     versions = details.versions.map { if (it.id == old.id) old else it },

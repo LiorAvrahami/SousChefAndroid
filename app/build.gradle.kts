@@ -59,8 +59,8 @@ android {
         buildConfig = true
     }
 
-    // Room reads the exported schemas in the migration test.
-    sourceSets.getByName("test").assets.srcDir("$projectDir/schemas")
+    // The migration test reads the exported schemas. Tests on the JVM only see the assets of the debug app itself.
+    sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
 
     testOptions {
         unitTests {

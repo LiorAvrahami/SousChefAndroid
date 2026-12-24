@@ -229,4 +229,17 @@ class KnobsTest {
         assertTrue(Knobs.snap(Double.NaN, "g", AmountKind.INGREDIENT).isNaN())
         assertEquals(1e300, Knobs.snap(1e300, "g", AmountKind.INGREDIENT), 1e290)
     }
+
+    @Test
+    fun noDinnerIsSpentOnSizesAndRhythms() {
+        val steps = listOf(
+            Step.Text("Cut 300[g] potatoes into 2[cm] cubes"),
+            Step.Text("Simmer for 30[min], stirring every 5[min]"),
+        )
+        val assigned = Knobs.assign(steps, emptyList())
+        val fixed = assigned.knobs.filter { !it.tuning }
+        assertEquals(listOf("cm", "min"), fixed.map { it.unit })
+        assertEquals(2, assigned.knobs.count { it.tuning })
+        assertTrue(fixed.all { it.reason.isNotBlank() })
+    }
 }
