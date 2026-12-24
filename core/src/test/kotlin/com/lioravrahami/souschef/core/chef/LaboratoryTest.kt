@@ -6,7 +6,6 @@ import com.lioravrahami.souschef.core.chef.Kitchen.now
 import com.lioravrahami.souschef.core.model.Boldness
 import com.lioravrahami.souschef.core.model.Brain
 import com.lioravrahami.souschef.core.model.DecidedBy
-import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.Knob
 import com.lioravrahami.souschef.core.model.LabChange
 import com.lioravrahami.souschef.core.model.LabNote
@@ -356,15 +355,16 @@ class LaboratoryTest {
     @Test
     fun aWishThatArrivesWhileAnExperimentIsWorkedOutIsKept() = runTest {
         val inner = MapStore(Kitchen.bread().cooked("a", 6.0, mode = TrialMode.BEST))
-        val wish = ExperimentPlan("original", RecipeText.values(Kitchen.bread().current!!.steps), "You asked for it.", PlanKind.REQUESTED, madeAt = time)
+        val wish = Decisions(nextTry = listOf(NextTry(mapOf("water" to 400.0), "You asked for it.")))
         val store = object : LabStore by inner {
             override suspend fun update(recipeId: String, change: (RecipeDetails) -> RecipeDetails) = inner.update(recipeId, change).also {
                 // Claude answers right after the optimizer has begun.
-                if (inner.all["bread"]!!.brain.next == null) inner.update("bread") { d -> d.copy(recipe = d.recipe.copy(brain = d.brain.copy(next = wish))) }
+                if (inner.all["bread"]!!.brain.next == null) inner.update("bread") { DecisionRules.apply(it, wish, emptySet(), time).details }
             }
         }
-        laboratory(store, null).nextExperiment("bread")
-        assertEquals(PlanKind.REQUESTED, inner.all["bread"]!!.brain.next!!.kind)
+        val lab = laboratory(store, null)
+        lab.nextExperiment("bread")
+        assertEquals(400.0, lab.nextExperiment("bread")!!.values[1], 0.0)
     }
 
     /** Dinner does not wait for the optimizer. */

@@ -118,11 +118,11 @@ class DecisionRulesTest {
         assertEquals(listOf("shakes", 2.0, 4.0), limits(Decisions(planReview = listOf(objection))))
     }
 
-    /** Claude may propose to weigh what the recipe measures in shakes. As long as that is only an idea, the limits stay what the cook has seen. */
+    /** Claude may propose to measure in spoons what the recipe measures in shakes. As long as that is only an idea, the limits stay as they are. */
     @Test
     fun anIdeaInOtherUnitsDoesNotTouchTheLimits() {
         val limited = Kitchen.bread(Step.Text("Add 3[shakes] of pepper")).cooked("run1", 7.0)
-            .withKnob("pepper") { it.copy(min = 2.0, max = 4.0, decidedBy = DecidedBy.COOK) }.withKnob("water") { it.copy(min = 300.0, max = 400.0, decidedBy = DecidedBy.COOK) }
+            .withKnob("pepper") { it.copy(min = 2.0, max = 4.0, decidedBy = DecidedBy.CHEF) }.withKnob("water") { it.copy(min = 300.0, max = 400.0, decidedBy = DecidedBy.COOK) }
         val steps = listOf(
             Step.Text("Mix 500[g] spelt flour, 1.5[cups] water and 10[g] salt"), Step.Wait("Let the dough rise", 3600), Step.Text("Bake at 230[°C] for 40[min]"),
             Step.Text("Add 1[tsp] of pepper"), Step.Text("Brush it with 1[tbsp] oil"),

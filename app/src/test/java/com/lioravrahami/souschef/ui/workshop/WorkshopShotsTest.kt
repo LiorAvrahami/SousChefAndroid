@@ -142,6 +142,8 @@ class WorkshopShotsTest(private val phone: String, private val qualifiers: Strin
         save("6-notebook-more")
         scrollTo(hasText("Cooked as “Soaked first”"))
         save("7-notebook-end")
+        scrollTo(hasText("but it changes the rice", substring = true))
+        save("27-refused-idea")
     }
 
     @Test
@@ -171,6 +173,20 @@ class WorkshopShotsTest(private val phone: String, private val qualifiers: Strin
         find("The first run")
         find("Watch")
         assertEquals(listOf("open run1", "watch https://claude.ai/code/session_1"), done)
+    }
+
+    /** Claude has started, but its answers do not come back. */
+    @Test
+    fun anAnswerThatNeverCame() {
+        val url = "https://claude.ai/code/session_1"
+        val why = "I have asked 3 times, but no answer came back. So I have stopped asking. Ask again with the button above, or look into the settings."
+        open(riceRecipe.copy(experiments = experiments.copy(chef = ChefState(true, problem = why, watchUrl = url, needsSettings = true))))
+        scrollTo(hasText("Ask Sous Chef to think again"))
+        rule.onNodeWithText("Open the settings").performScrollTo()
+        save("26-no-answer")
+        find("See what Claude did")
+        find("Open the settings")
+        assertEquals(listOf("watch $url", "connect"), done)
     }
 
     @Test

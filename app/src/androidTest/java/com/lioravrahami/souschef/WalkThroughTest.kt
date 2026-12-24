@@ -205,7 +205,10 @@ class WalkThroughTest {
         picture("timer_check")
         Espresso.pressBack()
         press("Connect")
-        waitFor(hasText("Open the page") or hasText("Connect Claude"))
+        waitFor("Sous Chef's brain")
+        picture("brain")
+        press(hasText("Connect"))
+        waitFor(hasText("Open the page"))
         picture("connect_claude")
     }
 }

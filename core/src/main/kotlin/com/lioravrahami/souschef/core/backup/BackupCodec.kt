@@ -100,6 +100,8 @@ object BackupCodec {
         }
         val knownRecipes = existing.recipes.mapTo(HashSet()) { it.id }
         val recipes = file.recipes.filter { it.id !in knownRecipes }.distinctBy { it.id }
+            // The questions to Sous Chef stay on the other phone, so here nothing has been asked in vain.
+            .map { it.copy(brain = it.brain.copy(setAside = null)) }
         val recipeIds = knownRecipes + recipes.map { it.id }
 
         // A version, run or note only makes sense next to its recipe.

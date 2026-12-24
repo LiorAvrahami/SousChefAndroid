@@ -6,6 +6,7 @@ import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.recipe.Amount
 import com.lioravrahami.souschef.core.recipe.Knobs
+import com.lioravrahami.souschef.core.recipe.Numbers
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.recipe.Safety
 import com.lioravrahami.souschef.core.recipe.SameOven
@@ -28,7 +29,7 @@ internal class CarryOver(private val details: RecipeDetails, pantry: Pantry) {
      * the version itself has something the cook has ruled out: then only the cook can make it the recipe.
      */
     fun from(run: Trial): List<Double>? {
-        val version = details.version(run.versionId)?.takeIf(details::isInUse) ?: return null
+        val version = details.version(run.versionId)?.takeIf(details::mayBeCooked) ?: return null
         val amounts = RecipeText.amounts(version.steps)
         if (amounts.size != run.values.size || version.id != details.current?.id && amounts.any(::isRuledOut)) return null
         val floors = Safety.floors(version)
@@ -53,10 +54,10 @@ internal class CarryOver(private val details: RecipeDetails, pantry: Pantry) {
         return maxOf(lowest, floor)..highest
     }
 
-    /** The timer may have counted 17:12, but a recipe says 17 minutes. */
+    /** The timer may have counted 17:12, but a recipe says 17 minutes. And what was cooked as it is written has not changed. */
     private fun asWritten(amount: Amount, used: Double): Double {
         val value = RecipeText.usable(used, amount.value)
-        return if (amount.kind == AmountKind.TIME && value != amount.value) snapped(amount, value) else value
+        return if (Numbers.same(value, amount.value)) amount.value else if (amount.kind == AmountKind.TIME) snapped(amount, value) else value
     }
 
     private fun snapped(amount: Amount, value: Double) = Knobs.snap(value, amount.unit, amount.kind)
@@ -68,7 +69,7 @@ internal class CarryOver(private val details: RecipeDetails, pantry: Pantry) {
         val max = knob.max
         if (knob.tuning) return min != null && amount.value < min * (1 - ROUNDING) || max != null && amount.value > max * (1 + ROUNDING)
         val now = today[amount.knobId] ?: return false
-        val fixed = Knobs.convert(now.value, now.unit, amount, measures) ?: return true
+        val fixed = Knobs.convert(now.value, now.unit, amount.unit, amount.name, measures) ?: return true
         return abs(fixed - amount.value) > ROUNDING * abs(fixed)
     }
 

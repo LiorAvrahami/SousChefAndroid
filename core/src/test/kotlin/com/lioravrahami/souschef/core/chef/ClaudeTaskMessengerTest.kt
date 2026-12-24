@@ -1,5 +1,6 @@
 package com.lioravrahami.souschef.core.chef
 
+import com.lioravrahami.souschef.core.chef.Kitchen.cooked
 import com.lioravrahami.souschef.core.chef.LlmException.Kind
 import com.lioravrahami.souschef.core.chef.LlmJson.text
 import kotlinx.coroutines.test.runTest
@@ -10,6 +11,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class ClaudeTaskMessengerTest {
     private val url = "https://api.anthropic.com/v1/claude_code/routines/trig_01ABCDEFGHJKLMNOPQRSTUVW/fire"
@@ -64,6 +66,27 @@ class ClaudeTaskMessengerTest {
     }
 
     @Test
+    fun aQuestionAboutARecipeArrivesWhole() = runTest {
+        val wordy = Kitchen.bread().cooked("run1", 7.0, "\"dry\"".repeat(3_000)).let { it.copy(recipe = it.recipe.copy(notes = "\"\\\n".repeat(50_000), wishes = "\"".repeat(50_000))) }
+        val long = (1..300).fold(wordy) { d, i -> d.cooked("run$i-", 7.0, "\"$i\" ".repeat(200)) }
+        val question = SousChef.question(long, Occasion.AFTER_RUN, null, null)
+        val transport = ScriptedTransport(answers(200, "{}"))
+        messenger(transport).ask(errand, question)
+        val text = LlmJson.parse(transport.calls.single().body!!)!!.text("text")!!
+        assertTrue("${text.length}", text.length <= 65_536)
+        assertEquals("nothing had to be cut off on the way", question.user, LlmJson.parse(text)!!.text("user"))
+    }
+
+    @Test
+    fun aQuestionWithoutAReceiptIsOnItsWay() = runTest {
+        listOf<() -> HttpAnswer>({ throw AnswerLostException(IOException("reset")) }, answers(504), answers(524, "<html>")).forEach { lost ->
+            val messenger = messenger(ScriptedTransport(lost, lab, answers(200, sealed)))
+            assertEquals("Claude has probably started", Asked(), messenger.ask(errand, SousChef.testQuestion()))
+            assertEquals("and then the answer is found", "יותר מים · ½ cup", messenger.collect(errand)!!.text("message"))
+        }
+    }
+
+    @Test
     fun picksUpAndDecryptsTheAnswer() = runTest {
         val transport = ScriptedTransport(lab, answers(200, sealed))
         val answer = messenger(transport).collect(errand)
@@ -86,6 +109,18 @@ class ClaudeTaskMessengerTest {
         assertNull(messenger.collect(errand))
         assertNull(messenger.collect(errand))
         assertEquals("יותר מים · ½ cup", messenger.collect(errand)!!.text("message"))
+    }
+
+    @Test
+    fun aCommitThatCannotBeReadYetIsLookedIntoOnceMore() = runTest {
+        var time = 0L
+        val transport = ScriptedTransport(lab, answers(404), lab, lab, answers(200, sealed))
+        val messenger = ClaudeTaskMessenger({ link }, transport = transport, now = { time })
+        assertNull(messenger.collect(errand))
+        time += 8_000
+        assertNull(messenger.collect(errand))
+        time += 60_000
+        assertEquals("GitHub shows the commit before the file", "יותר מים · ½ cup", messenger.collect(errand)!!.text("message"))
     }
 
     @Test

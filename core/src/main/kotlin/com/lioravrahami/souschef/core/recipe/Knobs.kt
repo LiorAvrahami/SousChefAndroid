@@ -152,17 +152,18 @@ object Knobs {
         converted(knob, amount, measures) ?: knob.copy(unit = amount.unit, min = null, max = null)
 
     private fun converted(knob: Knob, amount: Amount, measures: AmountFormatter): Knob? {
-        val min = knob.min?.let { convert(it, knob.unit, amount, measures) ?: return null }
-        val max = knob.max?.let { convert(it, knob.unit, amount, measures) ?: return null }
+        fun inUnit(limit: Double) = convert(limit, knob.unit, amount.unit, amount.name, measures)
+        val min = knob.min?.let { inUnit(it) ?: return null }
+        val max = knob.max?.let { inUnit(it) ?: return null }
         return knob.copy(unit = amount.unit, min = min, max = max)
     }
 
-    /** What [value] of [unit] is in the unit of [amount], for the same ingredient; null when that is not known. */
-    internal fun convert(value: Double, unit: String, amount: Amount, measures: AmountFormatter): Double? {
-        if (isSameUnit(unit, amount.unit)) return value
-        val from = Units.parse(unit) ?: return null
-        val to = Units.parse(amount.unit) ?: return null
-        return Units.convert(value, from, to, measures.pantry.find(amount.name)?.gramsPerMl, measures.kitchen)
+    /** So many [from] of an [ingredient] in the unit [to]; null when nobody can tell, as with cloves and grams. */
+    internal fun convert(value: Double, from: String, to: String, ingredient: String, measures: AmountFormatter): Double? {
+        if (isSameUnit(from, to)) return value
+        val unit = Units.parse(from) ?: return null
+        val other = Units.parse(to) ?: return null
+        return Units.convert(value, unit, other, measures.pantry.find(ingredient)?.gramsPerMl, measures.kitchen)
     }
 
     /**
@@ -172,7 +173,7 @@ object Knobs {
     fun isSameUnit(a: String, b: String): Boolean {
         val known = Units.parse(a)
         if (known != null || Units.parse(b) != null) return known == Units.parse(b)
-        val (short, long) = listOf(a.lowercase(), b.lowercase()).sortedBy { it.length }
+        val (short, long) = listOf(a, b).map { it.trim().lowercase() }.sortedBy { it.length }
         val isPlural = long.startsWith(short) && (short.isNotEmpty() || long.isEmpty()) && long.removePrefix(short) in setOf("", "s", "es")
         return isPlural || short.length >= 4 && isOneLetterOff(short, long)
     }

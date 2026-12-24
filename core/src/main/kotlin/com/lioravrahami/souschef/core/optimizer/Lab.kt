@@ -177,7 +177,7 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
     private fun state(details: RecipeDetails): String = listOf(
         LAB_VERSION, details.recipe.id, details.recipe.currentVersionId, details.recipe.customAxes,
         details.versions.map { listOf(it.id, it.steps, it.original, it.archived) },
-        details.brain.knobs.map { listOf(it.id, it.unit, it.tuning, it.min, it.max) }, details.brain.links, details.brain.beliefs,
+        details.brain.knobs.map { listOf(it.id, it.unit, it.tuning, it.min, it.max, it.decidedBy) }, details.brain.links, details.brain.beliefs,
         details.doneTrials.map { listOf(it.id, it.versionId, it.values, it.scale, it.overallScore, it.axes, it.extra.readAxes, it.extra.trust) },
     ).toString()
 

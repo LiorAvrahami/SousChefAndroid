@@ -134,6 +134,21 @@ class CooksDecisionsTest {
         assertSame(left, left.leaveToChef("water", "Water", noon + 4 * day))
     }
 
+    /** Another version may measure the same thing in cups, and the knob may still remember that. */
+    @Test
+    fun limitsAreKeptInTheUnitTheCookHasSeen() {
+        val inCups = bread().let { d ->
+            d.copy(recipe = d.recipe.copy(brain = d.brain.copy(knobs = d.brain.knobs.map { if (it.id == "water") it.copy(unit = "cups", min = 1.0, max = 2.0) else it })))
+        }
+        fun range(d: RecipeDetails) = describe(d).tweaks(insight = null, thinking = false).first { it.amount.knobId == "water" }.range
+        assertEquals("one to two cups", "240 g" to "480 g", range(inCups).run { lowText to highText })
+        val limited = inCups.limitTweaks("water", 300.0, 400.0, "Water: between 300 g and 400 g.", noon + day)
+        assertEquals("g", limited.knob("water")!!.unit)
+        assertEquals("300 g" to "400 g", range(limited).run { lowText to highText })
+        val undone = DecisionRules.undo(limited, limited.labNotes.single().id)
+        assertEquals("taken back with its unit", "240 g" to "480 g", range(undone).run { lowText to highText })
+    }
+
     @Test
     fun anotherVersionBecomesTheRecipeAndBack() {
         val before = bread().putAway("v2", away = true)
@@ -267,6 +282,17 @@ class CooksDecisionsTest {
         assertEquals("390 g", written.steps[0].amounts[1].view.primary)
         val first = notes(back).filter { it.canUndo }.fold(back) { d, note -> DecisionRules.undo(d, note.noteId) }
         assertNull("nothing to compare when all is as it was", describe(first).written().original)
+    }
+
+    /** The app also says why something Sous Chef had in mind was not possible. */
+    @Test
+    fun onlyABetterRecipeGetsATrophy() {
+        val values = RecipeText.values(bread().current!!.steps)
+        val best = LabNote(recipeId = "bread", createdAt = noon, by = DecidedBy.APP, text = "New best.", change = LabChange.RecipeImproved("v1", values, values))
+        val refusal = LabNote(recipeId = "bread", createdAt = noon + 1, by = DecidedBy.APP, text = "Sous Chef had an idea, but it changes the salt.")
+        val shown = notes(bread().copy(labNotes = listOf(best, refusal)))
+        assertEquals(listOf(false, true), shown.map { it.isNewBest })
+        assertEquals("so they do not share a sign", listOf(true, true), shown.map { it.introduced })
     }
 
     @Test

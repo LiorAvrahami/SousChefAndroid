@@ -1,8 +1,11 @@
 package com.lioravrahami.souschef.core.backup
 
+import com.lioravrahami.souschef.core.chef.matter
+import com.lioravrahami.souschef.core.chef.needsReading
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.LabNote
 import com.lioravrahami.souschef.core.model.Recipe
+import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.model.Trial
@@ -13,6 +16,7 @@ import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.IngredientFact
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -46,6 +50,16 @@ class BackupTest {
         assertEquals("a running session cannot move to another phone", TrialStatus.ABORTED, plan.trials[1].status)
         assertEquals(file.labNotes, plan.labNotes)
         assertEquals(file.ingredients, plan.ingredients)
+    }
+
+    /** The questions stay on the old phone. Whatever went wrong there must not keep Sous Chef from reading the comments here. */
+    @Test
+    fun anotherPhoneMayAskSousChefOnceMore() {
+        val given = RecipeDetails(file.recipes.single(), file.versions, file.trials)
+        val gaveUp = given.recipe.copy(brain = given.brain.copy(setAside = given.matter()))
+        assertFalse(given.copy(recipe = gaveUp).needsReading)
+        val recipe = BackupCodec.planImport(BackupCodec.encode(file.copy(recipes = listOf(gaveUp))), ExistingData()).recipes.single()
+        assertTrue(given.copy(recipe = recipe).needsReading)
     }
 
     @Test

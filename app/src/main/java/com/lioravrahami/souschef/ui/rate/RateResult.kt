@@ -3,6 +3,7 @@ package com.lioravrahami.souschef.ui.rate
 import com.lioravrahami.souschef.core.chef.DecisionRules
 import com.lioravrahami.souschef.core.chef.Errand
 import com.lioravrahami.souschef.core.chef.LlmException
+import com.lioravrahami.souschef.core.chef.willBeRepeated
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.LabChange
@@ -59,9 +60,13 @@ sealed interface ChefNews {
 
     data class Reading(val hasComment: Boolean, val watchUrl: String?) : ChefNews
 
-    data class Unreachable(val why: String) : ChefNews
+    /** It could not be asked, or nothing useful came back. [watchUrl] shows what it did instead. */
+    data class Unreachable(val why: String, val watchUrl: String? = null) : ChefNews
 
-    /** What it said and changed; empty when it had nothing to add. [settled] are the notes that can no longer be taken back. */
+    /**
+     * What it said and changed, and what the app has to say about that; empty when it had nothing to add. [settled] are the notes that can no
+     * longer be taken back.
+     */
     data class Answered(val notes: List<LabNote>, val settled: Set<String> = emptySet()) : ChefNews
 }
 
@@ -114,15 +119,26 @@ private fun RecipeDetails.chefNews(trial: Trial, line: ChefLine): ChefNews? {
     val readAt = trial.extra.readAt
     val errand = line.errands.lastOrNull { it.recipeId == recipe.id && trial.id in it.trialIds }
     return when {
-        readAt != null -> labNotes.filter { it.by == DecidedBy.CHEF && it.createdAt >= readAt }.let { notes ->
+        readAt != null -> labNotes.filter { it.createdAt >= readAt && it.isAboutChef }.let { notes ->
             ChefNews.Answered(notes, settled = notes.filter { it.change != null }.mapTo(HashSet()) { it.id } - DecisionRules.undoable(this))
         }
         // Whoever has switched Sous Chef off does not want to be asked about it after every meal.
         !line.choices.brainConnected -> ChefNews.NotConnected.takeIf { hasComment && line.choices.brain != BrainKind.OFF }
-        errand != null -> ChefNews.Reading(hasComment, errand.watchUrl)
+        errand?.isOpen == true -> ChefNews.Reading(hasComment, errand.watchUrl)
+        errand != null -> ChefNews.Unreachable(errand.outcome() + if (errand.willBeRepeated) "" else " You can ask again on the page of the recipe.", errand.watchUrl)
         line.problem != null -> ChefNews.Unreachable(line.problem.inWords(hasComment))
         else -> ChefNews.Waiting
     }
+}
+
+/** The app itself speaks up when something Sous Chef wanted was not possible. */
+private val LabNote.isAboutChef: Boolean get() = by == DecidedBy.CHEF || by == DecidedBy.APP && change == null
+
+/** What has become of a question that got no useful answer. */
+internal fun Errand.outcome(): String = when {
+    trouble.isNotEmpty() -> trouble
+    willBeRepeated -> "No answer has come back so far. I will ask once more later."
+    else -> "I have asked $tries times, but no answer came back. So I have stopped asking."
 }
 
 private fun LlmException.inWords(hasComment: Boolean): String {

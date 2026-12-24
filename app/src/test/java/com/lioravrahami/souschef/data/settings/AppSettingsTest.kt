@@ -82,5 +82,6 @@ class AppSettingsTest {
             assertFalse(file.name, key in file.readText())
         }
         assertFalse(token in settings.knownOfClaude().toString())
+        assertFalse(token in settings.now.toString() || key in settings.now.toString())
     }
 }

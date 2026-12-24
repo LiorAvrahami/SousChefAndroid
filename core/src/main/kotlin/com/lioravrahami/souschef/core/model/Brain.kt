@@ -77,7 +77,13 @@ data class ExperimentPlan(
     val basis: String = "",
     /** True when Sous Chef (the AI) has looked at the plan and approved or adjusted it. */
     val checked: Boolean = false,
+    /** What the cook has asked for, when [kind] is [PlanKind.REQUESTED]. Everything else is as in the recipe on the day it is cooked. */
+    val wish: List<WishedAmount> = emptyList(),
 )
+
+/** "Next time 400 g of water": one amount, in the unit the recipe had when it was said. */
+@Serializable
+data class WishedAmount(val knobId: String, val value: Double, val unit: String)
 
 @Serializable
 enum class PlanKind {
@@ -103,7 +109,26 @@ data class Brain(
     val studied: String? = null,
     /** Versions the cook has rewritten: the id of the old one to the id of the one that took its place. */
     val rewritten: Map<String, String> = emptyMap(),
+    /** The same for other steps it has seen, the latest first: older ones, and those of the other versions. They are not worth a question of their own. */
+    val known: List<String> = emptyList(),
+    /** What Sous Chef is not asked about any more, because no answer was of any use. Something new, or the cook, starts afresh. */
+    val setAside: Matter? = null,
 )
+
+/**
+ * What there is to ask Sous Chef about. Every question costs the cook a bit of their plan, so the same matter is not asked about
+ * twice while there is hope for an answer.
+ */
+@Serializable
+data class Matter(
+    /** Fingerprint of the wording of the steps. */
+    val steps: String,
+    /** The runs nobody has read yet, each with a mark of its comment: other words are another matter. */
+    val comments: Map<String, Int> = emptyMap(),
+) {
+    /** Whether whoever asks about this asks about all of [other] as well. A run may have been deleted since. */
+    fun covers(other: Matter): Boolean = steps == other.steps && other.comments.all { (run, mark) -> comments[run] == mark }
+}
 
 /**
  * An entry of the recipe's lab notebook: something Sous Chef or the app decided, in one sentence,
@@ -164,6 +189,11 @@ sealed class LabChange {
     @Serializable
     @SerialName("axis")
     data class AxisAdded(val axis: RatingAxis) : LabChange()
+
+    /** The app has learned how much an ingredient weighs. It counts for all recipes, so the weight itself is not stored with this one. */
+    @Serializable
+    @SerialName("weight")
+    data class WeightLearned(val ingredient: String) : LabChange()
 }
 
 /** A number with its uncertainty (one standard deviation). */

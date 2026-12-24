@@ -116,7 +116,7 @@ class KitchenTimers(private val context: Context, val clock: TimerClock = PhoneC
 
     /** How many alarm sounds the notifications make on their own right now. The system plays only one of them at a time. */
     internal val soundsOfNotifications: Int
-        get() = if (ringing(current).any { loudNotifications || it.survivedReboot }) 1 else 0
+        get() = synchronized(lock) { if (ringing(current).any { loudNotifications || it.survivedReboot }) 1 else 0 }
 
     /** Told by [TimerService]: whether its alarm can be heard. If not, the notifications ring by themselves. */
     internal fun heard(yes: Boolean) {

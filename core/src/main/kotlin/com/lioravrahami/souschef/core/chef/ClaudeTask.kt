@@ -60,9 +60,12 @@ class ClaudeTaskMessenger(
     private val link: () -> ClaudeTaskLink?,
     private val box: AnswerBox = AnswerBox(),
     private val transport: HttpTransport = OkHttpTransport(),
+    private val now: () -> Long = System::currentTimeMillis,
 ) : ChefMessenger {
-    /** The commits that were already searched for an errand's answer. */
-    private val searched = HashMap<String, String>()
+    private class Search(val commit: String, val at: Long)
+
+    /** Where an errand's answer was looked for the last time, and in vain. */
+    private val searched = HashMap<String, Search>()
 
     override suspend fun ask(errand: Errand, request: LlmRequest): Asked {
         val link = link() ?: throw LlmException("Connect Claude in the settings first.", Kind.NOT_CONNECTED)
@@ -73,7 +76,13 @@ class ClaudeTaskMessenger(
             "anthropic-beta" to "experimental-cc-routine-2026-04-01",
         )
         val body = JsonObject(mapOf("text" to JsonPrimitive(payload(errand, request)))).toString()
-        val answer = send(HttpCall(link.fireUrl, headers, body), "Claude")
+        val answer = try {
+            send(HttpCall(link.fireUrl, headers, body), "Claude")
+        } catch (e: LlmException) {
+            // Claude has probably started all the same. Then the answer will come; and if not, it is missed like any other.
+            if (e.cause is AnswerLostException) return Asked() else throw e
+        }
+        if (answer.status in RECEIPT_LOST) return Asked()
         if (answer.status != 200) throw refusal(answer)
         return Asked(watchUrl = LlmJson.parse(answer.body)?.text("claude_code_session_url"))
     }
@@ -119,11 +128,13 @@ class ClaudeTaskMessenger(
         val refs = send(HttpCall("https://github.com/${box.repository}.git/info/refs?service=git-upload-pack", emptyMap()), "GitHub")
         if (refs.status != 200) throw LlmException("GitHub does not answer right now (${refs.status}).", Kind.BUSY)
         val commit = Regex("""([0-9a-f]{40}) refs/heads/${Regex.escape(box.branch)}(?=\s|$)""").find(refs.body)?.groupValues?.get(1) ?: return null
-        if (synchronized(searched) { searched[errand.id] } == commit) return null
+        val last = synchronized(searched) { searched[errand.id] }
+        // GitHub may show a commit a moment before its files can be read, so one look is not the last word.
+        if (last?.commit == commit && now() - last.at < LOOK_AGAIN_MS) return null
         val file = send(HttpCall("https://raw.githubusercontent.com/${box.repository}/$commit/answers/${errand.id}.txt", emptyMap()), "GitHub")
         return when (file.status) {
             200 -> open(errand, file.body)
-            404 -> null.also { synchronized(searched) { searched[errand.id] = commit } }
+            404 -> null.also { synchronized(searched) { searched[errand.id] = Search(commit, now()) } }
             else -> throw LlmException("GitHub does not answer right now (${file.status}).", Kind.BUSY)
         }
     }
@@ -152,7 +163,11 @@ class ClaudeTaskMessenger(
     }
 
     private companion object {
+        /** Something in between has got tired of waiting for Claude. The question had been passed on by then, so it counts as asked. */
+        val RECEIPT_LOST = setOf(504, 524)
+
         /** The limit is 65 536 characters. */
         const val MAX_PAYLOAD = 65_000
+        const val LOOK_AGAIN_MS = 60_000L
     }
 }

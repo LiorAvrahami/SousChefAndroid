@@ -7,7 +7,9 @@ import com.lioravrahami.souschef.core.backup.BackupCodec
 import com.lioravrahami.souschef.core.backup.ImportPlan
 import com.lioravrahami.souschef.core.chef.Errand
 import com.lioravrahami.souschef.core.chef.ErrandPurpose
+import com.lioravrahami.souschef.core.chef.ErrandState
 import com.lioravrahami.souschef.core.chef.WeightEstimate
+import com.lioravrahami.souschef.core.chef.matter
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.LabNote
 import com.lioravrahami.souschef.core.model.RatingAxis
@@ -205,6 +207,42 @@ class RecipeRepositoryTest {
         assertEquals("with its secret", errand.secret, repository.errands().single().secret)
         repository.removeErrand(errand.id)
         assertTrue(repository.openErrands.first().isEmpty())
+    }
+
+    @Test
+    fun lostQuestionsAreRememberedButNotCalledOpen() = runBlocking {
+        val recipe = repository.create("Rice", steps)
+        val matter = repository.details(recipe.id)!!.matter()
+        val errand = Errand.create(ErrandPurpose.ORGANIZE, 1_790_000_000_000, recipe.id, null, listOf("t")).copy(matter = matter, tries = 3)
+        repository.saveErrand(errand)
+        assertEquals(1, repository.openErrands.first().size)
+        repository.saveErrand(errand.copy(state = ErrandState.OVERDUE))
+        assertTrue("nobody is thinking any more", repository.openErrands.first().isEmpty())
+        assertEquals(errand.copy(state = ErrandState.OVERDUE), repository.allErrands.first().single())
+        repository.deleteForever(recipe.id)
+        assertTrue("a question without a recipe is nothing to look after", repository.errands().isEmpty())
+    }
+
+    @Test
+    fun anAnswerIsAppliedAndItsQuestionClosedInOneGo() = runBlocking {
+        val recipe = repository.create("Rice", steps)
+        val errand = Errand.create(ErrandPurpose.ORGANIZE, 1_790_000_000_000, recipe.id)
+        repository.saveErrand(errand)
+        assertThrows(IllegalStateException::class.java) { runBlocking { repository.settle(errand.id, recipe.id) { error("the phone is full") } } }
+        assertEquals("the answer can be fetched once more", 1, repository.errands().size)
+        repository.settle(errand.id, recipe.id) { it.copy(recipe = it.recipe.copy(wishes = "fluffy")) }
+        assertEquals("fluffy", repository.details(recipe.id)!!.recipe.wishes)
+        assertTrue(repository.errands().isEmpty())
+    }
+
+    @Test
+    fun onlyEstimatesAreForgotten() = runBlocking {
+        repository.saveIngredient(IngredientFact("sumac", gramsPerMl = 0.5, measured = true))
+        repository.remember(listOf(WeightEstimate("dukkah", 90.0)))
+        assertNotNull(repository.pantry().find("dukkah"))
+        listOf("dukkah", "sumac", "nothing").forEach { repository.forget(it) }
+        assertNull(repository.pantry().find("dukkah"))
+        assertEquals("what the cook has weighed stays", 0.5, repository.pantry().find("sumac")!!.gramsPerMl!!, 1e-9)
     }
 
     @Test

@@ -33,9 +33,17 @@ class LlmException(message: String, val kind: Kind, cause: Throwable? = null) : 
 
         /** Rate limit or provider trouble: try again later. */
         BUSY,
+
+        /** There was an answer, but it was of no use. */
         BAD_REPLY,
+
+        /** The question was taken, but no answer has come back. */
+        NO_ANSWER,
     }
 
     /** Whether trying the same thing again later can help. */
     val retryLater: Boolean get() = kind == Kind.OFFLINE || kind == Kind.BUSY || kind == Kind.BAD_REPLY
+
+    /** Whether the AI has worked on the question all the same. Then it has cost something, and asking again costs as much again. */
+    val wasPaidFor: Boolean get() = kind == Kind.BAD_REPLY || kind == Kind.NO_ANSWER
 }

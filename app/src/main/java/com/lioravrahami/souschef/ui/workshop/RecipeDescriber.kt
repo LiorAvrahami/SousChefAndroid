@@ -1,10 +1,12 @@
 package com.lioravrahami.souschef.ui.workshop
 
 import com.lioravrahami.souschef.core.chef.DecisionRules
+import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.Insight
 import com.lioravrahami.souschef.core.model.Knob
 import com.lioravrahami.souschef.core.model.KnobInsight
+import com.lioravrahami.souschef.core.model.LabChange
 import com.lioravrahami.souschef.core.model.LabNote
 import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.RecipeVersion
@@ -58,7 +60,8 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         }
     }
 
-    private fun NotebookEntry.Note.follows(above: NotebookEntry.Note) = by == above.by && at.toLocalDate() == above.at.toLocalDate()
+    private fun NotebookEntry.Note.follows(above: NotebookEntry.Note) =
+        by == above.by && isNewBest == above.isNewBest && at.toLocalDate() == above.at.toLocalDate()
 
     private fun describe(trial: Trial) = NotebookEntry.Run(
         trialId = trial.id,
@@ -85,8 +88,15 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
 
     private fun sameToday(amount: Amount): Amount? = today.firstOrNull { it.knobId == amount.knobId && it.unit == amount.unit }
 
-    private fun describe(note: LabNote, canUndo: Boolean) =
-        NotebookEntry.Note(noteId = note.id, at = note.createdAt, by = note.by, text = note.text, undone = note.undone, canUndo = canUndo)
+    private fun describe(note: LabNote, canUndo: Boolean) = NotebookEntry.Note(
+        noteId = note.id,
+        at = note.createdAt,
+        by = note.by,
+        text = note.text,
+        undone = note.undone,
+        canUndo = canUndo,
+        isNewBest = note.by == DecidedBy.APP && note.change is LabChange.RecipeImproved,
+    )
 
     // ---------------------------------------------------------------- Tweaks
 
@@ -95,7 +105,7 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
      * recipe before its last change: an old curve is better than none.
      */
     fun tweaks(insight: Insight?, thinking: Boolean): List<Tweak> = today
-        .mapNotNull { amount -> details.knob(amount.knobId)?.let { describe(Knobs.inUnitOf(amount, it, formatter), amount, insight, thinking) } }
+        .mapNotNull { amount -> details.knob(amount.knobId)?.let { describe(it, amount, insight, thinking) } }
         .sortedByDescending { it.tuning }
 
     private fun describe(knob: Knob, amount: Amount, insight: Insight?, thinking: Boolean): Tweak {
@@ -131,7 +141,8 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         return x.size > 1 && amount.value in x.first() - rounding..x.last() + rounding
     }
 
-    private fun range(knob: Knob, amount: Amount): TweakRange {
+    private fun range(stored: Knob, amount: Amount): TweakRange {
+        val knob = Knobs.inUnitOf(amount, stored, formatter)
         val range = Knobs.range(knob, amount.value)
         val floor = floors[amount.index]
         val low = max(snapped(range.start, amount), floor ?: Double.NEGATIVE_INFINITY)

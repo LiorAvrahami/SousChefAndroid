@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -120,7 +121,7 @@ private fun Tastes(tastes: List<Taste>) {
 internal fun NoteRow(note: NotebookEntry.Note, onUndo: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Row(modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (note.introduced) Icon(note.by.icon, contentDescription = null, Modifier.size(28.dp), tint = scheme.primary)
+        if (note.introduced) Icon(note.icon, contentDescription = null, Modifier.size(28.dp), tint = scheme.primary)
         Column(Modifier.weight(1f).padding(start = if (note.introduced) 0.dp else 42.dp)) {
             if (note.introduced) {
                 Text("${note.by.inWords} · ${day(note.at)}", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
@@ -148,9 +149,9 @@ private val DecidedBy.inWords: String
         DecidedBy.APP -> "The app"
     }
 
-private val DecidedBy.icon: ImageVector
-    get() = when (this) {
+private val NotebookEntry.Note.icon: ImageVector
+    get() = when (by) {
         DecidedBy.COOK -> Icons.Default.Person
         DecidedBy.CHEF -> SousIcons.Sparkle
-        DecidedBy.APP -> SousIcons.Trophy
+        DecidedBy.APP -> if (isNewBest) SousIcons.Trophy else Icons.Default.Info
     }

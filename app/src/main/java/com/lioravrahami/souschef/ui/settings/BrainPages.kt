@@ -293,12 +293,16 @@ private fun LineProblem.title(brain: BrainKind): String = when (kind) {
     LlmException.Kind.OFFLINE -> "No connection"
     LlmException.Kind.BUSY -> "Not right now"
     LlmException.Kind.BAD_REPLY -> "I did not understand the answer"
+    LlmException.Kind.NO_ANSWER -> "No answer comes back"
     null -> "That did not work"
 }
 
 /** What the message alone does not say. */
 private fun LineProblem.advice(brain: BrainKind): String? = when {
     brain == BrainKind.CLAUDE && kind == LlmException.Kind.BUSY -> "Maybe your plan's usage is used up for the moment. Then it works again later, by itself."
+    brain == BrainKind.CLAUDE && kind == LlmException.Kind.NO_ANSWER ->
+        "Did Claude find no repository? Then edit the task on claude.ai, choose $REPOSITORY and press Save changes. " +
+            "If your plan's usage is used up, it works again later, by itself."
     kind == LlmException.Kind.OFFLINE -> "Nothing is lost. Your comments are read as soon as there is a connection."
     else -> null
 }
@@ -312,6 +316,10 @@ private fun waysOut(problem: LineProblem, watchUrl: String?, brain: BrainKind, a
     return when {
         problem.kind == LlmException.Kind.BAD_KEY && brain == BrainKind.CLAUDE -> listOf(
             WayOut("Open claude.ai", actions::openTasks), WayOut("Paste a new token", actions::paste), again, WayOut("Start over", actions::startOver),
+        )
+        problem.kind == LlmException.Kind.NO_ANSWER && brain == BrainKind.CLAUDE -> listOfNotNull(
+            watchUrl?.let { WayOut("See what Claude did", { actions.watch(it) }) },
+            WayOut("Open claude.ai", actions::openTasks), again, WayOut("Start over", actions::startOver),
         )
         problem.kind == LlmException.Kind.NOT_CONNECTED && brain == BrainKind.CLAUDE -> listOf(WayOut("Start over", actions::startOver))
         problem.kind == LlmException.Kind.NOT_CONNECTED || problem.kind == LlmException.Kind.BAD_KEY -> listOf(WayOut("Change the key", actions::removeKey), again)
@@ -342,9 +350,9 @@ private fun ColumnScope.Trouble(problem: LineProblem, watchUrl: String?, brain: 
 private fun ColumnScope.Connected(page: BrainPage.Connected, today: LocalDate, actions: BrainActions) {
     var askDisconnect by remember { mutableStateOf(false) }
     if (page.problem != null) {
-        Trouble(page.problem, null, BrainKind.CLAUDE, page.hint, actions)
+        Trouble(page.problem, page.problem.watchUrl, BrainKind.CLAUDE, page.hint, actions)
     } else {
-        SousCard { Works("Claude is connected", page.lastAnswer, today) }
+        SousCard { Works("Claude is connected", page.lastAnswer, today, page.wasAsked) }
     }
     SousCard {
         Text(
@@ -377,15 +385,18 @@ private fun ColumnScope.Connected(page: BrainPage.Connected, today: LocalDate, a
 }
 
 @Composable
-private fun Works(title: String, lastAnswer: Long?, today: LocalDate) {
+private fun Works(title: String, lastAnswer: Long?, today: LocalDate, wasAsked: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         if (lastAnswer != null) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SousTheme.accents.good, modifier = Modifier.size(48.dp))
         else Icon(SousIcons.Sparkle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall)
     }
     Text(
-        if (lastAnswer != null) "Your comments are read after every meal. The last answer came ${momentInWords(lastAnswer, today)}."
-        else "It has not been asked anything yet. The first question goes out when you rate a meal.",
+        when {
+            lastAnswer != null -> "Your comments are read after every meal. The last answer came ${momentInWords(lastAnswer, today)}."
+            wasAsked -> "It has my first question. The answer usually takes a minute or two."
+            else -> "It has not been asked anything yet. The first question goes out when you rate a meal."
+        },
         style = MaterialTheme.typography.bodyLarge,
     )
 }

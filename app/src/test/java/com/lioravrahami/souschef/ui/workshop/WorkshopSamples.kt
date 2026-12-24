@@ -93,6 +93,10 @@ internal object WorkshopSamples {
             undone = false, canUndo = false,
         ),
         NotebookEntry.Note("n4", daysAgo(1), DecidedBy.CHEF, "No more changes to: salt.", undone = false, canUndo = true, introduced = false),
+        NotebookEntry.Note(
+            "n6", daysAgo(1), DecidedBy.APP, "Sous Chef had an idea for another way to cook this, but it changes the rice, and you want that to stay as it is.",
+            undone = false, canUndo = false,
+        ),
         NotebookEntry.Run(
             "run12", daysAgo(1), 8.0, isExperiment = false, version = null, differences = emptyList(),
             comment = "Good as always, maybe a bit dry at the edges. Salt is perfect.", tastes = listOf(Taste("A bit too dry"), Taste("Just right: salt", readByChef = true)), doubt = null,
@@ -104,7 +108,7 @@ internal object WorkshopSamples {
         ),
         NotebookEntry.Note(
             "n3", daysAgo(11), DecidedBy.APP, "New best: the run of 13 Dec. Your recipe now has water: 414 g → 440 g, microwave time: 15 min → 17 min.",
-            undone = false, canUndo = true,
+            undone = false, canUndo = true, isNewBest = true,
         ),
         NotebookEntry.Run(
             "run10", daysAgo(11), 8.5, isExperiment = true, version = null, differences = emptyList(),

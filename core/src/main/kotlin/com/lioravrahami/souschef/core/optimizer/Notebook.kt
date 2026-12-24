@@ -100,13 +100,13 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
     val current: Sheet? get() = sheets.firstOrNull { it.version.id == details.current?.id }
 
     /** Whether experiments may cook a version. The others are only there for what their runs have taught. */
-    fun isInUse(sheet: Sheet): Boolean = details.isInUse(sheet.version)
+    fun isInUse(sheet: Sheet): Boolean = details.mayBeCooked(sheet.version)
 
     init {
         val batches = Batches(details)
         val ratedRuns = details.doneTrials.filter { it.extra.trust > 0 && batches.isUsual(it) }
         val inUse = details.versions.sortedBy { it.createdAt }
-            .filter { v -> details.isInUse(v) || ratedRuns.any { it.versionId == v.id } }
+            .filter { v -> details.mayBeCooked(v) || ratedRuns.any { it.versionId == v.id } }
         val origins = LinkedHashMap<String, Origin>()
         sheets = inUse.map { version ->
             val amounts = RecipeText.amounts(version.steps)
