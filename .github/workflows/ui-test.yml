@@ -59,6 +59,11 @@ jobs:
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk ui-test-apks/app-test.apk
           cp core-on-phone/build/outputs/apk/androidTest/debug/core-on-phone-debug-androidTest.apk ui-test-apks/core-test.apk
 
+      - name: Fetch the last release of the first Sous Chef, to try the update with
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1.0.5 --repo "$GITHUB_REPOSITORY" --pattern "*.apk" --output ui-test-apks/first-app.apk
+
       - name: Hand the APKs to the emulators
         uses: actions/upload-artifact@v4
         with:

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Proves on a booted emulator that timers ring, whatever happens to the phone. Started by ui-test.yml.
 #
-# Expects ui-test-apks/{app.apk,app-test.apk,core-test.apk}. Leaves everything worth looking at in ui-test-output/: the output of
+# Expects ui-test-apks/{first-app.apk,app.apk,app-test.apk,core-test.apk}. Leaves everything worth looking at in ui-test-output/: the output of
 # the tests, what the system itself said about every alarm, the diary of the app, screenshots, and the log of the phone.
 # With TRIALS=no only the tests inside the app run: some of the trials need commands that old versions of Android do not have.
 set -u
@@ -251,10 +251,47 @@ reboot_trial() {
   alarm_sounds > "$OUT/alarm-ends-after-reboot.txt" || problem "ends-after-reboot: is silent"
 }
 
+# ---------------------------------------------------------------- the update
+
+DB="/data/data/$PKG/databases/souschef.db"
+sql() { adb shell sqlite3 "$DB" <<< "$1" | tr -d '\r'; }
+
+# The first Sous Chef, as released, with a recipe and a rated run in it. This version is installed over it.
+update_trial() {
+  echo "=== update"
+  adb install -g ui-test-apks/first-app.apk
+  timeout 60 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 8
+  phone am force-stop "$PKG"
+  sql "INSERT INTO recipes (id, name, createdAt, updatedAt, deletedAt, customAxes, notes) VALUES ('r', 'Rice of the first app', 1, 2, NULL, '[]', 'family classic');
+    INSERT INTO versions (id, recipeId, name, steps, parentVersionId, createdAt, archived, origin, note) VALUES ('v', 'r', 'v1',
+      '[{\"type\":\"text\",\"text\":\"Add 1.75[cups] water and 3[shakes] of salt\",\"locked\":[1]},{\"type\":\"wait\",\"label\":\"Microwave\",\"seconds\":900,\"locked\":false}]', NULL, 1, 0, 'MANUAL', '');
+    INSERT INTO trials (id, recipeId, versionId, \"values\", status, mode, createdAt, finishedAt, overallScore, axes, notes, rationale, currentStep, timerStepIndex, timerEndAt, timerStartedAt)
+      VALUES ('t', 'r', 'v', '[2.0,3.0,840.0]', 'DONE', 'EXPLORE', 3, 4, 8.5, '{\"moisture\":1.0}', 'a bit wet', '', 0, NULL, NULL, NULL);
+    PRAGMA wal_checkpoint(TRUNCATE);"
+  # Written by root, but the files belong to the app.
+  phone "chown \$(stat -c %u:%g /data/data/$PKG) /data/data/$PKG/databases/*"
+  if [[ $(sql "PRAGMA user_version; SELECT count(*) FROM trials;") != "1"$'\n'"1" ]]; then note "update: could not put a recipe into the first app"; adb uninstall "$PKG"; return; fi
+
+  adb install -r -g "$APK" || problem "update: refused by the phone"
+  timeout 60 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 12
+  adb exec-out screencap -p > "$OUT/screenshots/updated.png"
+  [[ -n $(app_pid) ]] || problem "update: the app does not run"
+  phone am force-stop "$PKG"
+  sql "PRAGMA user_version; SELECT name, notes FROM recipes; SELECT steps FROM versions; SELECT \"values\", overallScore, notes FROM trials;" | tee "$OUT/updated.txt"
+  local kept
+  for kept in "Rice of the first app|family classic" "Add 1.75[cups] water and 3[shakes] of salt" "[2.0,3.0,840.0]|8.5|a bit wet"; do
+    grep -qF "$kept" "$OUT/updated.txt" || problem "update: lost \"$kept\""
+  done
+  adb uninstall "$PKG"
+}
+
 # ---------------------------------------------------------------- here it starts
 
 adb root; adb wait-for-device; sleep 2
 adb logcat -G 16M; adb logcat -c
+update_trial
 adb install -r -g "$APK"
 adb install -r -g ui-test-apks/app-test.apk
 APP_UID=$(phone pm list packages -U "$PKG" | sed -n "s/^package:$PKG uid:\([0-9]*\).*/\1/p")
