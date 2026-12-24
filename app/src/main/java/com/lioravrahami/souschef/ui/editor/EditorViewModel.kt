@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
@@ -70,9 +69,13 @@ internal class EditorViewModel(
     private val isGone = MutableStateFlow(false)
     private var sousChef: Job? = null
 
+    /**
+     * What takes time was done before, so this stays on the main thread: the others may all be busy working out an experiment,
+     * and Enter must open the next step at once.
+     */
     val state: StateFlow<EditorState> = combine(work, isGone, app.settings.choices) { w, gone, choices ->
         if (gone) EditorState.Gone else w?.present(hasHelp = choices.brainConnected) ?: EditorState.Loading
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EditorState.Loading)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EditorState.Loading)
 
     init {
         viewModelScope.launch(Dispatchers.Default) {
@@ -130,10 +133,14 @@ internal class EditorViewModel(
 
     private suspend fun understandPasted() = changesOf { it.pasted }.collectLatest { text ->
         delay(TYPING_PAUSE_MS)
-        val recipe = if (text.isBlank()) null else safely { RecipeText.parsePasted(text).read() } ?: ReadRecipe(null, emptyList())
+        val recipe = readMyself(text)
         // Sous Chef may have been quicker.
         work.update { if (it == null || it.help == Help.Done) it else it.copy(read = recipe) }
     }
+
+    /** Null as long as there is no text; without steps if they could not be found. */
+    private fun readMyself(text: String): ReadRecipe? =
+        if (text.isBlank()) null else safely { RecipeText.parsePasted(text).read() } ?: ReadRecipe(null, emptyList())
 
     private fun PastedRecipe.read() = ReadRecipe(name, steps.mapIndexed { i, step -> StepDraft.of(i, step) }, notes)
 
@@ -279,12 +286,15 @@ internal class EditorViewModel(
         sousChef = viewModelScope.launch(Dispatchers.Default) {
             try {
                 val recipe = sousChefReads(text).read()
-                change { it.copy(read = recipe, help = Help.Done) }
+                answered { it.copy(read = recipe, help = Help.Done) }
             } catch (e: LlmException) {
-                change { it.copy(help = Help.Failed(e.message.orEmpty())) }
+                answered { it.copy(help = Help.Failed(e.message.orEmpty())) }
             }
         }
     }
+
+    /** Only while somebody waits for it: an answer that comes too late must not replace a newer text. */
+    private fun answered(answer: (Work) -> Work) = change { if (it.help == Help.Reading) answer(it) else it }
 
     override fun stopSousChef() {
         sousChef?.cancel()
@@ -293,21 +303,28 @@ internal class EditorViewModel(
 
     override fun usePasted() {
         sousChef?.cancel()
-        change { w ->
-            val recipe = w.read ?: return@change w
-            val draft = w.draft.append(recipe.steps.mapNotNull { it.source })
-            w.copy(
-                draft = draft.copy(
-                    name = draft.name.ifBlank { recipe.name.orEmpty() },
-                    notes = listOf(draft.notes.trim(), recipe.notes.trim()).filter { it.isNotEmpty() }.joinToString("\n\n"),
-                    pasted = "",
-                    isPasting = false,
-                ),
-                read = null,
-                help = Help.Offered,
-                missing = null,
-            )
+        viewModelScope.launch(Dispatchers.Default) {
+            val w = work.value ?: return@launch
+            // Read once more, because the last words may be only a moment old.
+            val recipe = if (w.help == Help.Done) w.read else readMyself(w.draft.pasted)
+            if (recipe == null || recipe.steps.isEmpty()) return@launch
+            change { if (it.draft.isPasting) it.withSteps(recipe) else it }
         }
+    }
+
+    private fun Work.withSteps(recipe: ReadRecipe): Work {
+        val longer = draft.append(recipe.steps.mapNotNull { it.source })
+        return copy(
+            draft = longer.copy(
+                name = longer.name.ifBlank { recipe.name.orEmpty() },
+                notes = listOf(longer.notes.trim(), recipe.notes.trim()).filter { it.isNotEmpty() }.joinToString("\n\n"),
+                pasted = "",
+                isPasting = false,
+            ),
+            read = null,
+            help = Help.Offered,
+            missing = null,
+        )
     }
 
     override fun closePage() = change { it.copy(draft = it.draft.copy(isPasting = false), dial = null, question = null) }

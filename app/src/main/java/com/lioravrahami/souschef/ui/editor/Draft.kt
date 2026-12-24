@@ -1,6 +1,7 @@
 package com.lioravrahami.souschef.ui.editor
 
 import android.util.AtomicFile
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import com.lioravrahami.souschef.core.model.Recipe
 import com.lioravrahami.souschef.core.model.RecipeVersion
@@ -10,6 +11,7 @@ import com.lioravrahami.souschef.core.recipe.RecipeText
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 
 /** One card of the editor: something to do or, with [seconds], something to wait for. */
@@ -167,16 +169,18 @@ internal class DraftStore(private val folder: File) {
         null
     }
 
+    /** Not possible when the phone is full. No reason to disturb the cook: the editor still has everything. */
     fun write(key: String, draft: Draft) {
-        folder.mkdirs()
         val file = file(key)
-        val stream = file.startWrite()
+        var stream: FileOutputStream? = null
         try {
+            folder.mkdirs()
+            stream = file.startWrite()
             stream.write(json.encodeToString(Draft.serializer(), draft).encodeToByteArray())
             file.finishWrite(stream)
         } catch (e: IOException) {
+            Log.w("SousChef", "Draft not kept", e)
             file.failWrite(stream)
-            throw e
         }
     }
 

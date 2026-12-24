@@ -95,6 +95,14 @@ class DraftTest {
     }
 
     @Test
+    fun whereNothingCanBeWrittenTheCookGoesOn() {
+        val store = DraftStore(folder.newFile("not a folder").resolve("drafts"))
+        store.write("new", rice)
+        assertNull(store.read("new"))
+        store.delete("new")
+    }
+
+    @Test
     fun aDraftSurvivesEverything() {
         val store = DraftStore(folder.root.resolve("drafts"))
         assertNull(store.read("new"))

@@ -56,6 +56,15 @@ class EditorFlowTest {
 
     private fun waitFor(matcher: SemanticsMatcher) = rule.waitUntil(15_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
+    /** The recipe is written in the background. Only waiting for idle lets the main thread hear of it. */
+    private fun waitForTheEnd(): String {
+        rule.waitUntil(15_000) {
+            rule.waitForIdle()
+            saved != null
+        }
+        return saved!!
+    }
+
     /** The field with the cursor in it. */
     private fun field(tag: String) = (hasTestTag(tag) and isFocused()).let { waitFor(it); rule.onNode(it) }
 
@@ -89,8 +98,7 @@ class EditorFlowTest {
         waitFor(hasText("15 min"))
         Shots.save(rule, "editor-flow-1-written")
         rule.onNodeWithTag(TestTags.EDITOR_SAVE).performClick()
-        rule.waitUntil(15_000) { saved != null }
-        assertEquals(listOf("Mix 2[cups] flour with 1[tsp] salt", "Add 1[cup] water and knead", "Let the dough rise 900"), texts(saved!!))
+        assertEquals(listOf("Mix 2[cups] flour with 1[tsp] salt", "Add 1[cup] water and knead", "Let the dough rise 900"), texts(waitForTheEnd()))
     }
 
     @Test
@@ -106,7 +114,7 @@ class EditorFlowTest {
         field(TestTags.EDITOR_STEP).performTextInput("Smell the leaves")
         waitFor(hasText("Smell the leaves"))
         rule.onNodeWithContentDescription("Move step 2 down").performClick()
-        rule.waitUntil(15_000) { rule.onAllNodes(hasText("Smell the leaves") and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        waitFor(hasText("Smell the leaves") and isFocused())
         rule.onNodeWithText("Enjoy it").performClick()
         waitFor(SemanticsMatcher("the tools of step 2") { node -> node.config.any { it.value.toString().contains("Delete step 2") } })
         rule.onNodeWithContentDescription("Delete step 2").performClick()
@@ -119,7 +127,7 @@ class EditorFlowTest {
         rule.onNodeWithText("Keep writing").performClick()
         assertTrue(!hasLeft)
         rule.onNodeWithTag(TestTags.EDITOR_SAVE).performClick()
-        rule.waitUntil(15_000) { saved != null }
+        waitForTheEnd()
         assertEquals("only words have changed, so nothing was asked", listOf("Boil 300[ml] water", "Smell the leaves", "Wash the cup"), texts(tea.id))
     }
 
@@ -132,7 +140,7 @@ class EditorFlowTest {
         rule.onNodeWithTag(TestTags.EDITOR_SAVE).performClick()
         waitFor(hasText("Replace my recipe"))
         rule.onNodeWithText("Replace my recipe").performClick()
-        rule.waitUntil(15_000) { saved != null }
+        waitForTheEnd()
         val details = runBlocking { app.repository.details(rice.id)!! }
         assertEquals("With cumin", details.current!!.name)
         assertEquals(listOf(true, false), details.versions.sortedBy { it.createdAt }.map { it.archived })

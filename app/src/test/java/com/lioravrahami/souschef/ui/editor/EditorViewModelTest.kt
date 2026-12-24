@@ -42,10 +42,13 @@ class EditorViewModelTest {
     private var sousChef = CompletableDeferred<PastedRecipe>()
 
     @After
-    fun tearDown() = open.forEach { it.viewModelScope.cancel() }
+    fun tearDown() {
+        sousChef.cancel()
+        open.forEach { it.viewModelScope.cancel() }
+    }
 
-    private fun editor(recipeId: String? = null, versionId: String? = null) =
-        EditorViewModel(app, recipeId, versionId, DraftStore(folder.root), sousChefReads = { sousChef.await() }).also { vm ->
+    private fun editor(recipeId: String? = null, versionId: String? = null, sousChefReads: suspend (String) -> PastedRecipe = { sousChef.await() }) =
+        EditorViewModel(app, recipeId, versionId, DraftStore(folder.root), sousChefReads).also { vm ->
             open += vm
             vm.viewModelScope.launch { vm.state.collect {} }
         }
@@ -312,6 +315,37 @@ class EditorViewModelTest {
         vm.waitFor("both texts") { (it.page as? Page.Paste)?.text == "Boil 2 eggs\nPeel them\n\nServe them" }
         vm.clearPasted()
         vm.waitFor("an empty page") { (it.page as? Page.Paste)?.let { page -> page.text.isEmpty() && page.recipe == null } == true }
+    }
+
+    @Test
+    fun theLastWordsCountEvenInAHurry() {
+        val vm = editor()
+        vm.ready()
+        vm.openPaste("1. Boil 2 eggs")
+        eventually("my own reading") { vm.pasted }
+        vm.paste("2. Peel them")
+        vm.usePasted()
+        vm.usePasted()
+        val cards = vm.waitFor("the cards") { it.page == Page.Writing && it.cards.isNotEmpty() }.cards
+        assertEquals(listOf("Boil 2 eggs", "Peel them"), cards.map { it.draft.text })
+    }
+
+    @Test
+    fun anAnswerThatComesTooLateChangesNothing() {
+        val isLate = CompletableDeferred<Unit>()
+        // Blocks its thread, so it cannot be stopped any more.
+        val vm = editor(sousChefReads = { runBlocking { sousChef.await() }.also { isLate.complete(Unit) } })
+        vm.ready()
+        vm.openPaste("two cups of flour, then bake it")
+        vm.askSousChef()
+        eventually("him to read") { vm.help as? Help.Reading }
+        vm.rewritePasted("Boil 2 eggs")
+        sousChef.complete(PastedRecipe("Bread", listOf(Step.Text("Mix 2[cups] flour"))))
+        runBlocking { isLate.await() }
+        eventually("my own reading of the new text") { vm.pasted?.takeIf { recipe -> recipe.steps.map { it.text } == listOf("Boil 2 eggs") } }
+        Thread.sleep(200)
+        eventually("still the new text") { vm.pasted?.takeIf { it.name == null } }
+        assertNotEquals(Help.Done, vm.help)
     }
 
     private val EditorViewModel.page: Page? get() = (state.value as? EditorState.Ready)?.page
