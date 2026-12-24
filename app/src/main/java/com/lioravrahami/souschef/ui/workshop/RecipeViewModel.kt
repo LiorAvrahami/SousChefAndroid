@@ -18,6 +18,7 @@ import com.lioravrahami.souschef.data.settings.Choices
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -66,6 +67,9 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
         .distinctUntilChanged()
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
+    /** One big calculation after the other: they begin with the same hard part, and the page has to stay alive meanwhile. */
+    private val thinking = Dispatchers.Default.limitedParallelism(1)
+
     /** The recipe with the fingerprint of everything that experiments and curves depend on. */
     private val studied: Flow<Pair<RecipeDetails, String>> =
         combine(details.filterNotNull(), app.settings.choices.map { it.boldness }.distinctUntilChanged()) { recipe, boldness ->
@@ -78,19 +82,28 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
         .transformLatest { (recipe, _) ->
             val prepared = app.laboratory.prepared(recipe)
             emit(prepared)
-            if (prepared == null) emit(guarded { app.laboratory.nextExperiment(recipeId) })
+            if (prepared == null) {
+                delay(SETTLE_MS)
+                emit(guarded { app.laboratory.nextExperiment(recipeId) })
+            }
         }
+        .flowOn(thinking)
         .onStart { emit(null) }
 
+    @Volatile
     private var learned: Pair<String, Insight>? = null
 
     /** What the runs have taught. Worked out again only when something it depends on has changed; until then the last picture stays. */
     private val insight: Flow<Insight?> = studied
         .distinctUntilChangedBy { (_, basis) -> basis }
         .mapLatest { (recipe, basis) ->
-            if (learned?.first != basis) guarded { app.lab.insight(recipe) }?.let { learned = basis to it }
+            if (learned?.first != basis) {
+                delay(SETTLE_MS)
+                guarded { app.lab.insight(recipe) }?.let { learned = basis to it }
+            }
             learned?.second
         }
+        .flowOn(thinking)
         .onStart { emit(learned?.second) }
 
     private val chef: Flow<ChefState> =
@@ -159,15 +172,18 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
     // ---------------------------------------------------------------- what the cook does
 
     /**
-     * Writes a change down in the app's own scope, so that it is not lost when the page closes right now. When it matters to the
-     * experiments, the laboratory thinks about it afterwards.
+     * In the app's own scope, so that nothing is lost when the page closes right now; and on the main thread, because the others may
+     * all be busy working out an experiment.
      */
-    private fun change(matters: Boolean = true, block: (RecipeDetails) -> RecipeDetails) {
-        app.scope.launch {
-            var changed = false
-            app.repository.update(recipeId) { old -> block(old).also { changed = it !== old } }
-            if (changed && matters) app.brain.run { afterEdit(recipeId) }
-        }
+    private fun write(block: suspend () -> Unit) {
+        app.scope.launch(Dispatchers.Main.immediate) { block() }
+    }
+
+    /** Changes the recipe. When it matters to the experiments, the laboratory thinks about it afterwards. */
+    private fun change(matters: Boolean = true, block: (RecipeDetails) -> RecipeDetails) = write {
+        var changed = false
+        app.repository.update(recipeId) { old -> block(old).also { changed = it !== old } }
+        if (changed && matters) app.brain.run { afterEdit(recipeId) }
     }
 
     private fun now() = System.currentTimeMillis()
@@ -214,7 +230,7 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
 
     fun moveToTrash() {
         leaving = true
-        app.scope.launch { app.repository.moveToTrash(recipeId) }
+        write { app.repository.moveToTrash(recipeId) }
     }
 
     /** [show] gets null when it could not be prepared, for example because the phone is full. */
@@ -239,5 +255,8 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
 
     private companion object {
         const val CLAUDE_OFFER_HIDDEN = "claude_offer_hidden"
+
+        /** Several changes in a row are thought about only once. */
+        const val SETTLE_MS = 300L
     }
 }

@@ -114,19 +114,24 @@ internal fun QuietLink(text: String, onClick: () -> Unit, modifier: Modifier = M
 @Composable
 internal fun KeptTextField(label: String, text: String, placeholder: String, onKeep: (String) -> Unit, fieldModifier: Modifier = Modifier) {
     var typed by rememberSaveable { mutableStateOf(text) }
-    var stored by rememberSaveable { mutableStateOf(text) }
+    // What is stored or on its way there, and the last text that came back.
+    var kept by rememberSaveable { mutableStateOf(text) }
+    var seen by rememberSaveable { mutableStateOf(text) }
     var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val keep by rememberUpdatedState {
-        if (typed.trim() != stored.trim()) {
-            stored = typed
+        if (typed.trim() != kept.trim()) {
+            kept = typed
             onKeep(typed.trim())
         }
     }
     LaunchedEffect(text) {
-        // Changed somewhere else; what is being typed right now goes first.
-        if (text.trim() != stored.trim() && !focused) typed = text
-        stored = text
+        if (text != seen) {
+            seen = text
+            // Changed somewhere else; but what is being typed right now goes first.
+            if (text.trim() != kept.trim() && !focused) typed = text
+            kept = text
+        }
     }
     LifecycleStartEffect(Unit) { onStopOrDispose { keep() } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

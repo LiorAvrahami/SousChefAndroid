@@ -178,6 +178,15 @@ class CooksDecisionsTest {
     }
 
     @Test
+    fun yearsOfCookingAreAllThere() {
+        val long = (1..200).fold(bread()) { d, i -> d.cooked("r$i", 5.0 + i % 9 / 2.0, i, changes = arrayOf("water" to 300.0 + i)) }
+        val describer = describe(long)
+        assertEquals("r200", describer.runs().last().trialId)
+        assertEquals((200 downTo 1).map { "r$it" }, describer.notebook().map { it.key })
+        assertEquals("only one of them used the amounts of today", 1, describer.notebook().count { (it as NotebookEntry.Run).differences!!.isEmpty() })
+    }
+
+    @Test
     fun theEndsOfARangeMoveInMeasurableSteps() {
         val (flour, water, salt) = RecipeText.amounts(bread().current!!.steps)
         val steps = RangeSteps(water)
