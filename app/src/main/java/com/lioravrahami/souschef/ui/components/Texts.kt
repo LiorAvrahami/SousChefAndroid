@@ -43,7 +43,8 @@ private fun List<TextPiece>.orderly(): List<TextPiece> {
     }
 }
 
-private fun isRightToLeft(char: Char): Boolean = when (Character.getDirectionality(char)) {
+/** Whether [char] belongs to Hebrew or another language that is written from right to left. */
+fun isRightToLeft(char: Char): Boolean = when (Character.getDirectionality(char)) {
     Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> true
     else -> false
 }
