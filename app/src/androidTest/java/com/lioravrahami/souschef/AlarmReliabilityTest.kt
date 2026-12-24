@@ -119,8 +119,12 @@ class AlarmReliabilityTest {
         val timer = start(8, "Notification")
         device.pressHome()
         assertRingsOnTime(timer)
-        assertTrue("could not open the notifications", device.openNotification())
-        assertTrue("the alarm is not among them", device.wait(Until.hasObject(By.textContains("Notification is done!")), 8_000))
+        // Android 8 sometimes ignores the first attempt, while the alarm is still popping up.
+        val isThere = (1..3).any {
+            device.openNotification()
+            device.wait(Until.hasObject(By.textContains("Notification is done!")), 5_000) == true
+        }
+        assertTrue("the alarm is not among the notifications", isThere)
         screenshot("ringing_notification")
         val stop = device.wait(Until.findObject(By.text("STOP")), 5_000)
         assertNotNull("it has no STOP button", stop)

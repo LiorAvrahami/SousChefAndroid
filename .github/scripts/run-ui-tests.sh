@@ -178,10 +178,10 @@ is_dead_and_restricted() {
   note "$1: standby bucket $(phone am get-standby-bucket "$PKG")"
 }
 
-# The timer service is not let into the foreground, and nobody tells the app. The notification has to ring by itself.
+# The timer service cannot be started at all. The notification has to ring by itself.
 is_dead_and_has_no_service() {
   is_dead "$1"
-  phone cmd appops set "$PKG" START_FOREGROUND ignore
+  phone pm disable "$PKG/.timer.TimerService"
 }
 
 # Swiped away in the list of recent apps: that is what the launcher does then.
@@ -189,7 +189,7 @@ is_swiped_away() {
   local task
   task=$(phone am stack list | sed -n "s|.*taskId=\([0-9]*\): $PKG/.*|\1|p" | head -1)
   phone am stack remove "$task"
-  sleep 1
+  for _ in $(seq 10); do sleep 1; phone am stack list | grep -q "$PKG/" || break; done
   phone am stack list | grep -q "$PKG/" && problem "$1: the app is still among the recent ones, so this proves nothing"
   screen_off
 }
@@ -211,7 +211,7 @@ end_of_trouble() {
   phone dumpsys battery reset
   phone settings delete global activity_manager_constants > /dev/null
   phone cmd appops set "$PKG" RUN_ANY_IN_BACKGROUND allow
-  phone cmd appops set "$PKG" START_FOREGROUND allow
+  phone pm enable "$PKG/.timer.TimerService" > /dev/null
   phone am set-standby-bucket "$PKG" active
   phone cmd alarm set-time "$(date +%s)000"
   phone input keyevent KEYCODE_WAKEUP
