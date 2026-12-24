@@ -88,6 +88,11 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
         if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.popBackStack()
     }
 
+    /** To the Cook tab, from wherever. */
+    fun home() {
+        if (!nav.popBackStack(Routes.COOK, inclusive = false)) nav.navigate(Routes.COOK) { popUpTo(nav.graph.id) { inclusive = true } }
+    }
+
     /** Leaves the current screen for [route]; going back from there does not return here. */
     fun replaceWith(route: String, leaving: String) = nav.navigate(route) {
         popUpTo(leaving) { inclusive = true }
@@ -153,7 +158,7 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
                         trialId = trialId,
                         onRate = { replaceWith(Routes.rate(it), leaving = Routes.SESSION) },
                         onOpenSession = { replaceWith(Routes.session(it), leaving = Routes.SESSION) },
-                        onLeave = { nav.popBackStack(Routes.COOK, inclusive = false) },
+                        onLeave = ::home,
                     )
                 }
             }
@@ -163,7 +168,7 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
                     RateScreen(
                         app = app,
                         trialId = trialId,
-                        onDone = { nav.popBackStack(Routes.COOK, inclusive = false) },
+                        onDone = ::home,
                         onOpenRecipe = { replaceWith(Routes.recipe(it), leaving = Routes.RATE) },
                     )
                 }

@@ -45,6 +45,7 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
     /** A sound has been set going. Whether the phone lets it out is another question. */
     @Volatile private var isPlaying = false
     private var hasRaisedVolume = false
+    private var lowFor = 0L
     private var player: MediaPlayer? = null
     private var beeper: ToneGenerator? = null
     private var volume = 0f
@@ -56,7 +57,8 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
             if (!wanted) return@post
             attempt("vibrate", ::vibrate)
             hasRaisedVolume = false
-            raiseVolumeOnce()
+            lowFor = 0
+            if (!isInCall) raiseVolumeOnce()
             attempt("quiet other apps") { audio.requestAudioFocus(focus) }
             play(sounds())
         }
@@ -132,10 +134,14 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
         }
     }
 
-    /** Clearly audible from the first moment, full after a few seconds, so that nobody drops the pan. Low while the phone is at the ear. */
+    /**
+     * Clearly audible from the first moment, full after a few seconds, so that nobody drops the pan. During a call it is low first,
+     * long enough to take the phone from the ear, but not for ever: the phone may lie on the table with its speaker on.
+     */
     private val swell = object : Runnable {
         override fun run() {
-            val isLow = isInCall
+            lowFor = if (isInCall) lowFor + LOOK_FOR_CALLS_MS else 0
+            val isLow = lowFor in 1..LOW_IN_CALL_MS
             if (!isLow) {
                 raiseVolumeOnce()
                 volume = (volume + VOLUME_STEP).coerceAtMost(1f)
@@ -183,7 +189,7 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
 
     /** Once per alarm: whoever turns it down again while it rings has a reason. */
     private fun raiseVolumeOnce() {
-        if (hasRaisedVolume || isInCall) return
+        if (hasRaisedVolume) return
         hasRaisedVolume = true
         attempt("raise the volume", ::raiseVolume)
     }
@@ -224,6 +230,7 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
         /** What Android's own clock uses during a call. */
         private const val VOLUME_IN_CALL = 0.125f
         private const val LOOK_FOR_CALLS_MS = 1_000L
+        private const val LOW_IN_CALL_MS = 15_000L
         private const val BEEP_MS = 500
 
         /** The sound that came with the app (made for it, see res/raw/alarm.ogg). Always there, even before the first unlock. */

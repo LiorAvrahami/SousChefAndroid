@@ -42,7 +42,8 @@ Every evaluation is a real dinner, so evaluations are treated as infinitely expe
 - **Worlds.** Everything the ratings could mean is kept as a few hundred complete explanations of the dish (`Worlds`). Most are *stories*: how each amount
   moves each taste ("too dry", "too salty", and one taste nobody asks about) and what every fault costs (`Story`, sampled with sequential Monte Carlo and
   Hamiltonian moves in `StorySampler`). Some are smooth *landscapes* that believe in no such story (`Terrain`, a Gaussian process). The runs decide how much
-  each kind counts. What every cook knows (`KitchenSense`) and what Claude says are soft evidence.
+  each kind counts. What every cook knows (`KitchenSense`) and what Claude says are soft evidence. A run with a much bigger or smaller batch than
+  usual counts less, because rice for eight in the time for two says little about rice for two.
 - **The next experiment.** Every possible experiment is cooked in all worlds: which rating would come back, how much better would the best recipe be
   then, and how good is the meal itself (`Planner`)? The most valuable one wins. It changes at most a few amounts, enough to be tasted but not too far, and never
   below a food-safety limit.
@@ -62,7 +63,11 @@ A started timer has to ring. Several independent paths lead to the alarm, any on
 3. a foreground service that counts along and keeps the processor awake near the end;
 4. a check whenever the app starts, the phone boots, or the clock changes.
 
-The service also makes the noise. If the phone does not let it, the notification rings by itself.
+The service also makes the noise. It asks the phone whether an alarm can really be heard, and if not, the notification rings by itself until somebody comes.
+A timer that runs is only ever stopped by the cook, on a page that asks first: finishing or rating the meal leaves it alone, and its notification has no button for it.
+
+The optimizer learns from the time that really passed. Stopped early, extended, or left ringing and then given another minute: it all counts. "Not done yet"
+adds to the time, "Next batch" does not, there the longest time counts.
 
 Timers are stored where they can be read before the phone is unlocked. *Settings → Timer check* shows everything on the phone that
 could keep an alarm from being heard, and how punctual the last alarms were.
