@@ -44,12 +44,14 @@ Every evaluation is a real dinner, so evaluations are treated as infinitely expe
   Hamiltonian moves in `StorySampler`). Some are smooth *landscapes* that believe in no such story (`Terrain`, a Gaussian process). The runs decide how much
   each kind counts. What every cook knows (`KitchenSense`) and what Claude says are soft evidence.
 - **The next experiment.** Every possible experiment is cooked in all worlds: which rating would come back, how much better would the best recipe be
-  then, and how good is the meal itself (`Planner`)? The most valuable one wins. It changes at most a few amounts, not too far, and never below a food-safety limit.
+  then, and how good is the meal itself (`Planner`)? The most valuable one wins. It changes at most a few amounts, enough to be tasted but not too far, and never
+  below a food-safety limit.
 - **The recipe** changes only when a run that was really cooked is believed to be better, with the noise of ratings taken into account, and never against
   the cook's word.
 
-On simulated kitchens (`SimulatedKitchen`) it finds about three quarters of the possible improvement within ten experiments, and the experimental meals are on
-average better than the original recipe. The first version of this app found about a quarter, with meals that were worse.
+Measured on 150 simulated kitchens that were not used while building it, with ratings as noisy as real ones: after ten experiments it has found 65 % of the possible
+improvement, and one meal in a hundred was clearly worse than the original recipe. The first version of this app had found 31 %, and every third meal was a bad one.
+`ManyDinnersTest` cooks some of these seasons again with every build.
 
 ## Timers
 
@@ -59,6 +61,8 @@ A started timer has to ring. Several independent paths lead to the alarm, any on
 2. a second exact alarm on the phone's monotonic clock, shortly after the first;
 3. a foreground service that counts along and keeps the processor awake near the end;
 4. a check whenever the app starts, the phone boots, or the clock changes.
+
+The service also makes the noise. If the phone does not let it, the notification rings by itself.
 
 Timers are stored where they can be read before the phone is unlocked. *Settings → Timer check* shows everything on the phone that
 could keep an alarm from being heard, and how punctual the last alarms were.
@@ -71,4 +75,5 @@ could keep an alarm from being heard, and how punctual the last alarms were.
 - `brain/`: what Claude runs to hand its answer back.
 
 `./gradlew :core:test` runs the brain's tests in seconds. `./gradlew :app:testDebugUnitTest` also draws every screen to
-`app/build/shots`. `.github/workflows` builds the signed app and runs the timer tests on an emulator, including forced deep sleep.
+`app/build/shots`. `.github/workflows` builds the signed app, and runs the tests of the core, a walk through the app and the timer trials (deep sleep, battery saver,
+killed, rebooted ...) on emulators from Android 8 to 17. `core-on-phone/` has no code of its own; it only packs `core` and its tests for that.

@@ -1,5 +1,6 @@
 package com.lioravrahami.souschef.ui
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -28,6 +29,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.util.concurrent.TimeUnit
 
 /** The real app with its real database: from an empty cookbook to the first experiment. */
 @RunWith(AndroidJUnit4::class)
@@ -143,5 +146,20 @@ class CookFlowTest {
         rule.onNodeWithText("Leave, I'll come back").performScrollTo().performClick()
         waitFor("Cooking now")
         assertNotNull(runBlocking { app.repository.trial(trial.id) })
+    }
+
+    @Test
+    fun anAlarmCanBeStoppedOnAnyPage() {
+        openSamples()
+        rule.onNodeWithTag(TestTags.TAB_WORKSHOP).performClick()
+        app.timers.start(trialId = "", pageKey = "eggs", title = "Breakfast", label = "Eggs", next = "", seconds = 5)
+        rule.onAllNodesWithText("STOP").assertCountEquals(0)
+        ShadowSystemClock.advanceBy(6, TimeUnit.SECONDS)
+        app.timers.sync("test")
+        waitFor("Eggs is done!")
+        Shots.save(rule, "flow-6-alarm-banner")
+        rule.onNodeWithText("STOP").performClick()
+        rule.waitUntil(5_000) { app.timers.timers.value.isEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Eggs is done!").fetchSemanticsNodes().isEmpty() }
     }
 }

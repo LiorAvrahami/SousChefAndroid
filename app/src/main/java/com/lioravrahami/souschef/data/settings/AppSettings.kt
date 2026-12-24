@@ -73,6 +73,22 @@ class AppSettings(context: Context) {
         state.value = read()
     }
 
+    /** What is known so far of the link to the cook's Claude. */
+    fun knownOfClaude() = ClaudeTaskLink.Found(
+        fireUrl = secrets.get(CLAUDE_URL)?.takeIf { it.isNotBlank() },
+        token = secrets.get(CLAUDE_TOKEN)?.takeIf { it.isNotBlank() },
+    )
+
+    /**
+     * Keeps exactly this of the link to the cook's Claude, encrypted. The address and the token are copied from a web page one after
+     * the other, and Android may close the app in between. With both of them [Choices.claude] is there; with none it is forgotten.
+     */
+    fun keepOfClaude(known: ClaudeTaskLink.Found) {
+        secrets.put(CLAUDE_URL, known.fireUrl.orEmpty())
+        secrets.put(CLAUDE_TOKEN, known.token.orEmpty())
+        state.value = read()
+    }
+
     private fun read(): Choices {
         val defaults = Choices()
         val url = secrets.get(CLAUDE_URL).orEmpty()

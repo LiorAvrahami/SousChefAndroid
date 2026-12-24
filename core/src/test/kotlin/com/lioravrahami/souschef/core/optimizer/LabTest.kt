@@ -55,6 +55,7 @@ class LabTest {
         assertEquals(PlanKind.EXPERIMENT, plan.kind)
         assertTrue("$next", next.getValue("water") > now.getValue("water") || next.getValue("flour") < now.getValue("flour") || next.getValue("bake_time") < now.getValue("bake_time"))
         assertTrue(plan.why, "too dry" in plan.why)
+        assertTrue("salt does not help against dryness: ${plan.why}", "salt" !in plan.why.substringAfter("too dry").substringBefore("."))
         assertTrue("an experiment is still a dinner: ${plan.expected}", plan.expected!! > 5.0)
         assertTrue(plan.values.zip(RecipeText.values(dry.current!!.steps)).count { (a, b) -> a != b } in 1..4)
     }

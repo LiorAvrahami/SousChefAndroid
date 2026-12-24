@@ -198,6 +198,27 @@ class LaboratoryTest {
     }
 
     @Test
+    fun aFullCookbookIsReadAFewRecipesAtATime() = runTest {
+        val breads = (1..5).map { n ->
+            Kitchen.bread().cooked("run1", 7.0, "fine").let { d ->
+                d.copy(recipe = d.recipe.copy(id = "bread$n"), versions = d.versions.map { it.copy(recipeId = "bread$n") }, trials = d.trials.map { it.copy(id = "run$n", recipeId = "bread$n") })
+            }
+        }
+        val store = MapStore(*breads.toTypedArray())
+        val chef = SlowChef()
+        val lab = laboratory(store, chef)
+        lab.catchUp()
+        assertEquals("the cook's plan is not used up at once", Laboratory.AT_ONCE, chef.questions.size)
+        lab.catchUp()
+        assertEquals("nothing new while these are open", Laboratory.AT_ONCE, chef.questions.size)
+        chef.answer = answer("")
+        lab.collectAnswers()
+        chef.answer = null
+        lab.catchUp()
+        assertEquals("the others get their turn", 5, chef.questions.size)
+    }
+
+    @Test
     fun anUnreadableAnswerIsNotAskedForForever() = runTest {
         val store = MapStore(Kitchen.bread().cooked("run1", 7.0, "fine"))
         val chef = SlowChef().apply { answer = json("""{"hello":"world"}""") }
@@ -235,7 +256,9 @@ class LaboratoryTest {
     @Test
     fun helloAndImport() = runTest {
         val chef = SlowChef().apply { answer = json("""{"message":"Hello cook!"}""") }
-        assertEquals("Hello cook!", laboratory(MapStore(), chef).sayHello())
+        val watch = mutableListOf<String?>()
+        assertEquals("Hello cook!", laboratory(MapStore(), chef).sayHello { watch += it })
+        assertEquals("told where to watch, once", listOf<String?>("https://claude.ai/code/session_1"), watch)
         chef.answer = json("""{"name":"Tea","steps":[{"kind":"do","text":"Boil 250[ml] water","seconds":0},{"kind":"wait","text":"Steep","seconds":180}],"notes":""}""")
         val tea = laboratory(MapStore(), chef).importRecipe("Boil water, steep 3 min")
         assertEquals("Tea", tea.name)

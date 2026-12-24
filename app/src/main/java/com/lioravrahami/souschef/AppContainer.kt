@@ -1,6 +1,7 @@
 package com.lioravrahami.souschef
 
 import android.content.Context
+import com.lioravrahami.souschef.brain.BrainLine
 import com.lioravrahami.souschef.brain.BrainRunner
 import com.lioravrahami.souschef.brain.openRouterClient
 import com.lioravrahami.souschef.core.chef.ApiMessenger
@@ -11,6 +12,7 @@ import com.lioravrahami.souschef.core.optimizer.Lab
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.Pantry
 import com.lioravrahami.souschef.data.RecipeRepository
+import com.lioravrahami.souschef.data.backup.Backups
 import com.lioravrahami.souschef.data.db.AppDatabase
 import com.lioravrahami.souschef.data.settings.AppSettings
 import com.lioravrahami.souschef.data.settings.BrainKind
@@ -52,16 +54,34 @@ class AppContainer(private val context: Context) {
     }
     val brain by lazy { BrainRunner(context, laboratory, scope) }
     val sessions by lazy { CookingSessions(repository, timers, onRated = { id -> brain.run { afterRun(id) } }) }
+    val backups by lazy { Backups(context, repository, settings, scope) }
+
+    /** Whether the connected AI answers. */
+    val brainLine by lazy {
+        BrainLine(settings, scope) { onAsked ->
+            val words = when (settings.now.brain) {
+                // "Anthropic: Claude Haiku 5.5"
+                BrainKind.OPENROUTER -> "${openRouter.test().substringAfter(": ")} answered."
+                else -> laboratory.sayHello(onAsked)
+            }
+            // It works: time to read whatever was left unread.
+            brain.catchUp()
+            words
+        }
+    }
+
+    /** Remembers where it has already looked for answers. */
+    private val claude by lazy { ClaudeTaskMessenger({ settings.now.claude }) }
 
     /** The way to the AI the cook has connected, or null. */
     fun messenger(): ChefMessenger? {
         val choices = settings.now
         if (!choices.brainConnected) return null
         return when (choices.brain) {
-            BrainKind.CLAUDE -> ClaudeTaskMessenger({ settings.now.claude })
+            BrainKind.CLAUDE -> claude
             BrainKind.OPENROUTER -> ApiMessenger(openRouter)
             BrainKind.OFF -> null
-        }
+        }?.let(brainLine::watched)
     }
 
     val openRouter by lazy { openRouterClient(settings) }

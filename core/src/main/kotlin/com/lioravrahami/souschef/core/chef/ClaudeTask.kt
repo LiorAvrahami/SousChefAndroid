@@ -25,7 +25,9 @@ data class ClaudeTaskLink(
     override fun toString(): String = "ClaudeTaskLink($fireUrl)"
 
     /** What was found in a pasted text; either half may be missing. */
-    data class Found(val fireUrl: String?, val token: String?)
+    data class Found(val fireUrl: String?, val token: String?) {
+        override fun toString(): String = "Found($fireUrl, ${if (token == null) "no token" else "a token"})"
+    }
 
     companion object {
         private val URL = Regex("""https://api\.anthropic\.com/v1/claude_code/routines/(trig_[A-Za-z0-9]+)/fire""")

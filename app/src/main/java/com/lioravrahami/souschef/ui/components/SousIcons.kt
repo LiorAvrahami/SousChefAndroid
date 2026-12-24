@@ -65,6 +65,12 @@ object SousIcons {
             "5,20L5,4h2v3h10L17,4h2v16Z",
     )
 
+    val Copy: ImageVector by icon(
+        "Copy",
+        path = "M16,1L4,1c-1.1,0,-2,0.9,-2,2v14h2L4,3h12L16,1ZM19,5L8,5c-1.1,0,-2,0.9,-2,2v14c0,1.1,0.9,2,2,2h11c1.1,0,2,-0.9,2,-2L21," +
+            "7c0,-1.1,-0.9,-2,-2,-2ZM19,21L8,21L8,7h11v14Z",
+    )
+
     val Trophy: ImageVector by icon(
         "Trophy",
         path = "M19,5h-2V3H7v2H5C3.9,5,3,5.9,3,7v1c0,2.55,1.92,4.63,4.39,4.94c0.63,1.5,1.98,2.63,3.61,2.96V19H7v2h10v-2h-4v-3." +
