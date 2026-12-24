@@ -89,7 +89,7 @@ object SousChef {
         HOW TO DECIDE
         - The cook's own words count more than anything else. Follow the wishes. A knob marked "fixed by the cook" or "range set by the cook" is not yours to change. Do not repeat a decision that the cook took back.
         - runs: for each run marked UNREAD, say what its comment means on the taste scales (-2 a lot of the low side, -1 a bit, 0 just right, +1, +2). Only scales the comment really speaks about, and only if the cook did not already answer them. trust: 1 normally; lower it only when the comment shows that something unrelated to the amounts spoiled or changed the result (forgot it in the oven, other ingredient, other oven); 0 = ignore the run. Say why.
-        - knobs: set tweak=false for something that is right ("the salt is perfect") or not worth a meal to explore (water that is poured away, oil for the pan, garnish). Set tweak=true when a comment or the numbers make a fixed knob interesting again. Two to five tweaked knobs at a time is a good number: fewer knobs means faster learning. range: [min, max] in the knob's unit when the current range is too timid, too wild, or would ruin the dish; otherwise leave it empty. List only knobs you want to change.
+        - knobs: set tweak=false for something that is right ("the salt is perfect") or not worth a meal to explore (water that is poured away, oil for the pan, garnish). Set tweak=true when a comment or the numbers make a fixed knob interesting again. Two to five tweaked knobs at a time is a good number: fewer knobs means faster learning. One main ingredient stays fixed as the measure for all others, because twice of everything is the same dish. range: [min, max] in the knob's unit when the current range is too timid, too wild, or would ruin the dish; otherwise leave it empty. List only knobs you want to change.
         - links: which knob moves which scale, and how strongly, when the knob goes up by about a quarter (or 10 degrees): -2 strongly down … +2 strongly up. Give the obvious ones once; correct them when the runs disagree.
         - beliefs: a hunch about where a sweet spot lies when a comment or your experience suggests one ("could use more lemon"). Relative to the run it comes from.
         - next_try: only if the cook asked for something specific next time. Then the exact values.
@@ -321,8 +321,12 @@ internal class ShortIds(details: RecipeDetails) {
     fun of(version: RecipeVersion): String = versions.getValue(version.id)
     fun ofVersion(id: String): String = versions[id] ?: "?"
 
-    fun trial(short: String): Trial? = details.trials.firstOrNull { trials[it.id] == short.trim() || it.id == short.trim() }
-    fun version(short: String): RecipeVersion? = details.versions.firstOrNull { versions[it.id] == short.trim() || it.id == short.trim() }
+    fun trial(name: String): Trial? = details.trials.firstOrNull { meant(name, trials[it.id], it.id) }
+    fun version(name: String): RecipeVersion? = details.versions.firstOrNull { meant(name, versions[it.id], it.id) }
+
+    /** The prefix gets lost easily when an id happens to start with the same letter. */
+    private fun meant(name: String, short: String?, id: String): Boolean =
+        name.isNotBlank() && short != null && name.trim().let { it == short || it == short.drop(1) || it == id }
 
     /** Prefix + the first characters of the id, as many as are needed to tell all of them apart. */
     private fun shorten(ids: List<String>, prefix: String): Map<String, String> {
@@ -388,10 +392,13 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
         appendLine()
     }
 
-    private fun describe(knob: Knob, amount: Amount): String = when (amount.kind) {
-        AmountKind.TIME -> "${knob.name.ifBlank { "wait" }} (time)"
-        AmountKind.TEMPERATURE -> "${knob.name.ifBlank { "oven" }} (temperature)"
-        AmountKind.INGREDIENT -> knob.name.ifBlank { "amount" }
+    /** "water", "bake time", "oven temperature". */
+    private fun describe(knob: Knob, amount: Amount): String = knob.name.ifBlank {
+        when (amount.kind) {
+            AmountKind.TIME -> "time"
+            AmountKind.TEMPERATURE -> "temperature"
+            AmountKind.INGREDIENT -> "amount"
+        }
     }.oneLine()
 
     /** The weight in grams when the recipe does not already say it, or a remark that it is unknown. */

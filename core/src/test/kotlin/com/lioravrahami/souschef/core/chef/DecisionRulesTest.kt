@@ -176,6 +176,29 @@ class DecisionRulesTest {
     }
 
     @Test
+    fun aDecisionAndAnObjectionToTheDraftAreOneThing() {
+        val decisions = Decisions(
+            knobs = listOf(
+                KnobDecision("water", tuning = true, min = 330.0, max = 420.0, why = "It was dry."),
+                KnobDecision("salt", tuning = false, why = "You said it is perfect."),
+                KnobDecision("bake_time", tuning = true, min = 35.0, max = 50.0, why = "The crust."),
+            ),
+            planReview = listOf(PlanReview(ok = false, limits = listOf(KnobLimit("water", 350.0, 380.0), KnobLimit("salt", 9.0, 11.0)), why = "Too much at once.")),
+        )
+        val after = apply(bread, decisions).details
+        assertEquals(350.0..380.0, after.knob("water")!!.let { it.min!!..it.max!! })
+        assertFalse(after.knob("salt")!!.tuning)
+        assertEquals(
+            listOf(
+                "Water may now go from 350 g to 380 g. It was dry.",
+                "No more changes to: salt. You said it is perfect.",
+                "Bake time may now go from 35 min to 50 min. The crust.",
+            ),
+            after.labNotes.map { it.text },
+        )
+    }
+
+    @Test
     fun undoingAnImprovementRestoresTheRecipe() {
         val version = bread.current!!
         val better = version.copy(steps = RecipeText.withValues(version.steps, listOf(500.0, 380.0, 10.0, 3600.0, 230.0, 40.0)), original = version.steps)
