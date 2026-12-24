@@ -21,6 +21,8 @@ data class Decisions(
     val newVersion: List<VersionIdea> = emptyList(),
     /** Weights of ingredients the app does not know. */
     val weights: List<WeightEstimate> = emptyList(),
+    /** At most one: the opinion about the experiment the optimizer has drafted. */
+    val planReview: List<PlanReview> = emptyList(),
     /** One or two friendly sentences for the cook; may be blank. */
     val message: String = "",
 )
@@ -71,6 +73,19 @@ data class NextTry(
     val why: String,
 )
 
+/** The AI as second pair of eyes: is the optimizer's draft edible, safe and not too much at once? */
+@Serializable
+data class PlanReview(
+    val ok: Boolean,
+    /** Tighter limits that would make the plan sensible; only when not [ok]. */
+    val limits: List<KnobLimit> = emptyList(),
+    /** One or two sentences for the cook: what this experiment is about. */
+    val why: String = "",
+)
+
+@Serializable
+data class KnobLimit(val knobId: String, val min: Double, val max: Double)
+
 @Serializable
 data class VersionIdea(val basedOnVersionId: String, val name: String, val steps: List<Step>, val why: String)
 
@@ -102,6 +117,7 @@ object DecisionRules {
      * - decisions that change nothing leave no note; at least one knob stays tunable unless the reply fixes them all with reasons;
      * - a new version keeps every knob the cook fixed, changes at least one step, and is not a duplicate of an existing version;
      * - trust 0 needs a reason; the cook's own axis answers are never overwritten;
+     * - limits of a [PlanReview] become knob ranges under the same rules (its text is used by [Laboratory], not here);
      * - every applied change gets one lab note in plain words with the `LabChange` needed to undo it.
      */
     fun apply(details: RecipeDetails, decisions: Decisions, readTrialIds: Set<String>, now: Long): Applied = TODO()

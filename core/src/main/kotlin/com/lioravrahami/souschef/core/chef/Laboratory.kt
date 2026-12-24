@@ -9,8 +9,8 @@ import com.lioravrahami.souschef.core.optimizer.Lab
 interface LabStore {
     suspend fun details(recipeId: String): RecipeDetails?
 
-    /** Ids of recipes with something Sous Chef has not read yet (unread rated runs, unstudied steps). */
-    suspend fun unfinished(): List<String>
+    /** Recipes (not in the trash) that Sous Chef has something to read in: rated runs with `readAt == null`, or unstudied steps. */
+    suspend fun unread(): List<String>
 
     /**
      * Atomically replaces a recipe's state: reads it fresh, applies [change] and stores the difference.
@@ -20,13 +20,22 @@ interface LabStore {
 
     /** Remembers ingredient weights estimated by the AI. */
     suspend fun remember(weights: List<WeightEstimate>)
+
+    /** Questions whose answers have not arrived yet. */
+    suspend fun errands(): List<Errand>
+
+    suspend fun saveErrand(errand: Errand)
+
+    suspend fun removeErrand(errandId: String)
 }
 
-/** What a round of thinking brought, for a short message on screen. */
+/** What a round brought, for a short message on screen. */
 data class LabReport(
     /** The run that just became the recipe, if any. */
     val newBestTrialId: String? = null,
     val plan: ExperimentPlan? = null,
+    /** The question Sous Chef is still thinking about, if any. */
+    val thinking: Errand? = null,
     /** Set when the AI could not be asked; everything else still worked. */
     val aiProblem: LlmException? = null,
 )
@@ -34,16 +43,16 @@ data class LabReport(
 /**
  * The hybrid loop: the optimizer does the numbers, Sous Chef does the understanding.
  *
- * After every rated run: 1. better numbers become the recipe; 2. Sous Chef reads the comment and tidies
- * up what may be tweaked; 3. the optimizer plans the next experiment; 4. Sous Chef double-checks the plan (one
- * correction round at most) and explains it. Without an API key or network, 2 and 4 are skipped and made up for
- * later by [catchUp].
+ * After every rated run: 1. better numbers become the recipe; 2. the optimizer plans the next experiment, so there is always
+ * one ready; 3. Sous Chef is asked, once, about the comment, the knobs and that draft; 4. when the answer arrives (seconds or minutes later)
+ * its decisions are checked and applied, and the optimizer plans again within them. Without an AI, steps 3 and 4 are skipped
+ * and made up for later by [catchUp].
  */
 class Laboratory(
     private val store: LabStore,
     private val lab: Lab,
-    /** Null while the AI is switched off. */
-    private val chef: () -> SousChef?,
+    /** Null while no AI is connected. */
+    private val messenger: () -> ChefMessenger?,
     private val boldness: () -> Boldness,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -58,13 +67,27 @@ class Laboratory(
 
     /**
      * The experiment to cook right now: the prepared plan if it still fits, else a fresh one computed on the
-     * spot (without waiting for the AI). Null when the recipe does not exist or has no steps.
+     * spot (never waits for the AI). Null when the recipe does not exist or has no steps.
      */
     suspend fun nextExperiment(recipeId: String): ExperimentPlan? = TODO()
 
-    /** Works off everything that was left unread (called when the app starts and when the network is back). */
+    /**
+     * Looks for answers to all open questions and applies them. Returns true while some are still open. Cheap; call it every
+     * few seconds while the app is open and an errand is out, and from a background job otherwise. Questions without an
+     * answer for [GIVE_UP_MS] are dropped, so that [catchUp] can ask again.
+     */
+    suspend fun collectAnswers(): Boolean = TODO()
+
+    /**
+     * Collects answers, then asks about everything that is still unread and has no open question (app start, network back).
+     */
     suspend fun catchUp(): Unit = TODO()
 
-    /** Takes back a lab note's change and re-plans. */
+    /** Takes back a lab note's change and plans again. */
     suspend fun undo(recipeId: String, noteId: String): Unit = TODO()
+
+    companion object {
+        /** An answer that takes longer than this is lost (usage limit reached, task paused ...). */
+        const val GIVE_UP_MS: Long = 3L * 60 * 60 * 1000
+    }
 }

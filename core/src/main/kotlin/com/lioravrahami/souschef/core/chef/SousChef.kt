@@ -4,8 +4,11 @@ import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.Insight
 import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.recipe.PastedRecipe
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 /** Why Sous Chef is asked to think. */
+@Serializable
 enum class Occasion {
     /** The recipe is new or its steps changed: decide what is worth tweaking, sensible ranges, links, weights. */
     NEW_RECIPE,
@@ -17,26 +20,32 @@ enum class Occasion {
     ASKED,
 }
 
-/** The AI's opinion about a planned experiment. */
-data class PlanReview(
-    val ok: Boolean,
-    /** Knob id -> tighter limits (in the knob's unit) that would make the plan sensible; only when not [ok]. */
-    val limits: Map<String, ClosedFloatingPointRange<Double>> = emptyMap(),
-    /** One or two sentences for the cook: what this experiment is about. Blank = keep the app's own text. */
-    val why: String = "",
-)
-
 /**
- * The language model behind the scenes. It never invents the numbers of an experiment (that is the optimizer's job);
- * it reads comments and wishes, decides what is worth tweaking, and double-checks the optimizer's plans.
+ * The language model behind the scenes, as pure text in, data out: this object words the questions and reads the answers;
+ * a [ChefMessenger] carries them.
+ *
+ * The model never invents the numbers of an experiment, that is the optimizer's job. It reads comments and wishes, decides what is
+ * worth tweaking and how far, and looks over the optimizer's draft. One question per cooking has to be enough: it runs on the
+ * cook's own Claude plan.
  */
-class SousChef(private val llm: LlmClient) {
-    /** Reads the recipe, all runs and the unread comments, and returns what should change. */
-    suspend fun organize(details: RecipeDetails, occasion: Occasion, insight: Insight?): Decisions = TODO()
+object SousChef {
+    /**
+     * The question about a recipe: steps, knobs with ranges and who decided them, all runs with amounts, scores, answers and
+     * comments (unread ones marked), what the optimizer has learned, its [draft] for the next experiment, earlier decisions
+     * including those the cook took back, and the cook's wishes. At most about 50 000 characters, dropping the oldest runs first.
+     */
+    fun question(details: RecipeDetails, occasion: Occasion, insight: Insight?, draft: ExperimentPlan?): LlmRequest = TODO()
 
-    /** Second pair of eyes: is [plan] edible, safe and not too much at once? Also words it for the cook. */
-    suspend fun review(details: RecipeDetails, plan: ExperimentPlan, insight: Insight?): PlanReview = TODO()
+    /** Reads the answer to [question]. Tolerant: unusable parts are left out. Throws [LlmException] when nothing is usable. */
+    fun decisions(answer: JsonObject, details: RecipeDetails): Decisions = TODO()
 
-    /** Turns any pasted recipe text (any language, any layout) into clean steps with amounts and waits. */
-    suspend fun importRecipe(text: String): PastedRecipe = TODO()
+    /** The question that turns any pasted recipe text (any language, any layout) into clean steps with amounts and waits. */
+    fun importQuestion(text: String): LlmRequest = TODO()
+
+    fun importedRecipe(answer: JsonObject): PastedRecipe = TODO()
+
+    /** A tiny question to check the connection; the answer has a friendly `message`. */
+    fun testQuestion(): LlmRequest = TODO()
+
+    fun testMessage(answer: JsonObject): String = TODO()
 }

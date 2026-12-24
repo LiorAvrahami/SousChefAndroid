@@ -22,8 +22,8 @@ fun interface LlmClient {
 
 class LlmException(message: String, val kind: Kind, cause: Throwable? = null) : Exception(message, cause) {
     enum class Kind {
-        /** No API key entered: the AI is simply switched off. */
-        NO_KEY,
+        /** Nothing connected: the AI is simply switched off. */
+        NOT_CONNECTED,
         BAD_KEY,
         NO_CREDIT,
 
