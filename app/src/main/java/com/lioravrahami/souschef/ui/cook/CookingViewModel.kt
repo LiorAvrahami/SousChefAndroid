@@ -67,8 +67,9 @@ class CookingViewModel(private val app: AppContainer, private val trialId: Strin
     }
 
     // The app's own scope: what happened in the kitchen is written down even when the screen closes right now.
+    /** On the main thread, because the others may all be busy working out an experiment, and STOP must work at once. */
     private fun note(block: suspend () -> Unit) {
-        app.scope.launch { block() }
+        app.scope.launch(Dispatchers.Main.immediate) { block() }
     }
 
     fun turnTo(page: Int) = note { app.sessions.turnTo(trialId, page) }

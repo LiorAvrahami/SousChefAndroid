@@ -17,7 +17,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -77,10 +81,24 @@ class GetReadyViewModel(private val app: AppContainer, private val recipeId: Str
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GetReadyState.Loading)
 
     init {
-        // Usually prepared long ago; computed now if something has changed since.
+        // Usually prepared long ago, else worked out now. And once more if something changes while the cook is here: a run was
+        // rated ("I know how it tastes"), or Claude has answered.
         viewModelScope.launch {
-            plan.value = withContext(Dispatchers.Default) { app.laboratory.nextExperiment(recipeId) }
+            app.repository.observe(recipeId).filterNotNull()
+                .map { app.laboratory.prepared(it) to it.doneTrials.map { run -> run.id } }
+                .distinctUntilChanged()
+                .collectLatest { (prepared, _) ->
+                    show(prepared)
+                    if (prepared == null) show(withContext(Dispatchers.Default) { app.laboratory.nextExperiment(recipeId) })
+                }
         }
+    }
+
+    private fun show(next: ExperimentPlan?) {
+        val before = plan.value
+        // What the cook did not want to try belonged to another experiment.
+        if (before != null && next != null && before.values != next.values) wishes.update { it.copy(skipped = emptySet()) }
+        plan.value = next
     }
 
     private fun describe(details: RecipeDetails?, formatter: AmountFormatter, wishes: Wishes, plan: ExperimentPlan?): GetReadyState {

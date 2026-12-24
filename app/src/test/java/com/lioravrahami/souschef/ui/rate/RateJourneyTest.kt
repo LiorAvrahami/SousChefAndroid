@@ -84,5 +84,6 @@ class RateJourneyTest {
         rule.patientlyWaitUntil { !isThere("An earlier cooking") }
         waitFor("Get this ready")
         assertEquals(listOf(TrialMode.MEMORY to 6.5), runs(recipe).map { it.mode to it.overallScore })
+        waitFor("Today's experiment")
     }
 }

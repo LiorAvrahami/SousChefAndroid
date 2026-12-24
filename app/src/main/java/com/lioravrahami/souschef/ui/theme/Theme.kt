@@ -11,6 +11,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /*
@@ -144,7 +146,11 @@ private val SousShapes = Shapes(
 
 @Composable
 fun SousChefTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalAccents provides if (darkTheme) DarkAccents else LightAccents) {
+    CompositionLocalProvider(
+        LocalAccents provides if (darkTheme) DarkAccents else LightAccents,
+        // The app speaks English, also on a phone that speaks Hebrew. (A Hebrew recipe still runs from right to left by itself.)
+        LocalLayoutDirection provides LayoutDirection.Ltr,
+    ) {
         MaterialTheme(
             colorScheme = if (darkTheme) DarkColors else LightColors,
             typography = SousChefTypography,
