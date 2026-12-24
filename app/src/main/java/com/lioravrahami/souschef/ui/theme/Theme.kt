@@ -97,6 +97,9 @@ data class Accents(
     val poor: Color,
     val fair: Color,
     val good: Color,
+    /** Marks in charts: the app's indigo and teal, in steps that stay apart when they are small, also for colour-blind eyes. */
+    val chartNormal: Color,
+    val chartExperiment: Color,
 ) {
     /** The colour of a 0..10 score. */
     fun score(score: Double): Color = when {
@@ -114,6 +117,8 @@ private val LightAccents = Accents(
     poor = Color(0xFFB3261E),
     fair = Color(0xFF8A5A00),
     good = Color(0xFF1E7A34),
+    chartNormal = Color(0xFF4A47A3),
+    chartExperiment = Color(0xFF00897B),
 )
 
 private val DarkAccents = Accents(
@@ -124,6 +129,8 @@ private val DarkAccents = Accents(
     poor = Color(0xFFFFB4AB),
     fair = Color(0xFFF3C15A),
     good = Color(0xFF8BD99A),
+    chartNormal = Color(0xFF8F8BEA),
+    chartExperiment = Color(0xFF2FA797),
 )
 
 private val LocalAccents = staticCompositionLocalOf { LightAccents }

@@ -1,0 +1,173 @@
+package com.lioravrahami.souschef.ui.workshop
+
+import com.lioravrahami.souschef.core.chef.DecisionRules
+import com.lioravrahami.souschef.core.model.DecidedBy
+import com.lioravrahami.souschef.core.model.LabChange
+import com.lioravrahami.souschef.core.model.Recipe
+import com.lioravrahami.souschef.core.model.RecipeDetails
+import com.lioravrahami.souschef.core.model.RecipeVersion
+import com.lioravrahami.souschef.core.model.Step
+import com.lioravrahami.souschef.core.model.Trial
+import com.lioravrahami.souschef.core.model.TrialExtra
+import com.lioravrahami.souschef.core.model.TrialMode
+import com.lioravrahami.souschef.core.model.TrialStatus
+import com.lioravrahami.souschef.core.recipe.Knobs
+import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.core.units.AmountFormatter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** What the cook decides in the workshop, how it reads afterwards, and what can be taken back. */
+class CooksDecisionsTest {
+    private val day = 24L * 3600 * 1000
+    private val noon = 1_790_000_000_000
+
+    private fun bread(): RecipeDetails {
+        val (recipe, versions) = Knobs.sync(
+            Recipe(id = "bread", name = "Bread", createdAt = noon),
+            listOf(
+                RecipeVersion(
+                    id = "v1", recipeId = "bread", name = "Original", createdAt = noon,
+                    steps = listOf(Step.Text("Mix 500[g] flour, 350[g] water and 10[g] salt"), Step.Wait("Let the dough rise", 3600), Step.Text("Bake at 230[°C] for 40[min]")),
+                ),
+                RecipeVersion(
+                    id = "v2", recipeId = "bread", name = "Overnight", createdAt = noon + 1, parentVersionId = "v1",
+                    steps = listOf(Step.Text("Mix 500[g] flour, 380[g] water and 10[g] salt"), Step.Text("Bake at 230[°C] for 40[min]")),
+                ),
+            ),
+        )
+        return RecipeDetails(recipe.copy(currentVersionId = "v1"), versions, emptyList())
+    }
+
+    private fun RecipeDetails.cooked(id: String, score: Double, daysLater: Int, version: String = "v1", trust: Double = 1.0, vararg changes: Pair<String, Double>): RecipeDetails {
+        val values = RecipeText.amounts(version(version)!!.steps).map { a -> changes.toMap()[a.knobId] ?: a.value }
+        val at = noon + daysLater * day
+        return copy(
+            trials = trials + Trial(id, "bread", version, values, TrialStatus.DONE, TrialMode.EXPLORE, at, at, score, extra = TrialExtra(trust = trust)),
+        )
+    }
+
+    private fun describe(d: RecipeDetails) = RecipeDescriber(d, AmountFormatter())
+
+    private fun notes(d: RecipeDetails) = describe(d).notebook().filterIsInstance<NotebookEntry.Note>()
+
+    @Test
+    fun aSwitchedOffAmountIsTheCooksDecisionAndCanBeTakenBack() {
+        val before = bread()
+        val fixed = before.allowTweaks("salt", on = false, "Salt", noon + day)
+        val knob = fixed.knob("salt")!!
+        assertFalse(knob.tuning)
+        assertEquals(DecidedBy.COOK, knob.decidedBy)
+        val note = fixed.labNotes.single()
+        assertEquals("Salt: stays as it is.", note.text)
+        assertEquals(DecidedBy.COOK, note.by)
+        assertEquals(LabChange.KnobChanged(before.knob("salt")!!, knob), note.change)
+        assertSame("a second tap changes nothing", fixed, fixed.allowTweaks("salt", on = false, "Salt", noon + 2 * day))
+        assertSame(before, before.allowTweaks("no such thing", on = false, "", noon))
+
+        assertTrue(notes(fixed).single().canUndo)
+        val undone = DecisionRules.undo(fixed, note.id)
+        assertTrue(undone.knob("salt")!!.tuning)
+        assertFalse("only once", notes(undone).single().canUndo)
+        assertTrue(notes(undone).single().undone)
+    }
+
+    @Test
+    fun limitsAreSetAndGivenUpAgain() {
+        val limited = bread().limitTweaks("water", 300.0, 400.0, "Water: between 300 g and 400 g.", noon + day)
+        val tweak = describe(limited).tweaks(insight = null).first { it.amount.knobId == "water" }
+        assertEquals(300.0 to 400.0, tweak.range.low to tweak.range.high)
+        assertEquals("300 g" to "400 g", tweak.range.lowText to tweak.range.highText)
+        assertTrue(tweak.range.chosen)
+        val usual = limited.limitTweaks("water", null, null, "Water: as far as usual.", noon + 2 * day)
+        assertNull(usual.knob("water")!!.min)
+        assertEquals("only the last decision can be taken back", listOf(true, false), notes(usual).map { it.canUndo })
+
+        val left = usual.leaveToChef("water", "Water", noon + 3 * day)
+        assertEquals(DecidedBy.APP, left.knob("water")!!.decidedBy)
+        assertSame(left, left.leaveToChef("water", "Water", noon + 4 * day))
+    }
+
+    @Test
+    fun anotherVersionBecomesTheRecipeAndBack() {
+        val before = bread().putAway("v2", away = true)
+        assertTrue(before.version("v2")!!.archived)
+        assertSame("today's recipe stays where it is", before, before.putAway("v1", away = true))
+        val after = before.useVersion("v2", noon + day)
+        assertEquals("v2", after.current!!.id)
+        assertFalse(after.version("v2")!!.archived)
+        assertSame(after, after.useVersion("v2", noon + day))
+        val note = notes(after).single()
+        assertEquals("“Overnight” is now your recipe.", note.text)
+        assertTrue(note.canUndo)
+        assertEquals("v1", DecisionRules.undo(after, note.noteId).current!!.id)
+    }
+
+    @Test
+    fun runsAreComparedWithTodaysRecipe() {
+        val d = bread()
+            .cooked("a", 7.0, 1)
+            .cooked("b", 8.0, 2, changes = arrayOf("water" to 385.0, "salt" to 12.0))
+            .cooked("c", 6.0, 3, version = "v2")
+            .cooked("d", 2.0, 4, trust = 0.0)
+        val runs = describe(d).notebook().filterIsInstance<NotebookEntry.Run>().associateBy { it.trialId }
+        assertEquals("newest first", listOf("d", "c", "b", "a"), describe(d).notebook().map { it.key })
+        assertEquals(emptyList<Any>(), runs.getValue("a").differences)
+        assertNull(runs.getValue("a").version)
+        assertEquals("the biggest change first", listOf("10 g" to "12 g", "350 g" to "385 g"), runs.getValue("b").differences!!.map { it.fromText to it.toText })
+        assertEquals("Overnight", runs.getValue("c").version)
+        assertEquals("across versions", listOf("350 g" to "380 g"), runs.getValue("c").differences!!.map { it.fromText to it.toText })
+        assertEquals("Doesn't count", runs.getValue("d").doubt)
+        assertEquals(listOf(false, false, false, true), describe(d).runs().map { it.ignored })
+    }
+
+    @Test
+    fun improvementsAreTakenBackInReverseOrder() {
+        fun RecipeDetails.improve(water: Double, at: Long): RecipeDetails {
+            val version = current!!
+            val before = RecipeText.values(version.steps)
+            val after = before.toMutableList().also { it[1] = water }
+            val note = com.lioravrahami.souschef.core.model.LabNote(
+                recipeId = "bread", createdAt = at, by = DecidedBy.APP, text = "New best.", change = LabChange.RecipeImproved(version.id, before, after),
+            )
+            return copy(
+                versions = versions.map { if (it.id == version.id) it.copy(steps = RecipeText.withValues(it.steps, after), original = it.original ?: it.steps) else it },
+                labNotes = labNotes + note,
+            )
+        }
+        val better = bread().improve(370.0, noon + day).improve(390.0, noon + 2 * day)
+        assertEquals(listOf(true, false), notes(better).map { it.canUndo })
+        val back = DecisionRules.undo(better, notes(better).first().noteId)
+        assertEquals("now the one before can be taken back", listOf(false, true), notes(back).map { it.canUndo })
+        val written = describe(better).written()
+        assertEquals("350 g", written.original!![0].amounts[1].view.primary)
+        assertEquals("390 g", written.steps[0].amounts[1].view.primary)
+        val first = DecisionRules.undo(back, notes(back).last().noteId)
+        assertNull("nothing to compare when all is as it was", describe(first).written().original)
+    }
+
+    @Test
+    fun theRecipeIsReadStepByStep() {
+        val written = describe(bread().cooked("a", 7.0, 1).cooked("b", 9.0, 2, trust = 0.0)).written()
+        assertEquals(listOf(false, true, false), written.steps.map { it.isWait })
+        assertEquals("Let the dough rise, 1 h", written.steps[1].text.joinToString("") { it.text })
+        assertEquals("the timer of a sentence is no step of its own", 3, written.steps.size)
+        assertEquals(listOf("v1", "v2"), written.versions.map { it.id })
+        assertEquals(2 to 7.0, written.versions[0].runs to written.versions[0].best)
+        assertEquals("a single version needs no list", emptyList<Any>(), describe(bread().let { it.copy(versions = it.versions.take(1)) }).written().versions)
+    }
+
+    @Test
+    fun whatMayBeTweakedComesFirst() {
+        val d = bread().allowTweaks("flour", on = false, "Flour", noon).allowTweaks("salt", on = false, "Salt", noon)
+        val tweaks = describe(d).tweaks(insight = null)
+        assertEquals(listOf("Water", "Let the dough rise", "Bake temperature", "Bake time", "Flour", "Salt"), tweaks.map { it.name })
+        assertTrue(tweaks.all { it.picture == Picture.None })
+        assertEquals("No idea yet.", tweaks[0].story)
+        assertEquals("Experiments never change it.", tweaks[4].story)
+    }
+}

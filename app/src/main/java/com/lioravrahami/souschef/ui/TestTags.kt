@@ -30,6 +30,13 @@ object TestTags {
     const val WORKSHOP_RECIPE = "workshop_recipe"
     const val NEW_RECIPE = "new_recipe"
 
+    /** The scores of all runs; a tap opens the nearest run. */
+    const val SCORE_CHART = "score_chart"
+
+    /** The switch of an amount: may experiments change it? */
+    const val TWEAK_SWITCH = "tweak_switch"
+    const val WISHES = "wishes"
+
     const val EDITOR_NAME = "editor_name"
     const val EDITOR_NEW_STEP = "editor_new_step"
     const val EDITOR_ADD_WAIT = "editor_add_wait"

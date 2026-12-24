@@ -1,0 +1,237 @@
+package com.lioravrahami.souschef.ui.workshop
+
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.lioravrahami.souschef.AppContainer
+import com.lioravrahami.souschef.core.backup.BackupCodec
+import com.lioravrahami.souschef.core.chef.Errand
+import com.lioravrahami.souschef.core.chef.ErrandPurpose
+import com.lioravrahami.souschef.core.model.ExperimentPlan
+import com.lioravrahami.souschef.core.model.Insight
+import com.lioravrahami.souschef.core.model.PlanKind
+import com.lioravrahami.souschef.core.model.RecipeDetails
+import com.lioravrahami.souschef.data.settings.BrainKind
+import com.lioravrahami.souschef.data.settings.Choices
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalCoroutinesApi::class)
+internal class RecipeViewModel(private val app: AppContainer, private val recipeId: String) : ViewModel() {
+    /** What the cook has just done on this page and what became of it. */
+    private data class Moment(
+        val claudeOfferHidden: Boolean,
+        /** "Think again" was pressed, but the question is not on its way yet. */
+        val asking: Boolean = false,
+        val problem: String? = null,
+    )
+
+    /** The part of the page that needs nothing but the stored recipe. */
+    private class Stored(val describer: RecipeDescriber, val details: RecipeDetails) {
+        val runs = describer.runs()
+        val notebook = describer.notebook()
+        val written = describer.written()
+    }
+
+    private val moment = MutableStateFlow(Moment(claudeOfferHidden = app.settings.memo(CLAUDE_OFFER_HIDDEN) != null))
+
+    /** On its way to the trash: the page stays as it is while it slides away. */
+    @Volatile
+    private var leaving = false
+
+    private val details: Flow<RecipeDetails?> = app.repository.observe(recipeId)
+        .map { found -> found?.takeIf { it.recipe.deletedAt == null } }
+        .takeWhile { !leaving }
+        .distinctUntilChanged()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    /** The recipe with the fingerprint of everything that experiments and curves depend on. */
+    private val studied: Flow<Pair<RecipeDetails, String>> =
+        combine(details.filterNotNull(), app.settings.choices.map { it.boldness }.distinctUntilChanged()) { recipe, boldness ->
+            recipe to app.lab.basis(recipe, boldness)
+        }
+
+    /** The prepared experiment, or null while a new one is being worked out because something has changed. */
+    private val plan: Flow<ExperimentPlan?> = studied
+        .distinctUntilChangedBy { (recipe, basis) -> basis to recipe.brain.next }
+        .transformLatest { (recipe, basis) ->
+            val prepared = recipe.brain.next
+            if (prepared?.kind != PlanKind.REQUESTED && prepared?.basis != basis) emit(null)
+            emit(guarded { app.laboratory.nextExperiment(recipeId) })
+        }
+        .onStart { emit(null) }
+
+    private var learned: Pair<String, Insight>? = null
+
+    /** What the runs have taught. That takes a second, so the last picture stays until something it depends on has changed and the new one is ready. */
+    private val insight: Flow<Insight?> = studied
+        .distinctUntilChangedBy { (_, basis) -> basis }
+        .mapLatest { (recipe, basis) ->
+            if (learned?.first != basis) guarded { app.lab.insight(recipe) }?.let { learned = basis to it }
+            learned?.second
+        }
+        .onStart { emit(learned?.second) }
+
+    private val chef: Flow<ChefState> = combine(details, app.repository.openErrands, app.settings.choices, moment, ::describeChef)
+
+    val state: StateFlow<RecipeState> = combine(
+        combine(details, app.formatter) { recipe, formatter -> recipe?.let { Stored(RecipeDescriber(it, formatter), it) } },
+        plan, insight, chef,
+    ) { stored, plan, insight, chef ->
+        if (stored == null) RecipeState.Gone else describe(stored, plan, insight, chef)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecipeState.Loading)
+
+    private fun describe(stored: Stored, plan: ExperimentPlan?, insight: Insight?, chef: ChefState) = RecipeState.Ready(
+        name = stored.details.recipe.name,
+        experiments = ExperimentsState(stored.runs, stored.describer.next(plan), chef, stored.notebook),
+        tweaks = TweaksState(
+            wishes = stored.details.recipe.wishes,
+            chefConnected = chef.connected,
+            chefThinking = chef.thinking != null,
+            outlook = outlook(insight, stored.runs.size),
+            tweaks = stored.describer.tweaks(insight),
+        ),
+        written = stored.written,
+    )
+
+    private fun describeChef(recipe: RecipeDetails?, errands: List<Errand>, choices: Choices, moment: Moment): ChefState {
+        val errand = errands.lastOrNull { it.recipeId == recipeId && it.purpose == ErrandPurpose.ORGANIZE }
+        return ChefState(
+            connected = choices.brainConnected,
+            offerClaude = !choices.brainConnected && choices.brain != BrainKind.OFF && !moment.claudeOfferHidden,
+            thinking = when {
+                errand != null -> Thinking(errand.inWords(recipe), errand.watchUrl)
+                moment.asking -> Thinking("Asking Sous Chef …", watchUrl = null)
+                else -> null
+            },
+            problem = moment.problem,
+        )
+    }
+
+    private fun Errand.inWords(recipe: RecipeDetails?): String {
+        val comments = trialIds.count { recipe?.trial(it)?.notes?.isNotBlank() == true }
+        return when {
+            comments == 1 -> "Sous Chef is reading your comment …"
+            comments > 1 -> "Sous Chef is reading your comments …"
+            trialIds.isNotEmpty() -> "Sous Chef is looking at your last run …"
+            else -> "Sous Chef is thinking about this recipe …"
+        }
+    }
+
+    /** What cannot be worked out is left out; it must not take the rest of the page with it. */
+    private suspend fun <T> guarded(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("SousChefWorkshop", "Could not work it out", e)
+        null
+    }
+
+    // ---------------------------------------------------------------- what the cook does
+
+    /**
+     * Writes a change down in the app's own scope, so that it is not lost when the page closes right now. When it matters to the
+     * experiments, the laboratory thinks about it afterwards.
+     */
+    private fun change(matters: Boolean = true, block: (RecipeDetails) -> RecipeDetails) {
+        app.scope.launch {
+            var changed = false
+            app.repository.update(recipeId) { old -> block(old).also { changed = it !== old } }
+            if (changed && matters) app.brain.run { afterEdit(recipeId) }
+        }
+    }
+
+    private fun now() = System.currentTimeMillis()
+
+    fun allowTweaks(tweak: Tweak, on: Boolean) = change { it.allowTweaks(tweak.amount.knobId, on, tweak.name, now()) }
+
+    fun limitTweaks(tweak: Tweak, low: Double, high: Double) {
+        val formatter = app.formatter.value
+        val (from, to) = listOf(low, high).map { formatter.view(it, tweak.amount.unit, tweak.amount.name).primary }
+        change { it.limitTweaks(tweak.amount.knobId, low, high, "${tweak.name}: between $from and $to.", now()) }
+    }
+
+    fun usualLimits(tweak: Tweak) = change { it.limitTweaks(tweak.amount.knobId, null, null, "${tweak.name}: as far as usual.", now()) }
+
+    fun leaveToChef(tweak: Tweak) = change { it.leaveToChef(tweak.amount.knobId, tweak.name, now()) }
+
+    fun keepWishes(text: String) = change { if (it.recipe.wishes == text) it else it.copy(recipe = it.recipe.copy(wishes = text)) }
+
+    fun keepNotes(text: String) =
+        change(matters = false) { if (it.recipe.notes == text) it else it.copy(recipe = it.recipe.copy(notes = text)) }
+
+    fun useVersion(versionId: String) = change { it.useVersion(versionId, now()) }
+
+    fun putAway(versionId: String, away: Boolean) = change { it.putAway(versionId, away) }
+
+    fun undo(noteId: String) = app.brain.undo(recipeId, noteId)
+
+    fun thinkAgain() {
+        if (moment.value.asking) return
+        moment.update { it.copy(asking = true, problem = null) }
+        app.brain.run {
+            try {
+                thinkAgain(recipeId).also { report -> moment.update { it.copy(problem = report.aiProblem?.message) } }
+            } finally {
+                moment.update { it.copy(asking = false) }
+            }
+        }
+    }
+
+    fun hideClaudeOffer() {
+        app.settings.memo(CLAUDE_OFFER_HIDDEN, "yes")
+        moment.update { it.copy(claudeOfferHidden = true) }
+    }
+
+    fun moveToTrash() {
+        leaving = true
+        app.scope.launch { app.repository.moveToTrash(recipeId) }
+    }
+
+    /** [show] gets null when it could not be prepared, for example because the phone is full. */
+    fun shareText(show: (Intent?) -> Unit) = share(show) {
+        app.repository.details(recipeId)?.let { recipe ->
+            val text = plainRecipe(recipe.recipe.name, recipe.current?.steps.orEmpty(), recipe.recipe.notes, app.formatter.value)
+            shareTextIntent(recipe.recipe.name, text)
+        }
+    }
+
+    /** The recipe with all its runs, for another phone. */
+    fun shareFile(context: Context, show: (Intent?) -> Unit) = share(show) {
+        val file = app.repository.export(recipeId)
+        file.recipes.singleOrNull()?.name?.let { name ->
+            shareFileIntent(name, SharedRecipes.write(context.applicationContext, name, BackupCodec.encode(file)))
+        }
+    }
+
+    private fun share(show: (Intent?) -> Unit, prepare: suspend () -> Intent?) {
+        viewModelScope.launch { show(withContext(Dispatchers.IO) { guarded(prepare) }) }
+    }
+
+    private companion object {
+        const val CLAUDE_OFFER_HIDDEN = "claude_offer_hidden"
+    }
+}

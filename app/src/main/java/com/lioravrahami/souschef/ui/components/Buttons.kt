@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lioravrahami.souschef.ui.theme.SousTheme
@@ -115,7 +116,7 @@ private fun ButtonContent(text: String, icon: ImageVector?, giant: Boolean, deta
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text,
-                style = if (giant) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
+                style = (if (giant) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge).copy(lineBreak = LineBreak.Heading),
                 textAlign = TextAlign.Center,
             )
             if (detail != null) Text(detail, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)

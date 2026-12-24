@@ -137,16 +137,18 @@ private fun Instruction(page: CookPage.Do, modifier: Modifier) {
 
 /** Numbers jump out; numbers of an experiment in its colour. */
 @Composable
-private fun List<TextPiece>.styled(): AnnotatedString {
+internal fun List<TextPiece>.styled(): AnnotatedString {
     val scheme = MaterialTheme.colorScheme
+    val rightToLeft = any { piece -> piece.text.any { it in '\u0590'..'\u08FF' } }
     return buildAnnotatedString {
         forEach { piece ->
-            when {
-                // A number and its unit stay on one line.
-                piece.changed -> withStyle(SpanStyle(color = scheme.tertiary, fontWeight = FontWeight.ExtraBold)) { append(piece.text.replace(' ', '\u00A0')) }
-                piece.strong -> withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.ExtraBold)) { append(piece.text.replace(' ', '\u00A0')) }
-                else -> append(piece.text)
+            if (!piece.strong && !piece.changed) {
+                append(piece.text)
+                return@forEach
             }
+            // A number and its unit stay on one line, and in this order even in a Hebrew sentence.
+            val number = piece.text.replace(' ', '\u00A0').let { if (rightToLeft) "\u2066$it\u2069" else it }
+            withStyle(SpanStyle(color = if (piece.changed) scheme.tertiary else scheme.primary, fontWeight = FontWeight.ExtraBold)) { append(number) }
         }
     }
 }
