@@ -4,8 +4,18 @@ import com.lioravrahami.souschef.core.model.LabNote
 import com.lioravrahami.souschef.core.model.Recipe
 import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Trial
+import com.lioravrahami.souschef.core.model.TrialStatus
+import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.units.IngredientFact
+import com.lioravrahami.souschef.core.units.Pantry
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * The backup file: `{"format":"souschef-android","formatVersion":2,"exportedAt":…,"recipes":[…],…}`.
@@ -46,9 +56,16 @@ data class ExistingData(
 object BackupCodec {
     const val FORMAT = "souschef-android"
     const val FORMAT_VERSION = 2
+    private const val NOT_A_BACKUP = "This file is not a Sous Chef backup."
+
+    private val json = Json {
+        prettyPrint = true
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
 
     /** Serializes everything given (trashed recipes and aborted runs included). */
-    fun encode(file: BackupFile): String = TODO()
+    fun encode(file: BackupFile): String = json.encodeToString(BackupFile.serializer(), file)
 
     /**
      * Works out what importing [text] would add. Understands this app's backups (version 1 and 2), a single
@@ -56,5 +73,59 @@ object BackupCodec {
      * with `Knobs.sync`; runs that were in progress come in as aborted.
      * @throws IllegalArgumentException with a readable message if the file is not understood.
      */
-    fun planImport(text: String, existing: ExistingData, now: Long = System.currentTimeMillis()): ImportPlan = TODO()
+    fun planImport(text: String, existing: ExistingData, now: Long = System.currentTimeMillis()): ImportPlan {
+        val root = parse(text)
+        val plan = when {
+            root is JsonObject && (root["format"] as? JsonPrimitive)?.contentOrNull == FORMAT -> native(root, existing)
+            LegacyImport.looksLikeLegacy(root) -> LegacyImport.plan(root as JsonArray, existing.recipes, now)
+            else -> throw IllegalArgumentException(NOT_A_BACKUP)
+        }
+        return inShape(plan)
+    }
+
+    private fun parse(text: String): JsonElement {
+        val trimmed = text.trim().removePrefix("\uFEFF")
+        require(trimmed.isNotEmpty()) { "The file is empty." }
+        return try {
+            json.parseToJsonElement(trimmed)
+        } catch (e: SerializationException) {
+            throw IllegalArgumentException(NOT_A_BACKUP, e)
+        }
+    }
+
+    private fun native(root: JsonObject, existing: ExistingData): ImportPlan {
+        val file = try {
+            json.decodeFromJsonElement(BackupFile.serializer(), root)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("This Sous Chef backup is damaged and cannot be read.", e)
+        }
+        val knownRecipes = existing.recipes.mapTo(HashSet()) { it.id }
+        val recipes = file.recipes.filter { it.id !in knownRecipes }.distinctBy { it.id }
+        val recipeIds = knownRecipes + recipes.map { it.id }
+
+        // A version, run or note only makes sense next to its recipe.
+        val versions = file.versions.filter { it.id !in existing.versionIds && it.recipeId in recipeIds }.distinctBy { it.id }
+        val versionIds = existing.versionIds + versions.map { it.id }
+        val trials = file.trials
+            .filter { it.id !in existing.trialIds && it.recipeId in recipeIds && it.versionId in versionIds }
+            .distinctBy { it.id }
+            // A session that was going on elsewhere cannot be continued here.
+            .map { if (it.status == TrialStatus.IN_PROGRESS) it.copy(status = TrialStatus.ABORTED) else it }
+        return ImportPlan(
+            recipes = recipes,
+            versions = versions,
+            trials = trials,
+            labNotes = file.labNotes.filter { it.id !in existing.noteIds && it.recipeId in recipeIds }.distinctBy { it.id },
+            ingredients = file.ingredients.filter { it.name !in existing.ingredientNames }.distinctBy { it.name },
+            recipesSkipped = file.recipes.map { it.id }.distinct().count { it in knownRecipes },
+        )
+    }
+
+    /** Knobs, current version and so on for recipes from older formats. Versions added to an existing recipe are left alone. */
+    private fun inShape(plan: ImportPlan): ImportPlan {
+        val pantry = Pantry(plan.ingredients)
+        val synced = plan.recipes.map { recipe -> Knobs.sync(recipe, plan.versions.filter { it.recipeId == recipe.id }, pantry) }
+        val own = synced.flatMap { it.second }.associateBy { it.id }
+        return plan.copy(recipes = synced.map { it.first }, versions = plan.versions.map { own[it.id] ?: it })
+    }
 }
