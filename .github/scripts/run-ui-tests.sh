@@ -1,8 +1,9 @@
 #!/bin/bash
 # Proves on a booted emulator that timers ring, whatever happens to the phone. Started by ui-test.yml.
 #
-# Expects ui-test-apks/{app.apk,app-test.apk}. Leaves everything worth looking at in ui-test-output/: the output of the tests,
-# what the system itself said about every alarm, the diary of the app, screenshots, and the log of the phone.
+# Expects ui-test-apks/{app.apk,app-test.apk,core-test.apk}. Leaves everything worth looking at in ui-test-output/: the output of
+# the tests, what the system itself said about every alarm, the diary of the app, screenshots, and the log of the phone.
+# With TRIALS=no only the tests inside the app run: some of the trials need commands that old versions of Android do not have.
 set -u
 
 PKG=com.lioravrahami.souschef
@@ -220,7 +221,7 @@ end_of_trouble() {
 # A restart of a phone with a PIN. One timer ends while it is off, one afterwards, and nobody unlocks it.
 reboot_trial() {
   local boot due_on state
-  start_timers reboot "ends-while-off:40,ends-after-reboot:240"
+  start_timers reboot "ends-while-off:18,ends-after-reboot:240"
   phone locksettings set-pin 1234
   due_on=$(stored timers ends-after-reboot endWall)
   boot=$(phone cat /proc/sys/kernel/random/boot_id)
@@ -270,17 +271,22 @@ phone device_config put alarm_manager max_device_idle_fuzz 2000
 run_tests tests -e notClass "$PKG.StartTimersForScript"
 adb pull "/data/user/0/$PKG/files/screenshots/." "$OUT/screenshots/"
 
-trial asleep 75 sleeps_deeply ""
-trial killed 60 is_killed ""
-trial dead 60 is_dead "alarm"
-trial dead-asleep 90 is_dead_while_the_phone_sleeps_deeply "alarm"
-trial dead-restricted 60 is_dead_and_restricted "alarm"
-trial no-service 60 is_dead_and_has_no_service "alarm"
-grep -q "u/pid:$APP_UID/" "$OUT/alarm-no-service.txt" && problem "no-service: the app itself rang, so this proves nothing about its notification"
-trial swiped-away 45 is_swiped_away ""
-trial wrong-clock 45 is_confused_about_the_time ""
-trial updated 60 is_updated ""
-reboot_trial
+adb install -r ui-test-apks/core-test.apk
+RUNNER="$PKG.coreonphone.test/androidx.test.runner.AndroidJUnitRunner" run_tests core
+
+if [[ ${TRIALS:-yes} == yes ]]; then
+  trial asleep 75 sleeps_deeply ""
+  trial killed 60 is_killed ""
+  trial dead 60 is_dead "alarm"
+  trial dead-asleep 90 is_dead_while_the_phone_sleeps_deeply "alarm"
+  trial dead-restricted 60 is_dead_and_restricted "alarm"
+  trial no-service 60 is_dead_and_has_no_service "alarm"
+  grep -q "u/pid:$APP_UID/" "$OUT/alarm-no-service.txt" && problem "no-service: the app itself rang, so this proves nothing about its notification"
+  trial swiped-away 45 is_swiped_away ""
+  trial wrong-clock 45 is_confused_about_the_time ""
+  trial updated 60 is_updated ""
+  reboot_trial
+fi
 
 adb logcat -d > "$OUT/logcat-after-reboot.txt"
 phone cat "$VAULT" > "$OUT/souschef_timers.xml"
