@@ -51,6 +51,19 @@ class ClaudeGuideTest {
         page.words.points.forEach { point -> assertEquals(point, 0, point.count { it == '*' } % 2) }
     }
 
+    /** claude.ai takes the token at once, but everything else only with this button. Without a repository no answer can come back. */
+    @Test
+    fun whatIsChangedInAnOldTaskIsSaved() {
+        val way = listOf(GuidePage.LOOK, GuidePage.TOKEN, GuidePage.ADDRESS, GuidePage.HELLO).flatMap { it.words.points }
+        val repository = way.indexOfFirst { "*Repository*" in it }
+        val text = way.indexOfFirst { MY_TEXT in it }
+        val save = way.indexOfFirst { "*Save changes*" in it }
+        assertTrue("$way", repository >= 0 && text >= 0 && save > maxOf(repository, text))
+        assertEquals("the last thing to do there", GuidePage.ADDRESS.words.points.last(), way[save])
+        val newTask = listOf(GuidePage.WRITE, GuidePage.CHOOSE, GuidePage.TOKEN_OF_NEW, GuidePage.ADDRESS_OF_NEW).flatMap { it.words.points }
+        assertTrue("a new task is created, not saved", newTask.none { "Save" in it } && newTask.any { "*Create*" in it })
+    }
+
     @Test
     fun hintsNameWhatIsWanted() {
         assertTrue("token" in PasteHint.SOMETHING_ELSE.on(GuidePage.TOKEN))

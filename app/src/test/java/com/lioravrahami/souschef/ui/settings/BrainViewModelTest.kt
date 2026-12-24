@@ -61,10 +61,13 @@ class BrainViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
+    /** How often the questions to the AI of before were forgotten. */
+    private var newLines = 0
+
     /** What Android does when it needs the memory while the cook is on claude.ai. */
     private fun startApp() {
         settings = AppSettings(context)
-        line = BrainLine(settings, scope) { onAsked ->
+        line = BrainLine(settings, scope, onNewLine = { newLines++ }) { onAsked ->
             onAsked("https://claude.ai/code/session_1")
             answer.await()
         }
@@ -283,6 +286,19 @@ class BrainViewModelTest {
         vm.switchOff()
         assertEquals(BrainKind.OFF, settings.now.brain)
         assertTrue(vm.page.value is BrainPage.Off)
+    }
+
+    @Test
+    fun nobodyWaitsForTheAiOfBefore() {
+        settings.keepOfClaude(ClaudeTaskLink.Found(address, token))
+        val vm = open()
+        fun changes(change: () -> Unit): Boolean = newLines.let { before -> change(); newLines > before }
+        assertTrue("another token", changes { vm.paste("sk-ant-oat01-brandnew_brandnew_brandnew", ownText) })
+        assertTrue("another AI", changes { vm.useOpenRouter() })
+        assertTrue("another key", changes { vm.pasteKey(key) })
+        assertTrue("none at all", changes { vm.switchOff() })
+        vm.connect()
+        assertTrue(changes { vm.disconnect() })
     }
 
     @Test

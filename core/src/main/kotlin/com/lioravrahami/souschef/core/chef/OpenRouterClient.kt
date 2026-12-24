@@ -106,6 +106,8 @@ class OpenRouterClient(
 
     private suspend fun send(call: HttpCall): HttpAnswer = try {
         transport.send(call)
+    } catch (e: AnswerLostException) {
+        throw LlmException("The AI took too long, or the connection broke before its answer was here.", Kind.NO_ANSWER, e)
     } catch (e: IOException) {
         throw LlmException("OpenRouter cannot be reached or does not answer. Are you online?", Kind.OFFLINE, e)
     }

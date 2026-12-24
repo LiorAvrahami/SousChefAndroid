@@ -2,11 +2,15 @@ package com.lioravrahami.souschef.core.chef
 
 import com.lioravrahami.souschef.core.chef.Kitchen.cooked
 import com.lioravrahami.souschef.core.chef.Kitchen.json
+import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.ExperimentPlan
+import com.lioravrahami.souschef.core.model.LabNote
+import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.Step
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -36,6 +40,44 @@ class SousChefTest {
         assertTrue("comment number 400 " in text)
         assertTrue("comment number 1 " !in text)
         assertTrue("YOUR TASK NOW" in text)
+    }
+
+    /** "Select all" on a recipe blog: the comments of all readers become the notes of the recipe. */
+    private val blog = (1..400).joinToString("\n") { "Anna $it says: \"I made this for my family and everybody \\ loved it, will surely make it again, thank you so much!\"" }
+
+    @Test
+    fun theCommentAndTheTaskAreNeverCrowdedOut() {
+        fun question(d: RecipeDetails) = SousChef.question(d, Occasion.AFTER_RUN, null, null).user
+        val again = Kitchen.bread().cooked("run1", 3.0, "never again so much salt")
+        val steps = List(600) { Step.Text("Stir 5[g] of thing number $it into the bowl, wait until nothing of it can be seen, taste it, and go on with the next one.") }
+        mapOf(
+            "notes" to again.copy(recipe = again.recipe.copy(notes = blog)),
+            "wishes" to again.copy(recipe = again.recipe.copy(wishes = blog)),
+            "name" to again.copy(recipe = again.recipe.copy(name = blog)),
+            "older comments" to again.copy(trials = List(30) { again.trials[0].copy(id = "old$it", notes = blog, createdAt = it.toLong(), finishedAt = it.toLong()) } + again.trials),
+            "steps" to again.copy(versions = again.versions.map { it.copy(steps = it.steps + steps) }),
+            "other versions" to again.copy(versions = again.versions + List(4) { again.current!!.copy(id = "v$it", name = "Other $it", steps = steps, createdAt = 1) })
+                .let { it.copy(recipe = it.recipe.copy(currentVersionId = "original")) },
+            "remarks" to again.copy(labNotes = List(30) { LabNote(recipeId = "bread", by = DecidedBy.COOK, text = blog) }),
+            "everything" to again.copy(recipe = again.recipe.copy(name = blog, notes = blog, wishes = blog), versions = again.versions.map { it.copy(steps = it.steps + steps, note = blog) }),
+        ).forEach { (what, recipe) ->
+            val text = question(recipe)
+            assertTrue("$what: ${text.length}", JsonPrimitive(text).toString().length <= 48_000)
+            listOf("RECIPE: ", "UNREAD", "never again so much salt", "YOUR TASK NOW\nRead the runs marked UNREAD").forEach { assertTrue("$what: no $it", it in text) }
+        }
+        val wordy = question(again.copy(recipe = again.recipe.copy(notes = "Freezes well. $blog")))
+        listOf("Notes: Freezes well.", "KNOBS", "salt | salt | 10 g", "1. Mix 500[g] flour").forEach { assertTrue(it, it in wordy) }
+        val rant = question(Kitchen.bread().cooked("run1", 3.0, "Never again. $blog"))
+        assertTrue("a long comment is read from its beginning", "comment: \"Never again. Anna 1 says" in rant && "YOUR TASK NOW" in rant)
+    }
+
+    @Test
+    fun theTaskFitsWhatThereIsToDo() {
+        fun task(d: RecipeDetails, occasion: Occasion) = SousChef.question(d, occasion, null, null).user.substringAfter("YOUR TASK NOW\n")
+        assertTrue("not worked on these steps before" in task(bread, Occasion.AFTER_RUN))
+        val known = bread.copy(recipe = bread.recipe.copy(brain = bread.brain.copy(studied = bread.stepsFingerprint())))
+        assertEquals("Read the runs marked UNREAD and decide what follows from them.", task(known, Occasion.AFTER_RUN))
+        assertTrue(task(known, Occasion.NEW_RECIPE).startsWith("This recipe is new or was rewritten."))
     }
 
     @Test
@@ -81,6 +123,13 @@ class SousChefTest {
         assertEquals(mapOf("water" to 400.0), d.nextTry.single().values)
         assertEquals(WeightEstimate("za'atar", 90.0, null), d.weights.single())
         assertTrue(d.planReview.single().ok)
+    }
+
+    @Test
+    fun aWordWithoutEndIsCutShort() {
+        val answer = json("""{"name":"x","steps":[{"kind":"do","text":"Add 5 g ${"a".repeat(5_000)} and stir","seconds":0}],"notes":""}""")
+        val step = SousChef.importedRecipe(answer).steps.single() as Step.Text
+        assertTrue(step.text, step.text.startsWith("Add 5[g] aaa") && step.text.endsWith("a and stir") && step.text.length < 300)
     }
 
     @Test

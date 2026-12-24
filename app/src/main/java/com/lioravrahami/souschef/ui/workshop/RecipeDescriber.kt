@@ -1,5 +1,7 @@
 package com.lioravrahami.souschef.ui.workshop
 
+import com.lioravrahami.souschef.core.chef.measuredLike
+import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.Insight
 import com.lioravrahami.souschef.core.model.Knob
@@ -58,7 +60,8 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         }
     }
 
-    private fun NotebookEntry.Note.follows(above: NotebookEntry.Note) = by == above.by && at.toLocalDate() == above.at.toLocalDate()
+    private fun NotebookEntry.Note.follows(above: NotebookEntry.Note) =
+        by == above.by && isNewBest == above.isNewBest && at.toLocalDate() == above.at.toLocalDate()
 
     private fun describe(trial: Trial) = NotebookEntry.Run(
         trialId = trial.id,
@@ -92,6 +95,7 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         text = note.text,
         undone = note.undone,
         canUndo = !note.undone && note.change?.let(::isInForce) == true,
+        isNewBest = note.by == DecidedBy.APP && note.change is LabChange.RecipeImproved,
     )
 
     /** Taking back something that was changed again since would silently throw away the later change as well. */
@@ -102,9 +106,10 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         is LabChange.TrustChanged -> details.trial(change.trialId)?.extra?.trust == change.after
         is LabChange.VersionAdded -> details.version(change.versionId)?.archived == false
         is LabChange.AxisAdded -> change.axis in details.recipe.customAxes
+        is LabChange.WeightLearned -> true
     }
 
-    private fun Knob.sameLimits(other: Knob) = tuning == other.tuning && min == other.min && max == other.max
+    private fun Knob.sameLimits(other: Knob) = tuning == other.tuning && unit == other.unit && min == other.min && max == other.max
 
     /** Whether the recipe still has the numbers that [change] brought. Other amounts may have moved on. */
     private fun stillHas(now: List<Amount>, change: LabChange.RecipeImproved): Boolean =
@@ -154,7 +159,8 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         return x.size > 1 && amount.value in x.first() - rounding..x.last() + rounding
     }
 
-    private fun range(knob: Knob, amount: Amount): TweakRange {
+    private fun range(stored: Knob, amount: Amount): TweakRange {
+        val knob = stored.measuredLike(amount, formatter.pantry)
         val range = Knobs.range(knob, amount.value)
         val floor = floors[amount.index]
         val low = max(snapped(range.start, amount), floor ?: Double.NEGATIVE_INFINITY)

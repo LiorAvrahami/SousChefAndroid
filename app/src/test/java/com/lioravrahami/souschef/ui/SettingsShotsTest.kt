@@ -296,6 +296,14 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
         rule.onNodeWithText("Next").performClick()
         assertEquals(listOf("paste", "next"), done)
 
+        // For a task that was made with an older app.
+        showBrain(BrainPage.Guide(GuidePage.TOKEN))
+        press("Copy my text")
+        assertEquals(listOf("copyInstructions"), done)
+        showBrain(BrainPage.Guide(GuidePage.ADDRESS, hasToken = true))
+        rule.onNodeWithText("Press Save changes.").performScrollTo()
+        save("37-address-of-old")
+
         showBrain(BrainPage.Guide(GuidePage.HELLO, hasToken = true, hasAddress = true))
         save("21-hello")
         rule.onNodeWithText("Say hello").performClick()
@@ -335,6 +343,11 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
         press("See what Claude did")
         assertEquals(listOf("watch $url"), done)
 
+        showBrain(failed(Kind.NO_ANSWER, "No answer yet. Look at the run on claude.ai to see what is going on.", url = url))
+        rule.onNodeWithText("press Save changes", substring = true).assertExists()
+        listOf("See what Claude did", "Open claude.ai", "Try again", "Start over").forEach(::press)
+        assertEquals(listOf("watch $url", "openTasks", "sayHello", "startOver"), done)
+
         showBrain(failed(Kind.OFFLINE, "Claude cannot be reached. Are you online?"))
         save("27-offline")
         showBrain(failed(Kind.NO_CREDIT, "There is no credit left on your OpenRouter account. Add some at openrouter.ai.", BrainKind.OPENROUTER))
@@ -370,6 +383,19 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
         assertEquals(listOf("sayHello", "openTasks", "disconnect"), done)
         showBrain(BrainPage.Connected(now - 3 * day, LineProblem(Kind.BAD_KEY, "The \"Sous Chef brain\" task no longer exists. Create it again at claude.ai/code/routines.")))
         save("30-connected-trouble")
+    }
+
+    @Test
+    fun claudeTakesQuestionsButDoesNotAnswer() {
+        showBrain(BrainPage.Connected(lastAnswer = null, wasAsked = true))
+        rule.onNodeWithText("It has not been asked anything yet", substring = true).assertDoesNotExist()
+        save("35-connected-first-question")
+        val url = "https://claude.ai/code/session_1"
+        showBrain(BrainPage.Connected(lastAnswer = null, LineProblem(Kind.NO_ANSWER, "Claude takes my questions, but its answers do not reach me.", url), wasAsked = true))
+        save("36-connected-no-answer")
+        press("See what Claude did")
+        press("Disconnect")
+        assertEquals(listOf("watch $url"), done)
     }
 
     @Test

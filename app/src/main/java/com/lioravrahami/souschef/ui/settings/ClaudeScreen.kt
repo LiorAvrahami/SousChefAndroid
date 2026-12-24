@@ -57,7 +57,13 @@ internal sealed interface BrainPage {
     ) : BrainPage
 
     /** Claude is connected; with a [problem] it needs the cook's help. */
-    data class Connected(val lastAnswer: Long?, val problem: LineProblem? = null, val hint: PasteHint? = null) : BrainPage
+    data class Connected(
+        val lastAnswer: Long?,
+        val problem: LineProblem? = null,
+        val hint: PasteHint? = null,
+        /** It has taken a question before, whether or not it has answered. */
+        val wasAsked: Boolean = false,
+    ) : BrainPage
 
     data class OpenRouter(
         /** The last characters of the stored key, never more; null when there is none. */
@@ -131,7 +137,7 @@ internal class BrainViewModel(
                 guideStep = step,
             )
             choices.brain == BrainKind.OFF -> BrainPage.Off(step)
-            choices.claude != null -> BrainPage.Connected(line.lastAnswer, line.problem, here.hint)
+            choices.claude != null -> BrainPage.Connected(line.lastAnswer, line.problem, here.hint, wasAsked = line.lastQuestion != null)
             else -> BrainPage.Intro(step)
         }
     }

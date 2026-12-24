@@ -33,8 +33,10 @@ class BrainLineTest {
     private var answer = CompletableDeferred<String>()
     private var calls = 0
 
+    private var newLines = 0
+
     /** Everything happens at once, on this thread, as soon as a test lets it. */
-    private fun line() = BrainLine(settings, CoroutineScope(Dispatchers.Unconfined), { time }) { onAsked ->
+    private fun line() = BrainLine(settings, CoroutineScope(Dispatchers.Unconfined), { time }, onNewLine = { newLines++ }) { onAsked ->
         calls++
         onAsked(arrival.await())
         answer.await()
@@ -124,6 +126,49 @@ class BrainLineTest {
 
         line.startAfresh()
         assertEquals(LineState(), line.state.value)
+        assertEquals(LineState(), line().state.value)
+    }
+
+    /** The task has no repository, say: Claude starts, but its answer has no way back. */
+    @Test
+    fun questionsThatAreTakenButNeverAnswered() = runBlocking {
+        val line = line()
+        val messenger = line.watched(Script { null })
+        val errand = Errand.create(ErrandPurpose.ORGANIZE, 5).copy(watchUrl = "https://claude.ai/code/session_1")
+        messenger.ask(errand, SousChef.testQuestion())
+        assertEquals("on its way", 1_000L, line.state.value.lastQuestion)
+        line.unanswered(errand)
+        val problem = line.state.value.problem!!
+        assertEquals(Kind.NO_ANSWER, problem.kind)
+        assertEquals("the cook can see what Claude did", errand.watchUrl, problem.watchUrl)
+        assertEquals("still known after a restart", problem, line().state.value.problem)
+
+        messenger.ask(errand, SousChef.testQuestion())
+        assertEquals("that another question is taken proves nothing", problem, line.state.value.problem)
+        time = 9_000
+        line.watched(Script { JsonObject(emptyMap()) }).collect(errand)
+        assertNull("an answer does", line.state.value.problem)
+        line.unanswered(errand)
+        assertNull("an old question that got lost says nothing about the line of today", line.state.value.problem)
+    }
+
+    @Test
+    fun aTestCallWithoutAnAnswerIsMoreThanAHiccup() {
+        val line = line()
+        line.sayHello()
+        arrival.complete("https://claude.ai/code/session_1")
+        answer.completeExceptionally(LlmException("No answer yet.", Kind.NO_ANSWER))
+        assertEquals(Hello.Failed(LineProblem(Kind.NO_ANSWER, "No answer yet."), "https://claude.ai/code/session_1"), line.state.value.hello)
+        line.hangUp()
+        assertEquals("the settings go on about it", "https://claude.ai/code/session_1", line.state.value.problem!!.watchUrl)
+    }
+
+    @Test
+    fun anotherAiIsToldApart() {
+        val line = line()
+        line.unanswered(Errand.create(ErrandPurpose.ORGANIZE, 5))
+        line.startAfresh()
+        assertEquals("nobody waits for the old one any more", 1, newLines)
         assertEquals(LineState(), line().state.value)
     }
 }

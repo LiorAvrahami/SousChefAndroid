@@ -28,8 +28,14 @@ The optimizer does the numbers, Claude does the understanding. After every rated
 2. The optimizer (`Lab`) plans the next experiment, see below.
 3. Claude gets one question: the recipe, all runs, the new comment, the draft of the next experiment. It answers with *decisions* only: how to read
    the comment, what to stop or start tweaking, how far a knob may go, which run to ignore, a structural idea.
-4. Every decision is checked in code (`DecisionRules`). What the cook decided is never changed. Food safety floors (`Safety`) cannot be loosened.
+4. Every decision is checked in code (`DecisionRules`). What the cook decided is never changed: amounts that are fixed, limits, ideas that were taken back.
+   Food safety floors (`Safety`) cannot be loosened, in whatever unit or words. What was refused is not told as if it was done; the notebook says why in a sentence.
    Then the optimizer plans again within the new limits.
+
+Every question is a run on the cook's own Claude plan, so `ErrandBook` is stingy with them. There is one question per meal, one about steps that are
+new, and never more than three at a time. Nothing is asked twice while an answer may still come. A question that got no answer is asked again after
+three hours and once more after a day; then the app stops and says so. A new rating or "Think again" starts afresh. A comment that nobody
+could read stays unread and goes along with the next question.
 
 Without a connected AI, step 3 is skipped and everything else still works. How Claude is connected: [brain/README.md](../brain/README.md).
 
