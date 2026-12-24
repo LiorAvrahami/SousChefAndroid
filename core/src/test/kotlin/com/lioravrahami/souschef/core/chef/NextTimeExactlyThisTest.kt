@@ -86,6 +86,21 @@ class NextTimeExactlyThisTest {
         assertEquals("and the notebook is no shopping list", "This recipe has no “sesame oil”, “spice 1”, “spice 2”, so I could not plan that.", more.said.single())
     }
 
+    /** "Preheat the oven to 180 °C ... bake at 180 °C": two places in the text, one oven. */
+    @Test
+    fun aWishForTheOvenIsForTheWholeOven() {
+        val cake = Kitchen.recipe("cake", Step.Text("Preheat the oven to 180[°C]"), Step.Text("Mix 200[g] flour with 100[g] sugar"), Step.Text("Bake at 180[°C] for 40[min]"))
+            .cooked("run1", 7.0, "next time at 200 degrees")
+        val (preheat, bake) = RecipeText.amounts(cake.current!!.steps).filter { it.unit == "°C" }.map { it.knobId }
+        fun RecipeDetails.oven() = next?.values?.let { listOf(it[0], it[3]) }
+        listOf(preheat, bake).forEach { assertEquals(it, listOf(200.0, 200.0), cake.wish(it to 200.0).oven()) }
+        assertEquals("unless both are named", listOf(200.0, 180.0), cake.wish(preheat to 200.0, bake to 180.0).oven())
+        val mine = cake.fixed(bake).wish(preheat to 200.0)
+        assertNull("an oven has only one temperature", mine.next)
+        assertEquals("Oven temperature: 180 °C and not 200 °C, because you want that to stay as it is.", mine.said.single())
+        assertEquals(listOf(190.0, 190.0), cake.limited(bake, 170.0, 190.0).wish(preheat to 200.0).oven())
+    }
+
     @Test
     fun aWishDoesNotMakeFoodUnsafe() {
         val chicken = Kitchen.recipe("chicken", Step.Text("Add 2[] lemons to the chicken"), Step.Text("Roast the chicken until its core temperature is 72[°C]"))

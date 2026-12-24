@@ -142,6 +142,8 @@ class WorkshopShotsTest(private val phone: String, private val qualifiers: Strin
         save("6-notebook-more")
         scrollTo(hasText("Cooked as “Soaked first”"))
         save("7-notebook-end")
+        scrollTo(hasText("but it changes the rice", substring = true))
+        save("27-refused-idea")
     }
 
     @Test

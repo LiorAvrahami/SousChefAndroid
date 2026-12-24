@@ -117,6 +117,8 @@ object DecisionRules {
         /** What was not done although the message may say so, in sentences for the cook. */
         private val refusals = LinkedHashSet<String>()
 
+        private val told = HashSet<String>()
+
         /** Steps that Sous Chef has just written itself. */
         private val ownIdeas = mutableListOf<String>()
         private var order = 0L
@@ -133,10 +135,10 @@ object DecisionRules {
             refusals += inWords
         }
 
-        /** For what the cook wants to know in any case. */
+        /** For what the cook wants to know in any case, but only once: an oven can stand in two places of a recipe. */
         private fun tell(why: String, inWords: String) {
             refuse(why, "")
-            note(inWords, change = null, by = DecidedBy.APP)
+            if (told.add(inWords)) note(inWords, change = null, by = DecidedBy.APP)
         }
 
         private fun note(text: String, change: LabChange?, trialId: String? = noteTrialId, by: DecidedBy = DecidedBy.CHEF) {
@@ -359,16 +361,16 @@ object DecisionRules {
         fun nextTry(wish: NextTry) {
             val recipe = details.current ?: return reject("nothing to cook")
             val rules = WishRules(details, pantry)
-            val told = details.labNotes.size
+            val refusedBefore = rejected.size
             val amounts = this.amounts
             val unknown = wish.values.keys.filter { it !in amounts }
             if (unknown.isNotEmpty()) {
                 val names = unknown.take(3).joinToString { "“${it.replace('_', ' ').take(40)}”" }
                 tell("unknown knobs $unknown", "This recipe has no $names, so I could not plan that.")
             }
-            val wished = amounts.values.mapNotNull { amount -> wish.values[amount.knobId]?.let { wished(amount, it, rules) } }
+            val wished = amounts.values.mapNotNull { amount -> rules.wishFor(amount, wish.values)?.let { wished(amount, it, rules) } }
             if (wished.isEmpty()) return
-            val why = if (details.labNotes.size == told) wish.why.trim() else WishRules.IN_PART
+            val why = if (rejected.size == refusedBefore) wish.why.trim() else WishRules.IN_PART
             val plan = ExperimentPlan(recipe.id, RecipeText.values(recipe.steps), why, PlanKind.REQUESTED, madeAt = now, checked = true, wish = wished)
             brain { it.copy(next = rules.today(plan)) }
         }

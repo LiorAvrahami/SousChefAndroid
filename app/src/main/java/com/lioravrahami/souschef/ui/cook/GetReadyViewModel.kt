@@ -165,7 +165,8 @@ class GetReadyViewModel(private val app: AppContainer, private val recipeId: Str
         val version = planned?.first ?: current
         val usual = RecipeText.values(version.steps)
         val changes = planned?.let { Changes(formatter).between(version.steps, null, it.second.values) }.orEmpty()
-        val values = planned?.second?.values?.mapIndexed { i, v -> if (i in wishes.skipped) usual[i] else v } ?: usual
+        val leftOut = changes.filter { it.amount.index in wishes.skipped }.flatMapTo(HashSet()) { it.places }
+        val values = planned?.second?.values?.mapIndexed { i, v -> if (i in leftOut) usual[i] else v } ?: usual
 
         val pages = CookPlanner.plan(version.steps, values, wishes.scale, formatter)
         val waits = pages.pages.filterIsInstance<CookPage.Wait>()

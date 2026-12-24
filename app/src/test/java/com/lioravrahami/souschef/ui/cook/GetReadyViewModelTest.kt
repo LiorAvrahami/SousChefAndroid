@@ -46,6 +46,8 @@ class GetReadyViewModelTest {
 
     @Before
     fun riceWasCookedOnce() {
+        // With nothing on the screen, the rule would wait two seconds for a page every time.
+        rule.setContent {}
         runBlocking {
             val steps = listOf(Step.Text("Put 185[g] rice into a bowl"), Step.Text("Add 400[g] water"), Step.Text("Add 6[g] salt"), Step.Wait("Microwave", 900))
             id = app.repository.create("Rice", steps).id
@@ -83,6 +85,8 @@ class GetReadyViewModelTest {
         }
 
         fun waitForWater(grams: Double) = rule.patientlyWaitUntil { water == grams }
+
+        fun waitFor(vararg values: Double) = rule.patientlyWaitUntil { (vm.state.value as? GetReadyState.Ready)?.values == values.toList() }
 
         fun startCooking(): Trial {
             var started: String? = null
@@ -131,6 +135,21 @@ class GetReadyViewModelTest {
         assertEquals(listOf(185.0, 400.0, 6.0, 900.0), page.now.values)
         page.vm.toggleChange(1)
         page.waitForWater(450.0)
+    }
+
+    /** The oven is preheated and used: two numbers in the recipe, but one change on the page. */
+    @Test
+    fun aChangeOfTheOvenIsLeftOutEverywhere() {
+        runBlocking {
+            val steps = listOf(Step.Text("Preheat the oven to 180[°C]"), Step.Text("Put 250[g] batter into a tin"), Step.Text("Bake at 180[°C] for 40[min]"))
+            id = app.repository.create("Cake", steps).id
+            addRun()
+            answer(RecipeText.amounts(app.repository.details(id)!!.current!!.steps).first().knobId to 200.0)
+        }
+        val page = Page()
+        page.waitFor(200.0, 250.0, 200.0, 40.0)
+        page.vm.toggleChange(page.now.changes.single().amount.index)
+        page.waitFor(180.0, 250.0, 180.0, 40.0)
     }
 
     @Test

@@ -1,11 +1,13 @@
 package com.lioravrahami.souschef.core.chef
 
 import com.lioravrahami.souschef.core.model.ExperimentPlan
+import com.lioravrahami.souschef.core.model.Knob
 import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.recipe.Amount
 import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.recipe.Safety
+import com.lioravrahami.souschef.core.recipe.SameOven
 import com.lioravrahami.souschef.core.units.Pantry
 
 /**
@@ -16,7 +18,17 @@ import com.lioravrahami.souschef.core.units.Pantry
 internal class WishRules(private val details: RecipeDetails, private val pantry: Pantry) {
     private val recipe = details.current
     private val amounts = RecipeText.amounts(recipe?.steps.orEmpty())
+    private val leaders = SameOven.leaders(amounts)
     private val floors by lazy { recipe?.let(Safety::floors).orEmpty() }
+
+    /** Everywhere [amount] stands in the steps: the oven is preheated and used, but it is one oven. */
+    private fun placesOf(amount: Amount): List<Amount> = amounts.filter { leaders[it.index] == leaders[amount.index] }
+    private fun knobsOf(amount: Amount): List<Knob> = placesOf(amount).mapNotNull { details.knob(it.knobId)?.measuredLike(it, pantry) }
+    private fun floorOf(amount: Amount): Double? = placesOf(amount).mapNotNull { floors[it.index] }.maxOrNull()
+
+    /** What the [values] by knob ask of [amount]. For an oven it is enough to name one of its places. */
+    fun wishFor(amount: Amount, values: Map<String, Double>): Double? =
+        values[amount.knobId] ?: placesOf(amount).firstNotNullOfOrNull { values[it.knobId] }
 
     /** What of a [plan] with a wish can be cooked today. Null when it was cooked already, or when nothing is left of it. */
     fun today(plan: ExperimentPlan): ExperimentPlan? {
@@ -32,16 +44,16 @@ internal class WishRules(private val details: RecipeDetails, private val pantry:
 
     /** How much of a wish for [amount] may be cooked: nothing against the cook's own decisions, and nothing below what is safe. */
     fun possible(amount: Amount, wished: Double): Double {
-        val knob = details.knob(amount.knobId)?.measuredLike(amount, pantry)
-        if (knob?.isFixedByCook == true) return amount.value
-        val allowed = if (knob?.isLimitedByCook == true) wished.coerceIn(Knobs.range(knob, amount.value)) else wished
-        return maxOf(allowed, floors[amount.index] ?: allowed)
+        val knobs = knobsOf(amount)
+        if (knobs.any { it.isFixedByCook }) return amount.value
+        val allowed = knobs.filter { it.isLimitedByCook }.fold(wished) { value, knob -> value.coerceIn(Knobs.range(knob, amount.value)) }
+        return maxOf(allowed, floorOf(amount) ?: allowed)
     }
 
     /** Why it cannot be as [wished], after "because". */
     fun whyNot(amount: Amount, wished: Double): String = when {
-        details.knob(amount.knobId)?.isFixedByCook == true -> "you want that to stay as it is"
-        wished < (floors[amount.index] ?: wished) -> "less may not be safe to eat"
+        knobsOf(amount).any { it.isFixedByCook } -> "you want that to stay as it is"
+        wished < (floorOf(amount) ?: wished) -> "less may not be safe to eat"
         else -> "that is the limit you have set"
     }
 

@@ -1,6 +1,7 @@
 package com.lioravrahami.souschef.ui.workshop
 
 import com.lioravrahami.souschef.core.chef.measuredLike
+import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.Insight
 import com.lioravrahami.souschef.core.model.Knob
@@ -59,7 +60,8 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         }
     }
 
-    private fun NotebookEntry.Note.follows(above: NotebookEntry.Note) = by == above.by && at.toLocalDate() == above.at.toLocalDate()
+    private fun NotebookEntry.Note.follows(above: NotebookEntry.Note) =
+        by == above.by && isNewBest == above.isNewBest && at.toLocalDate() == above.at.toLocalDate()
 
     private fun describe(trial: Trial) = NotebookEntry.Run(
         trialId = trial.id,
@@ -93,6 +95,7 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         text = note.text,
         undone = note.undone,
         canUndo = !note.undone && note.change?.let(::isInForce) == true,
+        isNewBest = note.by == DecidedBy.APP && note.change is LabChange.RecipeImproved,
     )
 
     /** Taking back something that was changed again since would silently throw away the later change as well. */

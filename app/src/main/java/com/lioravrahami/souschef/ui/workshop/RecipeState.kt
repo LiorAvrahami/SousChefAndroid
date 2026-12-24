@@ -98,6 +98,8 @@ internal sealed interface NotebookEntry {
         val canUndo: Boolean,
         /** False when the note above was said by the same one on the same day. */
         val introduced: Boolean = true,
+        /** A run was better than the recipe. That is worth a trophy, unlike everything else the app has to say. */
+        val isNewBest: Boolean = false,
     ) : NotebookEntry {
         override val key get() = noteId
     }

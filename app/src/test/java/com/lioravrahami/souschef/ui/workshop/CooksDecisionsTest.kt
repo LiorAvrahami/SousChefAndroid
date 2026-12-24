@@ -202,6 +202,17 @@ class CooksDecisionsTest {
         assertNull("nothing to compare when all is as it was", describe(first).written().original)
     }
 
+    /** The app also says why something Sous Chef had in mind was not possible. */
+    @Test
+    fun onlyABetterRecipeGetsATrophy() {
+        val values = RecipeText.values(bread().current!!.steps)
+        val best = LabNote(recipeId = "bread", createdAt = noon, by = DecidedBy.APP, text = "New best.", change = LabChange.RecipeImproved("v1", values, values))
+        val refusal = LabNote(recipeId = "bread", createdAt = noon + 1, by = DecidedBy.APP, text = "Sous Chef had an idea, but it changes the salt.")
+        val shown = notes(bread().copy(labNotes = listOf(best, refusal)))
+        assertEquals(listOf(false, true), shown.map { it.isNewBest })
+        assertEquals("so they do not share a sign", listOf(true, true), shown.map { it.introduced })
+    }
+
     @Test
     fun theRecipeIsReadStepByStep() {
         val written = describe(bread().cooked("a", 7.0, 1).cooked("b", 9.0, 2, trust = 0.0)).written()
