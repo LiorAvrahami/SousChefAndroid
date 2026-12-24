@@ -11,7 +11,6 @@ import com.lioravrahami.souschef.core.recipe.Changes
 import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.AmountFormatter
-import com.lioravrahami.souschef.core.units.Units
 
 /** What becomes of the version that was edited. */
 internal enum class Way {
@@ -59,12 +58,13 @@ internal class RecipeEdit(private val draft: Draft, private val formatter: Amoun
         private val old = recipe.version(base.versionId) ?: recipe.current
             ?: RecipeVersion(recipeId = recipe.recipe.id, name = "Original", steps = emptyList())
         private val steps = if (old.steps == base.steps) written else draft.follow(old.steps).steps()
-        private val new = Knobs.assign(steps, recipe.brain.knobs, old.steps, formatter.pantry)
+        // The new steps may not become today's recipe, so its knobs keep their units and limits for now.
+        private val new = Knobs.recognise(steps, recipe.brain.knobs, old.steps, formatter.pantry)
         private val before = RecipeText.amounts(old.steps)
         private val after = RecipeText.amounts(new.steps)
 
         fun difference(): Difference? {
-            val isSameDish = before.size == after.size && before.zip(after).all { (a, b) -> a.knobId == b.knobId && isSameUnit(a.unit, b.unit) }
+            val isSameDish = before.size == after.size && before.zip(after).all { (a, b) -> a.knobId == b.knobId && Knobs.isSameUnit(a.unit, b.unit) }
             if (isSameDish || old.steps.isEmpty()) return null
             return Difference(
                 added = after.ingredientsNotIn(before),
@@ -91,21 +91,23 @@ internal class RecipeEdit(private val draft: Draft, private val formatter: Amoun
         fun addVersion(replacing: Boolean): RecipeDetails {
             val version = RecipeVersion(recipeId = old.recipeId, name = newName(), steps = new.steps, parentVersionId = old.id, createdAt = now)
             val current = recipe.current?.id
-            return withNewWords(currentVersionId = if (replacing && old.id == current) version.id else current).copy(
+            val rewritten = recipe.brain.rewritten + if (replacing) mapOf(old.id to version.id) else emptyMap()
+            return withNewWords(currentVersionId = if (replacing && old.id == current) version.id else current, rewritten).copy(
                 versions = recipe.versions.map { if (replacing && it.id == old.id) it.copy(archived = true) else it } + version,
             )
         }
 
         /** Name, notes and knobs. Saving a recipe that went to the trash in the meantime takes it out again. */
-        private fun withNewWords(currentVersionId: String?): RecipeDetails {
+        private fun withNewWords(currentVersionId: String?, rewritten: Map<String, String> = recipe.brain.rewritten): RecipeDetails {
             val r = recipe.recipe
             return recipe.copy(
                 recipe = r.copy(
                     name = if (draft.name == base.name) r.name else draft.name.trim(),
                     notes = if (draft.notes == base.notes) r.notes else draft.notes.trim(),
                     currentVersionId = currentVersionId,
+                    updatedAt = now,
                     deletedAt = null,
-                    brain = r.brain.copy(knobs = new.knobs),
+                    brain = r.brain.copy(knobs = new.knobs, rewritten = rewritten),
                 ),
             )
         }
@@ -129,14 +131,6 @@ internal class RecipeEdit(private val draft: Draft, private val formatter: Amoun
         fun List<Amount>.ingredientsNotIn(others: List<Amount>): List<String> {
             val known = others.mapTo(HashSet()) { it.knobId }
             return filter { it.kind == AmountKind.INGREDIENT && it.knobId !in known && it.name.isNotBlank() }.map { it.name }.distinct()
-        }
-
-        /** "cup" and "cups", "min" and "minutes", "shake" and "shakes". Runs remember bare numbers, so any other unit would change their meaning. */
-        fun isSameUnit(a: String, b: String): Boolean {
-            val known = Units.parse(a)
-            if (known != null) return known == Units.parse(b)
-            val (short, long) = listOf(a.lowercase(), b.lowercase()).sortedBy { it.length }
-            return long.startsWith(short) && (short.isNotEmpty() || long.isEmpty()) && long.removePrefix(short) in setOf("", "s", "es")
         }
     }
 }

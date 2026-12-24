@@ -7,6 +7,7 @@ import com.lioravrahami.souschef.core.model.Recipe
 import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Step
+import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.Dimension
 import com.lioravrahami.souschef.core.units.MeasureUnit
 import com.lioravrahami.souschef.core.units.Pantry
@@ -36,34 +37,58 @@ object Knobs {
         previous: List<Step> = emptyList(),
         pantry: Pantry = Pantry(),
     ): Assigned {
-        val identified = identify(steps, known, previous, pantry)
-        return identified.copy(knobs = follow(identified.knobs, RecipeText.amounts(identified.steps), pantry))
+        val recognised = recognise(steps, known, previous, pantry)
+        val byKnob = RecipeText.amounts(recognised.steps).associateBy { it.knobId }
+        return recognised.copy(
+            knobs = recognised.knobs.map { knob ->
+                byKnob[knob.id]?.let { inUnitOf(it, knob, AmountFormatter(pantry)).copy(name = Naming.label(it)) } ?: knob
+            },
+        )
     }
 
     /**
      * Brings a whole recipe (new, imported or from the old app) into shape: all versions assigned
      * (oldest first, each one compared with its parent or predecessor), brain.knobs complete,
-     * `currentVersionId` set. Idempotent.
+     * `currentVersionId` set to a version that is in use. Idempotent.
      */
     fun sync(recipe: Recipe, versions: List<RecipeVersion>, pantry: Pantry = Pantry()): Pair<Recipe, List<RecipeVersion>> {
         var knobs = recipe.brain.knobs
         val done = LinkedHashMap<String, RecipeVersion>()
         for (version in versions.sortedBy { it.createdAt }) {
             val before = done[version.parentVersionId] ?: done.values.lastOrNull()
-            val identified = identify(version.steps, knobs, before?.steps.orEmpty(), pantry)
-            knobs = identified.knobs
-            done[version.id] = version.copy(steps = identified.steps)
+            val recognised = recognise(version.steps, knobs, before?.steps.orEmpty(), pantry)
+            knobs = recognised.knobs
+            done[version.id] = version.copy(steps = recognised.steps)
         }
         val synced = versions.map { done.getValue(it.id) }
         val current = RecipeDetails(recipe, synced, trials = emptyList()).current
         // Where versions disagree about a unit, the current one has the last word.
         val amounts = (done.values + listOfNotNull(current)).flatMap { RecipeText.amounts(it.steps) }
-        val brain = recipe.brain.copy(knobs = follow(knobs, amounts, pantry))
-        return recipe.copy(currentVersionId = current?.id, brain = brain) to synced
+        val brain = recipe.brain.copy(knobs = follow(knobs, amounts, AmountFormatter(pantry)))
+        return recipe.copy(currentVersionId = current?.id, brain = brain) to synced.inUse(current)
     }
 
-    /** Hands out the ids. Known knobs stay as they are, apart from the locks of the old app. */
-    private fun identify(steps: List<Step>, known: List<Knob>, previous: List<Step>, pantry: Pantry): Assigned {
+    /**
+     * Puts a recipe in order whenever its versions or knobs have changed. Today's recipe is a version that is in use. And the knobs
+     * speak its language, name, unit and limits, because that is what the cook sees next to them: how another version measures
+     * the water, or what it takes instead, does not matter. Knobs that today's recipe does not have stay as they are.
+     */
+    fun settle(details: RecipeDetails, measures: AmountFormatter = AmountFormatter()): RecipeDetails {
+        val current = details.current ?: return details
+        val knobs = follow(details.brain.knobs, RecipeText.amounts(current.steps), measures)
+        return details.copy(
+            recipe = details.recipe.copy(brain = details.brain.copy(knobs = knobs)),
+            versions = details.versions.inUse(current),
+        )
+    }
+
+    private fun List<RecipeVersion>.inUse(current: RecipeVersion?) = map { if (it.id == current?.id) it.copy(archived = false) else it }
+
+    /**
+     * Like [assign], but known knobs keep the name, the unit and the limits they have. For steps that may become just another version
+     * of the recipe; when they become today's recipe, [settle] does the rest.
+     */
+    fun recognise(steps: List<Step>, known: List<Knob>, previous: List<Step> = emptyList(), pantry: Pantry = Pantry()): Assigned {
         val amounts = RecipeText.amounts(steps)
         val ids = KnobMatcher(steps, known, previous, pantry).match().toMutableMap()
         val knobs = known.toMutableList()
@@ -110,26 +135,50 @@ object Knobs {
 
     // ------------------------------------------------------------ keeping up with the text
 
-    /** Knobs speak the language of the text: they take over name and unit of their (last) amount in [amounts]. */
-    private fun follow(knobs: List<Knob>, amounts: List<Amount>, pantry: Pantry): List<Knob> {
+    /**
+     * Knobs speak the language of the text: they take over name and unit of their (last) amount in [amounts]. Limits are a decision,
+     * so they are never lost on the way: when they cannot be converted, the knob keeps its unit until the recipe speaks it again.
+     */
+    private fun follow(knobs: List<Knob>, amounts: List<Amount>, measures: AmountFormatter): List<Knob> {
         val byKnob = amounts.associateBy { it.knobId }
         return knobs.map { knob ->
             val amount = byKnob[knob.id] ?: return@map knob
-            val range = convertedRange(knob, amount, pantry)
-            knob.copy(name = Naming.label(amount), unit = amount.unit, min = range?.first, max = range?.second)
+            (converted(knob, amount, measures) ?: knob).copy(name = Naming.label(amount))
         }
     }
 
-    /** The limits of [knob] in the unit of [amount]; null when there is no way to tell. */
-    private fun convertedRange(knob: Knob, amount: Amount, pantry: Pantry): Pair<Double?, Double?>? {
-        if (knob.unit == amount.unit) return knob.min to knob.max
-        val from = Units.parse(knob.unit) ?: return null
-        val to = Units.parse(amount.unit) ?: return null
-        val density = pantry.find(amount.name)?.gramsPerMl
-        val min = knob.min?.let { Units.convert(it, from, to, density) ?: return null }
-        val max = knob.max?.let { Units.convert(it, from, to, density) ?: return null }
-        return min to max
+    /** [knob] with its limits in the unit of [amount]; without them when there is no way to tell what they mean there. */
+    fun inUnitOf(amount: Amount, knob: Knob, measures: AmountFormatter = AmountFormatter()): Knob =
+        converted(knob, amount, measures) ?: knob.copy(unit = amount.unit, min = null, max = null)
+
+    private fun converted(knob: Knob, amount: Amount, measures: AmountFormatter): Knob? {
+        val min = knob.min?.let { convert(it, knob.unit, amount, measures) ?: return null }
+        val max = knob.max?.let { convert(it, knob.unit, amount, measures) ?: return null }
+        return knob.copy(unit = amount.unit, min = min, max = max)
     }
+
+    /** What [value] of [unit] is in the unit of [amount], for the same ingredient; null when that is not known. */
+    internal fun convert(value: Double, unit: String, amount: Amount, measures: AmountFormatter): Double? {
+        if (isSameUnit(unit, amount.unit)) return value
+        val from = Units.parse(unit) ?: return null
+        val to = Units.parse(amount.unit) ?: return null
+        return Units.convert(value, from, to, measures.pantry.find(amount.name)?.gramsPerMl, measures.kitchen)
+    }
+
+    /**
+     * "cup" and "cups", "min" and "minutes", "shake" and "shakes", and "shaks" with a typo. Runs and limits are bare numbers, so any other unit
+     * changes their meaning.
+     */
+    fun isSameUnit(a: String, b: String): Boolean {
+        val known = Units.parse(a)
+        if (known != null || Units.parse(b) != null) return known == Units.parse(b)
+        val (short, long) = listOf(a.lowercase(), b.lowercase()).sortedBy { it.length }
+        val isPlural = long.startsWith(short) && (short.isNotEmpty() || long.isEmpty()) && long.removePrefix(short) in setOf("", "s", "es")
+        return isPlural || short.length >= 4 && isOneLetterOff(short, long)
+    }
+
+    private fun isOneLetterOff(short: String, long: String) =
+        long.length - short.length <= 1 && short.commonPrefixWith(long).length + short.commonSuffixWith(long).length >= long.length - 1
 
     // ------------------------------------------------------------ turning
 

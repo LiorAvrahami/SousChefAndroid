@@ -20,6 +20,7 @@ import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.data.settings.BrainKind
 import com.lioravrahami.souschef.data.settings.Choices
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,6 +62,19 @@ class RateResultTest {
         assertNull(news.otherVersion)
         assertEquals(listOf("400 g" to "420 g"), news.changes.map { it.fromText to it.toText })
         assertTrue(result(notes = listOf(improved("n", "t", undone = true))).improvement!!.undone)
+    }
+
+    /** Undo would only touch what is no longer cooked. So it is not offered. */
+    @Test
+    fun whatIsNoLongerInTheRecipeCannotBeTakenBack() {
+        val better = original.copy(steps = listOf(Step.Text("Add 420[g] water"), Step.Wait("Microwave", 900)))
+        fun news(current: String) = rateResult(
+            RecipeDetails(Recipe("rice", "Rice", currentVersionId = current), listOf(better, soaked), listOf(before, rated), listOf(improved("n", "t"))),
+            rated, since = 1000, null, ChefLine(emptyList(), connected, null), AmountFormatter(),
+        ).improvement!!
+        assertTrue(news("v").canUndo)
+        assertFalse("another version is the recipe now", news("w").canUndo)
+        assertFalse("the amounts were changed again", result(notes = listOf(improved("n", "t"))).improvement!!.canUndo)
     }
 
     @Test

@@ -92,7 +92,7 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         fun isNoticeable(idea: Idea): Boolean = sqrt(columns.sumOf { (idea.at[it] - usual.at[it]) * (idea.at[it] - usual.at[it]) }) >= manners.noticeable
     }
 
-    val boards: List<Board> = notebook.sheets.filter { !it.version.archived || it === notebook.current }.map(::Board)
+    val boards: List<Board> = notebook.sheets.filter { notebook.isInUse(it) }.map(::Board)
 
     /** The best recipe imaginable within the ranges, whatever it takes to get there. */
     val best: Idea by lazy {

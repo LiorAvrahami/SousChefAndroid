@@ -42,7 +42,7 @@ class AppContainer(private val context: Context) {
 
     val settings by lazy { AppSettings(context) }
     val database by lazy { AppDatabase.build(context) }
-    val repository by lazy { RecipeRepository(database) }
+    val repository by lazy { RecipeRepository(database, kitchen = { settings.now.kitchen }) }
 
     /** Ingredient weights and the cook's cup size, always current. */
     val formatter: StateFlow<AmountFormatter> by lazy {
@@ -53,11 +53,15 @@ class AppContainer(private val context: Context) {
     val lab: Lab get() = formatter.value.let { Lab(it.pantry, it) }
 
     val laboratory by lazy {
-        Laboratory(repository, { lab }, ::messenger, boldness = { settings.now.boldness })
+        Laboratory(
+            repository, { lab }, ::messenger,
+            boldness = { settings.now.boldness },
+            onTrouble = { e -> Log.e("SousChef", "No experiment could be worked out", e) },
+        )
     }
     val brain by lazy { BrainRunner(context, laboratory, scope) }
     val sessions by lazy { CookingSessions(repository, timers, onRated = { id -> brain.run { afterRun(id) } }) }
-    val backups by lazy { Backups(context, repository, settings, scope) }
+    val backups by lazy { Backups(context, repository, settings, scope, onRestored = { brain.catchUp() }) }
 
     /** Whether the connected AI answers. */
     val brainLine by lazy {

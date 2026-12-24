@@ -1,5 +1,6 @@
 package com.lioravrahami.souschef.ui.rate
 
+import com.lioravrahami.souschef.core.chef.DecisionRules
 import com.lioravrahami.souschef.core.chef.Errand
 import com.lioravrahami.souschef.core.chef.LlmException
 import com.lioravrahami.souschef.core.model.DecidedBy
@@ -37,6 +38,8 @@ data class Improvement(
     val changes: List<Changes.Change>,
     /** The cook has taken it back. */
     val undone: Boolean,
+    /** False when the recipe has moved on since, so that nothing would come of taking it back. */
+    val canUndo: Boolean = true,
 )
 
 data class NextExperiment(
@@ -58,8 +61,8 @@ sealed interface ChefNews {
 
     data class Unreachable(val why: String) : ChefNews
 
-    /** What it said and changed; empty when it had nothing to add. */
-    data class Answered(val notes: List<LabNote>) : ChefNews
+    /** What it said and changed; empty when it had nothing to add. [settled] are the notes that can no longer be taken back. */
+    data class Answered(val notes: List<LabNote>, val settled: Set<String> = emptySet()) : ChefNews
 }
 
 /** What is known about the way to Sous Chef. */
@@ -97,6 +100,7 @@ private fun RecipeDetails.improvementSince(since: Long, trial: Trial, formatter:
         otherVersion = version.name.takeIf { change.previousVersionId != null },
         changes = Changes(formatter).between(version.steps, change.before, change.after),
         undone = note.undone,
+        canUndo = note.id in DecisionRules.undoable(this),
     )
 }
 
@@ -110,7 +114,9 @@ private fun RecipeDetails.chefNews(trial: Trial, line: ChefLine): ChefNews? {
     val readAt = trial.extra.readAt
     val errand = line.errands.lastOrNull { it.recipeId == recipe.id && trial.id in it.trialIds }
     return when {
-        readAt != null -> ChefNews.Answered(labNotes.filter { it.by == DecidedBy.CHEF && it.createdAt >= readAt })
+        readAt != null -> labNotes.filter { it.by == DecidedBy.CHEF && it.createdAt >= readAt }.let { notes ->
+            ChefNews.Answered(notes, settled = notes.filter { it.change != null }.mapTo(HashSet()) { it.id } - DecisionRules.undoable(this))
+        }
         // Whoever has switched Sous Chef off does not want to be asked about it after every meal.
         !line.choices.brainConnected -> ChefNews.NotConnected.takeIf { hasComment && line.choices.brain != BrainKind.OFF }
         errand != null -> ChefNews.Reading(hasComment, errand.watchUrl)

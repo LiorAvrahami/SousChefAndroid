@@ -4,6 +4,7 @@ import com.lioravrahami.souschef.core.chef.AxisDecision
 import com.lioravrahami.souschef.core.chef.DecisionRules
 import com.lioravrahami.souschef.core.chef.Decisions
 import com.lioravrahami.souschef.core.chef.KnobDecision
+import com.lioravrahami.souschef.core.chef.VersionIdea
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.Insight
 import com.lioravrahami.souschef.core.model.KnobInsight
@@ -18,9 +19,15 @@ import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.model.TrialExtra
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.model.TrialStatus
+import com.lioravrahami.souschef.core.optimizer.Lab
 import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.AmountFormatter
+import com.lioravrahami.souschef.ui.editor.Draft
+import com.lioravrahami.souschef.ui.editor.RecipeEdit
+import com.lioravrahami.souschef.ui.editor.Way
+import com.lioravrahami.souschef.ui.rate.withRecipeFrom
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -140,6 +147,81 @@ class CooksDecisionsTest {
         assertEquals("“Overnight” is now your recipe.", note.text)
         assertTrue(note.canUndo)
         assertEquals("v1", DecisionRules.undo(after, note.noteId).current!!.id)
+    }
+
+    /** The first number is the one the cook has seen: cups stay cups, whatever another version of the recipe is measured in. */
+    @Test
+    fun limitsMeanWhatTheCookHasSeen() {
+        val (recipe, versions) = Knobs.sync(
+            Recipe(id = "bread", name = "Rice", createdAt = noon),
+            listOf(
+                RecipeVersion("v1", "bread", "In cups", listOf(Step.Text("Add 1.75[cups] water to 1[cups] rice")), createdAt = noon),
+                RecipeVersion("v2", "bread", "In grams", listOf(Step.Text("Add 420[g] water to 1[cups] quinoa")), createdAt = noon + 1, parentVersionId = "v1"),
+            ),
+        )
+        val rice = RecipeDetails(recipe, versions, emptyList()).useVersion("v1", noon).let { Knobs.settle(it) }
+        fun water(d: RecipeDetails) = describe(d).tweaks(insight = null, thinking = false).first { it.amount.knobId == "water" }.range.run { low to high }
+        val limited = rice.limitTweaks("water", 1.5, 2.0, "Water: between 1½ cups and 2 cups.", noon)
+        assertEquals(1.5 to 2.0, water(limited))
+        assertEquals("cups", limited.knob("water")!!.unit)
+        val grams = Knobs.settle(limited.useVersion("v2", noon))
+        assertEquals(360.0 to 480.0, water(grams))
+        assertEquals(listOf("Water", "Quinoa"), describe(grams).tweaks(insight = null, thinking = false).map { it.name })
+        assertEquals("there and back", 1.5 to 2.0, water(Knobs.settle(grams.useVersion("v1", noon))))
+        // The sheet was open when another version became the recipe, and still showed cups.
+        val late = Knobs.settle(Knobs.settle(rice.useVersion("v2", noon)).limitTweaks("water", 1.5, 2.0, "Water: between 1½ cups and 2 cups.", noon, unit = "cups"))
+        assertEquals(360.0 to 480.0, water(late))
+        assertSame("nothing new", limited, limited.limitTweaks("water", 1.5, 2.0, "Water: between 1½ cups and 2 cups.", noon))
+    }
+
+    /**
+     * The cook uses, puts away, takes back and rewrites versions as they like, in any order. Whatever comes of it: today's recipe can be cooked
+     * and experimented with, its knobs speak its language, and “Taken back” is never a lie.
+     */
+    @Test
+    fun whateverTheCookDoesThereIsARecipe() = repeat(40) { seed ->
+        val random = Random(seed)
+        var now = noon + 10 * day
+        var d = bread().cooked("a", 6.0, 1).cooked("b", 8.0, 2, changes = arrayOf("water" to 385.0)).cooked("c", 7.0, 3, version = "v2")
+        val story = mutableListOf<String>()
+        repeat(12) {
+            now += day
+            val version = d.versions[random.nextInt(d.versions.size)]
+            val undoable = notes(d).filter { it.canUndo }
+            val before = d
+            d = when (random.nextInt(7)) {
+                0 -> d.useVersion(version.id, now).also { story += "use ${version.name}" }
+                1 -> d.putAway(version.id, away = random.nextBoolean()).also { story += "put away ${version.name}" }
+                2 -> d.rewrite(version, now, if (random.nextBoolean()) Way.REPLACE else Way.KEEP_BOTH).also { story += "rewrite ${version.name}" }
+                3 -> d.newIdea(version, now).also { story += "idea" }
+                4 -> d.withRecipeFrom(d.trials[random.nextInt(d.trials.size)].id, now, AmountFormatter()).also { story += "choose a run" }
+                else -> undoable.randomOrNull(random)?.let { note -> DecisionRules.undo(d, note.noteId, now).also { story += "undo “${note.text}”" } } ?: d
+            }.let { Knobs.settle(it) }
+
+            val current = d.current!!
+            val told = "$seed: $story"
+            assertFalse(told, current.archived)
+            RecipeText.amounts(current.steps).forEach { amount -> assertEquals(told, amount.unit, d.knob(amount.knobId)!!.unit) }
+            notes(d).filter { note -> note.undone && notes(before).none { it.noteId == note.noteId && it.undone } }.forEach { note ->
+                assertEquals("$told is no change", false, before.current == current && before.recipe.brain.knobs == d.recipe.brain.knobs && before.versions == d.versions)
+                val change = d.labNotes.first { it.id == note.noteId }.change
+                if (change is LabChange.RecipeImproved && change.previousVersionId != null) assertTrue("$told: ${current.name}", current.id != change.versionId)
+            }
+        }
+        if (seed % 10 == 0) assertTrue("$story", Lab().plan(d).let { plan -> d.version(plan.versionId)!!.let { !it.archived } })
+    }
+
+    private var ideas = 0
+
+    /** Sous Chef has another way to do it. */
+    private fun RecipeDetails.newIdea(base: RecipeVersion, now: Long): RecipeDetails {
+        val steps = listOf(Step.Text("Fold it ${++ideas} times")) + base.steps
+        return DecisionRules.apply(this, Decisions(newVersion = listOf(VersionIdea(base.id, "Idea $ideas", steps, "Try it"))), emptySet(), now).details
+    }
+
+    private fun RecipeDetails.rewrite(version: RecipeVersion, now: Long, way: Way): RecipeDetails {
+        val draft = Draft.of(recipe, version).append(listOf(Step.Text("Sprinkle ${1 + versions.size}[g] seeds on top")))
+        return RecipeEdit(draft, AmountFormatter(), now).applyTo(this, way)
     }
 
     @Test

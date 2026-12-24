@@ -18,7 +18,10 @@ data class Knob(
     val id: String,
     val name: String,
     val kind: AmountKind,
-    /** Unit as written in the recipe, which is also the unit of [min] and [max] ("s" for waits). */
+    /**
+     * Unit as written in today's recipe ("s" for waits), and always the unit of [min] and [max]. Limits that cannot be converted
+     * (from cups to shakes) keep their own; they count again when the recipe does. See `Knobs.settle`.
+     */
     val unit: String,
     /** True = experiments may change it; false = it always stays as in the current recipe. */
     val tuning: Boolean = true,
@@ -96,6 +99,8 @@ data class Brain(
     val next: ExperimentPlan? = null,
     /** Fingerprint of the steps Sous Chef has already looked at (ranges, links, what not to touch); null = never. */
     val studied: String? = null,
+    /** Versions the cook has rewritten: the id of the old one to the id of the one that took its place. */
+    val rewritten: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -133,6 +138,10 @@ sealed class LabChange {
         val after: List<Double>,
         /** The version that was current before, when that changed too. */
         val previousVersionId: String? = null,
+        /** The version had been put away before it became the recipe. */
+        val wasPutAway: Boolean = false,
+        /** When the cook took it back. Runs that were known by then do not bring it back. */
+        val takenBackAt: Long? = null,
     ) : LabChange()
 
     /** A run is ignored or counts less. */

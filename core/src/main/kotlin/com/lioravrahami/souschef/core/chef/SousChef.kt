@@ -375,7 +375,7 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
         val values = amounts.associateBy { it.knobId }
         details.brain.knobs.filter { it.id in values }.forEach { knob ->
             val amount = values.getValue(knob.id)
-            val range = Knobs.range(knob, amount.value)
+            val range = Knobs.range(Knobs.inUnitOf(amount, knob, formatter), amount.value)
             val status = when {
                 !knob.tuning && knob.decidedBy == DecidedBy.COOK -> "fixed by the cook"
                 !knob.tuning -> "fixed" + knob.reason.oneLine().let { if (it.isEmpty()) "" else ": $it" }

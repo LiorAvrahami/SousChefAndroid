@@ -22,8 +22,9 @@ class SousChefApp : Application(), Configuration.Provider {
         if (UserManagerCompat.isUserUnlocked(this)) {
             // Reads the table of ingredient weights, so that the first page does not have to wait for it.
             container.scope.launch { Pantry().find("water") }
+            // After the update from the first app, and whenever the app was closed too early, there is something to make up for.
             container.scope.launch {
-                container.repository.tidyUp().forEach { container.laboratory.afterEdit(it) }
+                container.repository.tidyUp()
                 container.brain.catchUp()
             }
         }

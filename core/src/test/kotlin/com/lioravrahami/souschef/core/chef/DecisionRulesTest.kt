@@ -2,13 +2,23 @@ package com.lioravrahami.souschef.core.chef
 
 import com.lioravrahami.souschef.core.chef.Kitchen.cooked
 import com.lioravrahami.souschef.core.chef.Kitchen.now
+import com.lioravrahami.souschef.core.model.Boldness
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.LabChange
 import com.lioravrahami.souschef.core.model.PlanKind
+import com.lioravrahami.souschef.core.model.Recipe
 import com.lioravrahami.souschef.core.model.RecipeDetails
+import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Step
+import com.lioravrahami.souschef.core.model.Trial
+import com.lioravrahami.souschef.core.model.TrialMode
+import com.lioravrahami.souschef.core.model.TrialStatus
+import com.lioravrahami.souschef.core.optimizer.Lab
+import com.lioravrahami.souschef.core.optimizer.Notebook
 import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.core.units.Pantry
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -71,6 +81,48 @@ class DecisionRulesTest {
         assertEquals("another unit (cups?) is no range at all", null to null, range(1.0, 2.0))
         assertEquals(null to null, range(400.0, 300.0))
         assertEquals(null to null, range(Double.NaN, 300.0))
+    }
+
+    /** The first app made a version of every edit, so an old recipe may exist in cups and in grams. The best runs were those in cups. */
+    @Test
+    fun aRangeCountsInTheUnitOfTodaysRecipe() = runTest {
+        fun version(id: String, water: String, n: Int) = RecipeVersion(
+            id, "r", id, listOf(Step.Text("Put 1[cups] rice into a bowl"), Step.Text("Add $water water"), Step.Wait("Microwave", 900)), createdAt = Kitchen.START + n * Kitchen.DAY,
+        )
+        val cups = version("cups", "1.75[cups]", 0)
+        val grams = version("grams", "480[g]", 5)
+        fun run(n: Int, v: RecipeVersion, score: Double, water: Double) = (Kitchen.START + n * Kitchen.DAY).let { at ->
+            Trial("$n", "r", v.id, listOf(1.0, water, 900.0), TrialStatus.DONE, TrialMode.EXPLORE, at, at, score, mapOf("moisture" to if (v == cups) -1.0 else 0.0))
+        }
+        val (recipe, versions) = Knobs.sync(Recipe("r", "Rice", createdAt = Kitchen.START), listOf(cups, grams))
+        val store = MapStore(RecipeDetails(recipe, versions, listOf(run(1, cups, 7.0, 1.75), run(2, cups, 8.5, 1.8), run(3, cups, 8.5, 1.8), run(6, grams, 5.0, 480.0))))
+        Laboratory(store, { Lab() }, { null }, { Boldness.BALANCED }, { now }).afterEdit("r")
+        assertEquals("cups", store.all["r"]!!.current!!.id)
+
+        val decided = apply(store.all["r"]!!, Decisions(knobs = listOf(KnobDecision("water", true, 1.6, 2.4, "It was a bit dry.")))).details
+        assertEquals("Water may now go from 1.6 cups to 2.4 cups. It was a bit dry.", decided.labNotes.last().text)
+        assertEquals(Triple("cups", 1.6, 2.4), decided.knob("water")!!.run { Triple(unit, min, max) })
+        val dial = Notebook(decided, Pantry()).current!!.dials[1]
+        assertEquals("the experiments", 1.6, dial.values.first(), 0.07)
+        assertEquals("the experiments", 2.4, dial.values.last(), 0.07)
+    }
+
+    /** Claude may propose to weigh what the recipe measures in shakes. As long as that is only an idea, the limits stay what the cook has seen. */
+    @Test
+    fun anIdeaInOtherUnitsDoesNotTouchTheLimits() {
+        val limited = Kitchen.bread(Step.Text("Add 3[shakes] of pepper")).cooked("run1", 7.0)
+            .withKnob("pepper") { it.copy(min = 2.0, max = 4.0, decidedBy = DecidedBy.COOK) }.withKnob("water") { it.copy(min = 300.0, max = 400.0, decidedBy = DecidedBy.COOK) }
+        val steps = listOf(
+            Step.Text("Mix 500[g] spelt flour, 1.5[cups] water and 10[g] salt"), Step.Wait("Let the dough rise", 3600), Step.Text("Bake at 230[°C] for 40[min]"),
+            Step.Text("Add 1[tsp] of pepper"), Step.Text("Brush it with 1[tbsp] oil"),
+        )
+        val wider = KnobDecision("salt", tuning = true, min = 8.0, max = 12.0, why = "It was bland.")
+        val after = apply(limited, Decisions(knobs = listOf(wider), newVersion = listOf(VersionIdea("original", "With oil", steps, "You asked for it.")))).details
+        assertEquals(2, after.versions.size)
+        val names = limited.brain.knobs.map { it.id }
+        assertEquals(limited.brain.knobs.filter { it.id != "salt" }, after.brain.knobs.filter { it.id in names && it.id != "salt" })
+        assertEquals("a decision in the same answer counts", 8.0 to 12.0, after.knob("salt")!!.run { min to max })
+        assertEquals("the oil is new", "tbsp", after.knob("oil")!!.unit)
     }
 
     @Test

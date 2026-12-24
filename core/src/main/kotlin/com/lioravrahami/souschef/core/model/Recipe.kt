@@ -205,6 +205,9 @@ data class RecipeDetails(
 
     val activeVersions: List<RecipeVersion> get() = versions.filter { !it.archived }
 
+    /** Whether [version] may be cooked. Today's recipe always may, whatever else was decided about it. */
+    fun isInUse(version: RecipeVersion): Boolean = !version.archived || version.id == current?.id
+
     /** Rated, finished runs, oldest first. */
     val doneTrials: List<Trial>
         get() = trials

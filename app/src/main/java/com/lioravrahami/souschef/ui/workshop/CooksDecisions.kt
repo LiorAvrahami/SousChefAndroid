@@ -19,11 +19,25 @@ internal fun RecipeDetails.allowTweaks(knobId: String, on: Boolean, name: String
     return withKnob(old, old.byCook().copy(tuning = on), "$name: ${if (on) "may change again" else "stays as it is"}.", now)
 }
 
-/** Sets how far experiments may go with an amount, in its own unit; two nulls mean "as far as usual". */
-internal fun RecipeDetails.limitTweaks(knobId: String, low: Double?, high: Double?, inWords: String, now: Long): RecipeDetails {
-    val old = knob(knobId)?.takeIf { it.min != low || it.max != high } ?: return this
-    return withKnob(old, old.byCook().copy(min = low, max = high), inWords, now)
+/**
+ * Sets how far experiments may go with an amount; two nulls mean "as far as usual". [unit] is the one the cook has seen next to the
+ * numbers, which is that of today's recipe unless it has changed in this very moment.
+ */
+internal fun RecipeDetails.limitTweaks(
+    knobId: String,
+    low: Double?,
+    high: Double?,
+    inWords: String,
+    now: Long,
+    unit: String? = unitToday(knobId),
+): RecipeDetails {
+    val old = knob(knobId) ?: return this
+    val new = old.byCook().copy(unit = unit ?: old.unit, min = low, max = high)
+    return if (new.unit == old.unit && low == old.min && high == old.max) this else withKnob(old, new, inWords, now)
 }
+
+private fun RecipeDetails.unitToday(knobId: String): String? =
+    RecipeText.amounts(current?.steps.orEmpty()).firstOrNull { it.knobId == knobId }?.unit
 
 /** The cook no longer minds: from now on Sous Chef may decide about this amount again. */
 internal fun RecipeDetails.leaveToChef(knobId: String, name: String, now: Long): RecipeDetails {
@@ -50,7 +64,7 @@ internal fun RecipeDetails.useVersion(versionId: String, now: Long): RecipeDetai
             createdAt = now,
             by = DecidedBy.COOK,
             text = "“${version.name}” is now your recipe.",
-            change = LabChange.RecipeImproved(version.id, numbers, numbers, previousVersionId = current?.id),
+            change = LabChange.RecipeImproved(version.id, numbers, numbers, previousVersionId = current?.id, wasPutAway = version.archived),
         ),
     )
 }

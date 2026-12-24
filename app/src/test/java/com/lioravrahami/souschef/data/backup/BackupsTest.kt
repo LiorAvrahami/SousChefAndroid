@@ -6,16 +6,22 @@ import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.core.backup.ImportPlan
 import com.lioravrahami.souschef.core.chef.ClaudeTaskLink
+import com.lioravrahami.souschef.core.chef.Laboratory
+import com.lioravrahami.souschef.core.model.Boldness
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.LabNote
+import com.lioravrahami.souschef.core.model.PlanKind
 import com.lioravrahami.souschef.core.model.Recipe
 import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.model.TrialStatus
+import com.lioravrahami.souschef.core.optimizer.Lab
+import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.data.RecipeRepository
 import com.lioravrahami.souschef.data.db.AppDatabase
 import com.lioravrahami.souschef.data.settings.AppSettings
@@ -148,6 +154,62 @@ class BackupsTest {
         val backups = backups(kitchen())
         backups.restoreFrom(Uri.fromFile(file))
         assertEquals(BackupState.Restored(Added(recipes = 1, runs = 1)), backups.result())
+    }
+
+    /** As in the app, which has no AI on a new phone. */
+    private fun withLaboratory(repository: RecipeRepository): Backups {
+        val laboratory = Laboratory(repository, { Lab() }, { null }, { Boldness.BALANCED })
+        return Backups(context, repository, settings, CoroutineScope(Dispatchers.Default), now = { 42 }, onRestored = { runBlocking { laboratory.catchUp() } })
+    }
+
+    private fun ofTheFirstApp(versions: List<String>, runs: String = "") = """{"format":"souschef-android","formatVersion":1,"exportedAt":1,
+        "recipes":[{"id":"r","name":"Rice","createdAt":1,"updatedAt":1,"deletedAt":null,"customAxes":[],"notes":""}],
+        "versions":[${versions.mapIndexed { i, text -> """{"id":"v$i","recipeId":"r","name":"v${i + 1}","steps":[{"type":"text","text":"$text","locked":[]}],"parentVersionId":null,"createdAt":${i + 1},"archived":false,"origin":"MANUAL","note":""}""" }.joinToString(",")}],
+        "trials":[$runs]}"""
+
+    /** A new phone: the recipes have to be as good as they were on the old one, not as they were first written. */
+    @Test
+    fun aRestoredRecipeHasItsBestAmounts() = runBlocking {
+        val runs = listOf(400.0 to 6.0, 420.0 to 7.5, 440.0 to 9.0).mapIndexed { i, (water, score) ->
+            """{"id":"t$i","recipeId":"r","versionId":"v0","values":[$water,200.0],"status":"DONE","mode":"EXPLORE","createdAt":${1000 + i},"finishedAt":${1000 + i},"overallScore":$score,"axes":{},"notes":"","rationale":"","currentStep":0}"""
+        }.joinToString(",")
+        file.writeText(ofTheFirstApp(listOf("Add 400[g] water to 200[g] rice"), runs))
+        val repository = kitchen()
+        val backups = withLaboratory(repository)
+        backups.restoreFrom(Uri.fromFile(file))
+        assertEquals(BackupState.Restored(Added(recipes = 1, runs = 3)), backups.result())
+        val rice = repository.details("r")!!
+        assertEquals(listOf(440.0, 200.0), RecipeText.values(rice.current!!.steps))
+        assertTrue("and the next experiment", rice.brain.next != null)
+        assertEquals("nothing is done in secret", 1, rice.labNotes.size)
+    }
+
+    /** The same in the app as it is put together, where the laboratory works in the background. */
+    @Test
+    fun theAppLooksAtWhatWasRestored() = runBlocking {
+        val app = AppContainer.from(context)
+        val run = """{"id":"t","recipeId":"r","versionId":"v0","values":[400.0,200.0],"status":"DONE","mode":"BEST","createdAt":1000,"finishedAt":1000,"overallScore":7.0,"axes":{},"notes":"","rationale":"","currentStep":0}"""
+        file.writeText(ofTheFirstApp(listOf("Add 400[g] water to 200[g] rice"), run))
+        app.backups.restoreFrom(Uri.fromFile(file))
+        withTimeout(60_000) { app.repository.observe("r").first { it?.brain?.next?.kind == PlanKind.EXPERIMENT } }
+        assertEquals(listOf("r"), app.repository.recipes())
+    }
+
+    /** First an older backup, then a newer one: the version that is added has the same water as the one that is here. */
+    @Test
+    fun aRecipeFromTwoBackupsKnowsItsAmounts() = runBlocking {
+        val repository = kitchen()
+        val backups = withLaboratory(repository)
+        val first = "Add 400[g] water to 200[g] rice"
+        for (versions in listOf(listOf(first), listOf(first, "Add 420[g] water and 1[tsp] oil to 200[g] rice"))) {
+            file.writeText(ofTheFirstApp(versions))
+            backups.restoreFrom(Uri.fromFile(file))
+            backups.result()
+        }
+        val rice = repository.details("r")!!
+        assertEquals("nothing that was here has changed", "v0", rice.current!!.id)
+        assertEquals(listOf("water", "oil", "rice"), RecipeText.amounts(rice.version("v1")!!.steps).map { it.knobId })
+        assertEquals(setOf("water", "rice", "oil"), rice.brain.knobs.mapTo(HashSet()) { it.id })
     }
 
     @Test
