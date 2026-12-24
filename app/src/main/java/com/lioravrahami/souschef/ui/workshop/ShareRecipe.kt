@@ -12,26 +12,23 @@ import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import java.io.File
 
-/** Hands a recipe file to the app the cook picks, and only that one file. */
-class SharedRecipes : FileProvider() {
-    companion object {
-        private const val FOLDER = "shared/recipe"
-        private const val DAY_MS = 24L * 60 * 60 * 1000
+/**
+ * Writes [content] to a file named after the recipe, ready to be lent to another app. Older files go, but not those that an
+ * e-mail may still be waiting to send.
+ */
+internal fun recipeFile(context: Context, recipeName: String, content: String): Uri {
+    val folder = File(context.cacheDir, "shared/recipe").apply { mkdirs() }
+    folder.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - DAY_MS }?.forEach { it.delete() }
+    val file = File(folder, fileName(recipeName)).apply { writeText(content) }
+    return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+}
 
-        /** Writes [content] to a file named after the recipe. Older files go, but not those an e-mail may still be waiting to send. */
-        fun write(context: Context, recipeName: String, content: String): Uri {
-            val folder = File(context.cacheDir, FOLDER).apply { mkdirs() }
-            folder.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - DAY_MS }?.forEach { it.delete() }
-            val file = File(folder, fileName(recipeName)).apply { writeText(content) }
-            return FileProvider.getUriForFile(context, "${context.packageName}.recipes", file)
-        }
+private const val DAY_MS = 24L * 60 * 60 * 1000
 
-        /** "Grandma's cake.json": every letter of every language may stay, everything a file system could trip over goes. */
-        internal fun fileName(recipeName: String): String {
-            val safe = recipeName.map { if (it.isLetterOrDigit() || it in " -'&()") it else ' ' }.joinToString("")
-            return safe.replace(Regex(" +"), " ").trim().take(60).trim().ifEmpty { "Recipe" } + ".json"
-        }
-    }
+/** "Grandma's cake.json": every letter of every language may stay, everything a file system could trip over goes. */
+internal fun fileName(recipeName: String): String {
+    val safe = recipeName.map { if (it.isLetterOrDigit() || it in " -'&()") it else ' ' }.joinToString("")
+    return safe.replace(Regex(" +"), " ").trim().take(60).trim().ifEmpty { "Recipe" } + ".json"
 }
 
 /** The system's "share with ..." for a text. */

@@ -90,7 +90,7 @@ private fun NextCard(next: NextExperiment?, actions: ExperimentsActions, onTweak
             }
         }
         PlanKind.BASELINE -> SousCard(color = teal) {
-            Text("First, your recipe as it is", style = MaterialTheme.typography.headlineSmall)
+            Text("First, your recipe as it is", style = MaterialTheme.typography.headlineSmall.balanced())
             Text(next.plan.why, style = MaterialTheme.typography.bodyLarge)
             BigButton("Cook it", { actions.cook(experiment = false) }, Modifier.padding(top = 8.dp), icon = SousIcons.Cook)
             BigButton("I know how it tastes", actions::addRun, role = ButtonRole.QUIET)

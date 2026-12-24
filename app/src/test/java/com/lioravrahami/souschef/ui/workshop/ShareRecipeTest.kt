@@ -40,10 +40,10 @@ class ShareRecipeTest {
 
     @Test
     fun fileNamesAreHarmlessInEveryLanguage() {
-        assertEquals("Grandma's cake (half).json", SharedRecipes.fileName("Grandma's cake (half)"))
-        assertEquals("חלה לשבת.json", SharedRecipes.fileName("חלה לשבת"))
-        assertEquals("etc passwd.json", SharedRecipes.fileName("../etc/passwd"))
-        assertEquals("Recipe.json", SharedRecipes.fileName(" ?? "))
-        assertTrue(SharedRecipes.fileName("x".repeat(300)).length < 80)
+        assertEquals("Grandma's cake (half).json", fileName("Grandma's cake (half)"))
+        assertEquals("חלה לשבת.json", fileName("חלה לשבת"))
+        assertEquals("etc passwd.json", fileName("../etc/passwd"))
+        assertEquals("Recipe.json", fileName(" ?? "))
+        assertTrue(fileName("x".repeat(300)).length < 80)
     }
 }

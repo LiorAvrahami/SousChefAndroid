@@ -13,6 +13,7 @@ import com.lioravrahami.souschef.core.chef.LlmException
 import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.Insight
 import com.lioravrahami.souschef.core.model.RecipeDetails
+import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.data.settings.BrainKind
 import com.lioravrahami.souschef.data.settings.Choices
 import kotlinx.coroutines.CancellationException
@@ -48,12 +49,21 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
         val asking: Boolean = false,
     )
 
+    /** A recipe with the fingerprint of everything that experiments and curves depend on. */
+    private data class Studied(val details: RecipeDetails, val basis: String)
+
     /** The part of the page that needs nothing but the stored recipe. */
-    private class Stored(val describer: RecipeDescriber, val details: RecipeDetails) {
+    private class Stored(studied: Studied, formatter: AmountFormatter) {
+        val recipe = studied.details.recipe
+        val basis = studied.basis
+        val describer = RecipeDescriber(studied.details, formatter)
         val runs = describer.runs()
         val notebook = describer.notebook()
         val written = describer.written()
     }
+
+    /** What the runs have taught about the recipe with this fingerprint. */
+    private class Learned(val basis: String, val insight: Insight?)
 
     private val moment = MutableStateFlow(Moment(claudeOfferHidden = app.settings.memo(CLAUDE_OFFER_HIDDEN) != null))
 
@@ -61,26 +71,24 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
     @Volatile
     private var leaving = false
 
-    private val details: Flow<RecipeDetails?> = app.repository.observe(recipeId)
-        .map { found -> found?.takeIf { it.recipe.deletedAt == null } }
-        .takeWhile { !leaving }
-        .distinctUntilChanged()
-        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+    /** Null when the recipe is gone. */
+    private val studied: Flow<Studied?> =
+        combine(app.repository.observe(recipeId), app.settings.choices.map { it.boldness }.distinctUntilChanged()) { found, boldness ->
+            found?.takeIf { it.recipe.deletedAt == null }?.let { Studied(it, app.lab.basis(it, boldness)) }
+        }
+            .takeWhile { !leaving }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
+            .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     /** One big calculation after the other: they begin with the same hard part, and the page has to stay alive meanwhile. */
     private val thinking = Dispatchers.Default.limitedParallelism(1)
 
-    /** The recipe with the fingerprint of everything that experiments and curves depend on. */
-    private val studied: Flow<Pair<RecipeDetails, String>> =
-        combine(details.filterNotNull(), app.settings.choices.map { it.boldness }.distinctUntilChanged()) { recipe, boldness ->
-            recipe to app.lab.basis(recipe, boldness)
-        }
-
     /** The prepared experiment, or null while a new one is being worked out because something has changed. */
-    private val plan: Flow<ExperimentPlan?> = studied
-        .distinctUntilChangedBy { (recipe, basis) -> basis to recipe.brain.next }
-        .transformLatest { (recipe, _) ->
-            val prepared = app.laboratory.prepared(recipe)
+    private val plan: Flow<ExperimentPlan?> = studied.filterNotNull()
+        .distinctUntilChangedBy { it.basis to it.details.brain.next }
+        .transformLatest { (details) ->
+            val prepared = app.laboratory.prepared(details)
             emit(prepared)
             if (prepared == null) {
                 delay(SETTLE_MS)
@@ -91,40 +99,40 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
         .onStart { emit(null) }
 
     @Volatile
-    private var learned: Pair<String, Insight>? = null
+    private var latest: Learned? = null
 
-    /** What the runs have taught. Worked out again only when something it depends on has changed; until then the last picture stays. */
-    private val insight: Flow<Insight?> = studied
-        .distinctUntilChangedBy { (_, basis) -> basis }
-        .mapLatest { (recipe, basis) ->
-            if (learned?.first != basis) {
+    /** Worked out again only when something it depends on has changed; until then the last picture stays. */
+    private val learned: Flow<Learned?> = studied.filterNotNull()
+        .distinctUntilChangedBy { it.basis }
+        .mapLatest { (details, basis) ->
+            if (latest?.basis != basis) {
                 delay(SETTLE_MS)
-                guarded { app.lab.insight(recipe) }?.let { learned = basis to it }
+                latest = Learned(basis, guarded { app.lab.insight(details) } ?: latest?.insight)
             }
-            learned?.second
+            latest
         }
         .flowOn(thinking)
-        .onStart { emit(learned?.second) }
+        .onStart { emit(latest) }
 
     private val chef: Flow<ChefState> =
-        combine(details, app.repository.openErrands, app.settings.choices, app.brain.problem, moment, ::describeChef)
+        combine(studied.map { it?.details }, app.repository.openErrands, app.settings.choices, app.brain.problem, moment, ::describeChef)
 
     val state: StateFlow<RecipeState> = combine(
-        combine(details, app.formatter) { recipe, formatter -> recipe?.let { Stored(RecipeDescriber(it, formatter), it) } },
-        plan, insight, chef,
-    ) { stored, plan, insight, chef ->
-        if (stored == null) RecipeState.Gone else describe(stored, plan, insight, chef)
+        combine(studied, app.formatter) { studied, formatter -> studied?.let { Stored(it, formatter) } },
+        plan, learned, chef,
+    ) { stored, plan, learned, chef ->
+        if (stored == null) RecipeState.Gone else describe(stored, plan, learned, chef)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecipeState.Loading)
 
-    private fun describe(stored: Stored, plan: ExperimentPlan?, insight: Insight?, chef: ChefState) = RecipeState.Ready(
-        name = stored.details.recipe.name,
+    private fun describe(stored: Stored, plan: ExperimentPlan?, learned: Learned?, chef: ChefState) = RecipeState.Ready(
+        name = stored.recipe.name,
         experiments = ExperimentsState(stored.runs, stored.describer.next(plan), chef, stored.notebook),
         tweaks = TweaksState(
-            wishes = stored.details.recipe.wishes,
+            wishes = stored.recipe.wishes,
             chefConnected = chef.connected,
             chefThinking = chef.thinking != null,
-            outlook = outlook(insight, stored.runs.size),
-            tweaks = stored.describer.tweaks(insight),
+            outlook = outlook(learned?.insight, stored.runs.size),
+            tweaks = stored.describer.tweaks(learned?.insight, thinking = learned?.basis != stored.basis),
         ),
         written = stored.written,
     )
@@ -245,7 +253,7 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
     fun shareFile(context: Context, show: (Intent?) -> Unit) = share(show) {
         val file = app.repository.export(recipeId)
         file.recipes.singleOrNull()?.name?.let { name ->
-            shareFileIntent(name, SharedRecipes.write(context.applicationContext, name, BackupCodec.encode(file)))
+            shareFileIntent(name, recipeFile(context.applicationContext, name, BackupCodec.encode(file)))
         }
     }
 

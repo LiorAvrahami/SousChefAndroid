@@ -4,6 +4,8 @@ import com.lioravrahami.souschef.core.chef.DecisionRules
 import com.lioravrahami.souschef.core.chef.Decisions
 import com.lioravrahami.souschef.core.chef.KnobDecision
 import com.lioravrahami.souschef.core.model.DecidedBy
+import com.lioravrahami.souschef.core.model.Insight
+import com.lioravrahami.souschef.core.model.KnobInsight
 import com.lioravrahami.souschef.core.model.LabChange
 import com.lioravrahami.souschef.core.model.LabNote
 import com.lioravrahami.souschef.core.model.Recipe
@@ -84,7 +86,7 @@ class CooksDecisionsTest {
         val decision = Decisions(knobs = listOf(KnobDecision("bake_time", tuning = false, why = "You like the crust.")))
         val fixed = DecisionRules.apply(bread(), decision, emptySet(), noon + day).details
         assertEquals("No more changes to: bake time. You like the crust.", notes(fixed).single().text)
-        val tweak = describe(fixed).tweaks(insight = null).last()
+        val tweak = describe(fixed).tweaks(insight = null, thinking = false).last()
         assertEquals("Bake time", tweak.name)
         assertEquals("You like the crust.", tweak.reason)
         assertEquals(DecidedBy.CHEF, tweak.decidedBy)
@@ -93,7 +95,7 @@ class CooksDecisionsTest {
     @Test
     fun limitsAreSetAndGivenUpAgain() {
         val limited = bread().limitTweaks("water", 300.0, 400.0, "Water: between 300 g and 400 g.", noon + day)
-        val tweak = describe(limited).tweaks(insight = null).first { it.amount.knobId == "water" }
+        val tweak = describe(limited).tweaks(insight = null, thinking = false).first { it.amount.knobId == "water" }
         assertEquals(300.0 to 400.0, tweak.range.low to tweak.range.high)
         assertEquals("300 g" to "400 g", tweak.range.lowText to tweak.range.highText)
         assertTrue(tweak.range.chosen)
@@ -206,15 +208,29 @@ class CooksDecisionsTest {
             Recipe(id = "chicken", name = "Chicken", createdAt = noon),
             listOf(RecipeVersion(id = "v", recipeId = "chicken", name = "Original", steps = listOf(Step.Text("Roast the chicken at 200[°C] for 40[min]")))),
         )
-        val time = describe(RecipeDetails(recipe, versions, emptyList())).tweaks(null).first { it.amount.unit == "min" }
+        val time = describe(RecipeDetails(recipe, versions, emptyList())).tweaks(insight = null, thinking = false).first { it.amount.unit == "min" }
         assertEquals("the usual range would begin at 24 min", "40 min", time.range.lowText)
         assertTrue(time.range.floorReason!!.isNotBlank())
     }
 
     @Test
+    fun aCurveIsShownAsSoonAsThereIsOne() {
+        val d = bread().cooked("a", 7.0, 1).allowTweaks("flour", on = false, "Flour", noon)
+        fun insight(vararg water: Double) = Insight(1, null, null, listOf(KnobInsight("water", 1.0, water.toList(), water.map { 7.0 }, water.map { 6.0 }, water.map { 8.0 }, 300.0, 400.0)))
+        fun tweak(id: String, insight: Insight?, thinking: Boolean) = describe(d).tweaks(insight, thinking).first { it.amount.knobId == id }
+        val old = insight(300.0, 350.0, 400.0)
+        assertEquals("an old one is better than none", 350.0, (tweak("water", old, thinking = true).picture as Picture.Curve).today, 0.0)
+        assertEquals("just switched on", Picture.Pending to "Let me think …", tweak("salt", old, thinking = true).let { it.picture to it.story })
+        assertEquals("nothing came of it", Picture.None to "No idea yet.", tweak("salt", old, thinking = false).let { it.picture to it.story })
+        assertEquals("never a curve for what stays the same", Picture.None, tweak("flour", old, thinking = true).picture)
+        assertTrue("today's amount is the end of it, but for a rounding error", tweak("water", insight(300.0, 349.9999999), thinking = false).picture is Picture.Curve)
+        assertEquals("it was in cups before", Picture.Pending, tweak("water", insight(1.0, 1.5), thinking = true).picture)
+    }
+
+    @Test
     fun whatMayBeTweakedComesFirst() {
         val d = bread().allowTweaks("flour", on = false, "Flour", noon).allowTweaks("salt", on = false, "Salt", noon)
-        val tweaks = describe(d).tweaks(insight = null)
+        val tweaks = describe(d).tweaks(insight = null, thinking = false)
         assertEquals(listOf("Water", "Rise time", "Oven temperature", "Bake time", "Flour", "Salt"), tweaks.map { it.name })
         assertTrue(tweaks.all { it.picture == Picture.None })
         assertEquals("No idea yet.", tweaks[0].story)

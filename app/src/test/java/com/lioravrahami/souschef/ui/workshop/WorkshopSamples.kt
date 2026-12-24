@@ -72,7 +72,7 @@ internal object WorkshopSamples {
 
     val next = NextExperiment(
         ExperimentPlan(
-            "v", emptyList(), "Last time you found it a bit dry, so let's see what a little more water and a shorter time do together.",
+            "v", emptyList(), "Against “too dry”: more water. Also a shorter microwave time, just to see what that does.",
             expected = 8.34, spread = 0.7,
         ),
         listOf(

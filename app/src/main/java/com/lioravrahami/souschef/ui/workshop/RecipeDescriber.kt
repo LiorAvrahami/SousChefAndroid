@@ -113,14 +113,18 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
 
     // ---------------------------------------------------------------- Tweaks
 
-    /** What may be tweaked first, each group in the order of the recipe. [insight] is null while it is being worked out. */
-    fun tweaks(insight: Insight?): List<Tweak> = today
-        .mapNotNull { amount -> details.knob(amount.knobId)?.let { describe(it, amount, insight) } }
+    /**
+     * What may be tweaked first, each group in the order of the recipe. While Sous Chef is [thinking], [insight] is about the
+     * recipe before its last change: an old curve is better than none.
+     */
+    fun tweaks(insight: Insight?, thinking: Boolean): List<Tweak> = today
+        .mapNotNull { amount -> details.knob(amount.knobId)?.let { describe(it, amount, insight, thinking) } }
         .sortedByDescending { it.tuning }
 
-    private fun describe(knob: Knob, amount: Amount, insight: Insight?): Tweak {
+    private fun describe(knob: Knob, amount: Amount, insight: Insight?, thinking: Boolean): Tweak {
         val hasRuns = details.doneTrials.isNotEmpty()
         val curve = insight?.knobs?.firstOrNull { it.knobId == knob.id && it.fits(amount) }?.takeIf { hasRuns }
+        val onItsWay = curve == null && hasRuns && thinking
         val verdict = curve?.verdict(amount.value) ?: Verdict.UNKNOWN
         return Tweak(
             amount = amount,
@@ -132,12 +136,12 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
             reason = knob.reason.trim(),
             story = when {
                 !knob.tuning -> "Experiments never change it."
-                hasRuns && insight == null -> "Let me think …"
+                onItsWay -> "Let me think …"
                 else -> verdict.inWords(amount, peak = curve?.let { inShort(snapped(it.peak, amount), amount) }.orEmpty())
             },
             picture = when {
                 !knob.tuning -> Picture.None
-                hasRuns && insight == null -> Picture.Pending
+                onItsWay -> Picture.Pending
                 curve != null -> Picture.Curve(curve, amount.value, dots(knob, amount), showBest = verdict != Verdict.UNKNOWN)
                 else -> Picture.None
             },
@@ -145,7 +149,10 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
     }
 
     /** A curve in another unit belongs to the recipe before it was edited; the new one is on its way. */
-    private fun KnobInsight.fits(amount: Amount) = x.size > 1 && amount.value in x.first()..x.last()
+    private fun KnobInsight.fits(amount: Amount): Boolean {
+        val rounding = abs(amount.value) / 1000
+        return x.size > 1 && amount.value in x.first() - rounding..x.last() + rounding
+    }
 
     private fun range(knob: Knob, amount: Amount): TweakRange {
         val range = Knobs.range(knob, amount.value)

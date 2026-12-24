@@ -30,6 +30,7 @@ import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.model.TrialStatus
 import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.startFileProvider
 import com.lioravrahami.souschef.ui.TestTags
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -146,6 +147,7 @@ class WorkshopFlowTest {
 
     @Test
     fun aRecipeIsHandedOnAsTextAndAsAFile() {
+        startFileProvider(rule.activity)
         press("Recipe")
         find("As text")
         val text = started().getStringExtra(Intent.EXTRA_TEXT)!!

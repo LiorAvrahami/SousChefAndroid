@@ -68,7 +68,9 @@ internal fun KnobCurve(curve: Picture.Curve, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().height(CurveHeight).drawWithCache {
             val inset = 8.dp.toPx() // so that dots at the ends are whole
             val now = measurer.measure("now", style)
-            val frame = CurveFrame(curve, inset, size.width - inset, now.size.height + 6.dp.toPx(), size.height - inset)
+            val numbers = measurer.measure("10", style).size.width.toFloat()
+            val left = numbers + 8.dp.toPx()
+            val frame = CurveFrame(curve, left + inset, size.width - inset, now.size.height + 6.dp.toPx(), size.height - inset)
             val ticks = frame.ticks.map { it to measurer.measure("$it", style) }
             val insight = curve.insight
             fun points(scores: List<Double>) = insight.x.zip(scores) { x, score -> Offset(frame.x(x), frame.y(score)) }
@@ -87,14 +89,14 @@ internal fun KnobCurve(curve: Picture.Curve, modifier: Modifier = Modifier) {
                 }
                 ticks.forEach { (tick, label) ->
                     val y = frame.y(tick.toDouble())
-                    drawLine(colors.grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-                    if (y - label.size.height >= top) drawText(label, topLeft = Offset(0f, y - label.size.height))
+                    drawLine(colors.grid, Offset(left, y), Offset(size.width, y), 1.dp.toPx())
+                    drawText(label, topLeft = Offset(numbers - label.size.width, y - label.size.height / 2f))
                 }
                 clipRect(top = top) { drawPath(band, colors.band) }
                 val today = frame.x(curve.today)
                 val dashes = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
                 drawLine(colors.today, Offset(today, top), Offset(today, size.height), 1.5.dp.toPx(), pathEffect = dashes)
-                drawText(now, topLeft = Offset((today - now.size.width / 2f).coerceIn(0f, size.width - now.size.width), 0f))
+                drawText(now, topLeft = Offset((today - now.size.width / 2f).coerceIn(left, size.width - now.size.width), 0f))
                 drawPath(line, colors.line, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 frame.dots.forEach { run(Offset(frame.x(it.amount), frame.y(it.score)), colors) }
             }

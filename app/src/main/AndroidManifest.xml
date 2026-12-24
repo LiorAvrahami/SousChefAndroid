@@ -97,16 +97,5 @@
             </intent-filter>
         </receiver>
 
-        <!-- Lets the app the cook picks read the one recipe file that is being shared. -->
-        <provider
-            android:name=".ui.workshop.SharedRecipes"
-            android:authorities="${applicationId}.recipes"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/shared_recipes" />
-        </provider>
-
     </application>
 </manifest>
