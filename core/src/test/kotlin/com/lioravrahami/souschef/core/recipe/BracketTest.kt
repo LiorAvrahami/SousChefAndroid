@@ -47,6 +47,9 @@ class BracketTest {
         "Rest 30 minutes to 1 hour" to "Rest 45[minutes]",
         "Bake 100g-150g cheese" to "Bake 125[g] cheese",
         "Bake at 180°C-200°C" to "Bake at 190[°C]",
+        // downwards is no range
+        "Reduce from 200 to 180 °C" to "Reduce from 200 to 180[°C]",
+        "Reduce from 2 cups to 1 cup" to "Reduce from 2[cups] to 1[cup]",
     )
 
     @Test
@@ -103,6 +106,13 @@ class BracketTest {
         "שתי כוסות קמח ושלוש ביצים" to "2[כוסות] קמח ו-3[] ביצים",
         "לאפות כ-40 דקות ב-180 מעלות" to "לאפות כ-40[דקות] ב-180[°C]",
         "לבשל שעה ו-20 דקות" to "לבשל 80[דקות]",
+        "למקרר לשעה" to "למקרר ל-1[שעה]",
+        "למקרר לשעה וחצי" to "למקרר ל-1.5[שעה]",
+        "למקרר לשעה ו-20 דקות" to "למקרר ל-80[דקות]",
+        "לבשל שעתיים" to "לבשל 2[שעות]",
+        "לבשל כשעתיים וחצי" to "לבשל כ-2.5[שעות]",
+        "לאפות כחצי שעה" to "לאפות כ-0.5[שעה]",
+        "2 כוסות מים וכפית מלח" to "2[כוסות] מים ו-1[כפית] מלח",
         "250 מ\"ל חלב" to "250[מ\"ל] חלב",
     )
 
@@ -121,6 +131,6 @@ class BracketTest {
         "12/24/2023", "at 12:30", "\$5 cups", "Freeze at -18°C",
         "Add a pinch of salt", "Stir with a spoon", "Pour into a cup", "Brush with an egg wash", "Use a potato masher", "Add a second cup",
         "a few eggs", "Add half of the butter", "Cut in half", "Wait a second",
-        "לערבב עם כף עץ", "   ", "[]", "3[about 2 cups]",
+        "לערבב עם כף עץ", "בגודל כף יד", "לשפוך לכוס", "לערבב כל שעה", "   ", "[]", "3[about 2 cups]",
     )
 }

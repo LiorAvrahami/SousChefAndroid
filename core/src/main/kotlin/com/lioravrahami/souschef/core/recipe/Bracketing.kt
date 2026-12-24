@@ -29,13 +29,21 @@ internal class FoundAmount(
 internal object Bracketing {
     fun bracket(text: String): String = text.split('\n').joinToString("\n", transform = ::bracketLine)
 
-    private fun bracketLine(line: String): String {
+    /** "Two hours" is a single word in Hebrew, with "for" or "about" glued to it. */
+    private val TWO_HOURS = Regex("""(?<!\p{L})([ולכ]?)שעתיים(?!\p{L})""")
+
+    private fun bracketLine(typed: String): String {
+        val line = typed.replace(TWO_HOURS) { match -> match.groupValues[1].let { if (it.isEmpty()) "2 שעות" else "$it-2 שעות" } }
         val result = StringBuilder(line)
         Neighbours.settle(line, find(line)).filter { !it.isFixed }.asReversed().forEach {
-            result.setRange(it.start, it.end, "${it.number}[${it.unit}]${it.tail}")
+            result.setRange(it.start, it.end, "${hyphen(line, it.start)}${it.number}[${it.unit}]${it.tail}")
         }
         return result.toString()
     }
+
+    /** "and", "for" and "about" are glued to a Hebrew word, but a digit needs a hyphen: "וחצי" -> "ו-0.5". */
+    private fun hyphen(line: String, start: Int) =
+        if (start > 0 && Quantities.isHebrew(line[start - 1]) && !line[start].isDigit()) "-" else ""
 
     private fun find(line: String): List<FoundAmount> {
         val existing = StepText(line).amounts.associateBy { it.span.first }
