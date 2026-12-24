@@ -53,6 +53,18 @@
             </intent-filter>
         </activity>
 
+        <!-- SousChefApp sets up background jobs when they are needed. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
         <!-- Both must work after a reboot, before the phone is unlocked for the first time (direct boot). -->
         <service
             android:name=".timer.TimerService"

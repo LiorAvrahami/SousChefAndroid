@@ -19,14 +19,18 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         val riskPrice: Double,
         /** What a point more for this very meal is worth, compared with a point more for all future ones. */
         val appetite: Double,
-        /** An experiment differs from the recipe in at most this many amounts. */
+        /** An experiment differs from the recipe in at most this many amounts ... */
         val mostChanges: Int,
+        /** ... and each of them by at most this many notches. */
+        val reach: Double,
+        /** What it is worth to end an argument between the worlds, compared with an expected improvement of the recipe. */
+        val curiosity: Double = 1.0,
     ) {
         companion object {
             fun of(boldness: Boldness) = when (boldness) {
-                Boldness.CAREFUL -> Manners(riskAllowed = 0.02, riskPrice = 1.0, appetite = 0.8, mostChanges = 3)
-                Boldness.BALANCED -> Manners(riskAllowed = 0.05, riskPrice = 0.3, appetite = 0.3, mostChanges = 4)
-                Boldness.BOLD -> Manners(riskAllowed = 0.15, riskPrice = 0.15, appetite = 0.05, mostChanges = 5)
+                Boldness.CAREFUL -> Manners(riskAllowed = 0.02, riskPrice = 1.0, appetite = 0.8, mostChanges = 3, reach = 0.8)
+                Boldness.BALANCED -> Manners(riskAllowed = 0.05, riskPrice = 0.3, appetite = 0.3, mostChanges = 4, reach = 1.5)
+                Boldness.BOLD -> Manners(riskAllowed = 0.15, riskPrice = 0.15, appetite = 0.05, mostChanges = 5, reach = 3.0)
             }
         }
     }
@@ -62,6 +66,16 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         fun closest(notches: DoubleArray): Idea = idea(start.copyOf().also { choice ->
             turnable.forEachIndexed { i, amount -> if (abs(notches[i] - usual.at[columns[i]]) > 1e-9) choice[amount] = sheet.dials[amount].closest(notches[i]) }
         })
+
+        /** The values that are not too far from the usual one, by amount; the next one up and down always counts as near. */
+        private val near: Map<Int, IntRange> = turnable.associateWith { amount ->
+            val notches = sheet.dials[amount].notches
+            val inReach = notches.indices.filter { abs(notches[it] - notches[start[amount]]) <= manners.reach + 1e-9 }
+            minOf(inReach.first(), maxOf(start[amount] - 1, 0))..maxOf(inReach.last(), minOf(start[amount] + 1, notches.lastIndex))
+        }
+
+        /** [idea], but no amount further from the usual one than good manners allow. */
+        fun tame(idea: Idea): Idea = idea(IntArray(start.size) { near[it]?.let { range -> idea.choiceOf(it).coerceIn(range) } ?: start[it] })
 
         /** Every value of an amount, thinned out to steps that make a difference. */
         fun steps(amount: Int, apart: Double): List<Int> {
@@ -149,7 +163,7 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         val again = notebook.runs.filter { it.trial.versionId == board.sheet.version.id }.mapNotNull { run ->
             board.closest(DoubleArray(free) { run.at[board.columns[it]] }).takeIf { near(it.at, run.at) }
         }
-        return (remedies + random + single + again).filter { board.changes(it) in 1..most }
+        return ((remedies + random + single).map(board::tame) + again).filter { board.changes(it) in 1..most }
     }
 
     private fun near(a: DoubleArray, b: DoubleArray) = a.indices.all { abs(a[it] - b[it]) < 0.15 }
@@ -164,7 +178,7 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
                 now.with(amount, dial.closest(dial.notches[idea.choiceOf(amount)] + 0.35 * dice.normal()), board)
             }
         }
-        return (simpler + nudged).filter { board.changes(it) >= 1 }
+        return (simpler + nudged.map(board::tame)).filter { board.changes(it) >= 1 }
     }
 
     private class Verdict(val idea: Idea, val expected: Double, val spread: Double, val worth: Double)
@@ -271,7 +285,7 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
                 gained += top - topNow
                 settled += arguedNow - argued
             }
-            (gained + settled) / OUTCOMES
+            (gained + manners.curiosity * settled) / OUTCOMES
         }
     }
 

@@ -2,12 +2,16 @@ package com.lioravrahami.souschef
 
 import android.app.Application
 import androidx.core.os.UserManagerCompat
+import androidx.work.Configuration
 import com.lioravrahami.souschef.core.units.Pantry
 import kotlinx.coroutines.launch
 
-class SousChefApp : Application() {
+class SousChefApp : Application(), Configuration.Provider {
     lateinit var container: AppContainer
         private set
+
+    /** Background jobs are set up when the first one is needed, not at every start of the app (which may be just to ring a timer). */
+    override val workManagerConfiguration: Configuration get() = Configuration.Builder().build()
 
     override fun onCreate() {
         super.onCreate()

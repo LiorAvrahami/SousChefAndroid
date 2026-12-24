@@ -95,20 +95,21 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
 
     /**
      * The run whose amounts should become the recipe: believed (with the noise of ratings taken into account, not just by its raw
-     * score) to be better than the current recipe, and tried for real. Never one whose promotion the cook has taken back,
-     * and never one from before the cook set the amounts by hand. Null = keep the recipe.
+     * score) to be better than the current recipe, and tried for real. Never one that was known already when the cook set the
+     * amounts by hand or took an improvement back. Null = keep the recipe.
      */
     fun winner(details: RecipeDetails): Trial? {
         val current = details.current ?: return null
         val improvements = details.labNotes.filter { it.change is LabChange.RecipeImproved }
         val refused = improvements.filter { it.undone }.mapNotNull { note -> details.trial(note.trialId) }
-        val setByHand = improvements.filter { it.by == DecidedBy.COOK && !it.undone }.maxOfOrNull { it.createdAt } ?: Long.MIN_VALUE
+        val decidedAt = improvements.filter { it.by == DecidedBy.COOK || it.undone }.maxOfOrNull { it.createdAt } ?: Long.MIN_VALUE
         val now = RecipeText.values(current.steps)
-        fun same(a: List<Double>, b: List<Double>) = a.size == b.size && a.indices.all { abs(a[it] - b[it]) <= 1e-6 * maxOf(1.0, abs(b[it])) }
+        // Numbers in a text are rounded a little.
+        fun same(a: List<Double>, b: List<Double>) = a.size == b.size && a.indices.all { abs(a[it] - b[it]) <= 1e-3 * maxOf(1.0, abs(b[it])) }
 
         val candidates = details.doneTrials.filter { run ->
             val version = details.version(run.versionId)
-            version != null && !version.archived && run.extra.trust >= 0.5 && (run.finishedAt ?: run.createdAt) > setByHand &&
+            version != null && !version.archived && run.extra.trust >= 0.5 && (run.finishedAt ?: run.createdAt) > decidedAt &&
                 !(run.versionId == current.id && same(run.values, now)) &&
                 refused.none { it.versionId == run.versionId && same(it.values, run.values) }
         }

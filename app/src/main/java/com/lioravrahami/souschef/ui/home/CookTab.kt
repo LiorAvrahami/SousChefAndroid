@@ -89,7 +89,9 @@ class CookTabViewModel(private val app: AppContainer) : ViewModel() {
     }
 
     fun addSamples() {
-        viewModelScope.launch { SampleRecipes.add(app.repository) }
+        viewModelScope.launch {
+            SampleRecipes.add(app.repository).forEach { recipe -> app.brain.run { afterEdit(recipe.id) } }
+        }
     }
 }
 

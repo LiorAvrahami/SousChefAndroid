@@ -25,9 +25,9 @@ object Knobs {
      * [previous] (same place in an unchanged sentence, else same kind and name, else a new ingredient in the same
      * role), or an unused known knob of that name, else gets a new knob with a readable id made from its name:
      * "water", "bake_time", "oven_temperature", "salt_2". No id is used twice within the steps.
-     * New knobs start with `tuning = true`, except amounts whose legacy lock is set
-     * ([Step.Text.locked], [Step.Wait.locked]): those are fixed, decided by the cook, and the legacy
-     * lock is cleared. A kept knob follows the amount's current unit; its range is converted, or dropped when
+     * New knobs start with `tuning = true`, except sizes and rhythms ("2 cm cubes", "stir every 5 min"), and amounts
+     * whose legacy lock is set ([Step.Text.locked], [Step.Wait.locked]): those are fixed, decided by the cook, and the
+     * legacy lock is cleared. A kept knob follows the amount's current unit; its range is converted, or dropped when
      * the units cannot be converted.
      */
     fun assign(
@@ -68,7 +68,7 @@ object Knobs {
         val ids = KnobMatcher(steps, known, previous, pantry).match().toMutableMap()
         val knobs = known.toMutableList()
         for (amount in amounts) {
-            val id = ids.getOrPut(amount.index) { newId(amount, knobs).also { knobs += newKnob(it, amount) } }
+            val id = ids.getOrPut(amount.index) { newId(amount, knobs).also { knobs += newKnob(it, amount, steps[amount.stepIndex]) } }
             if (isLocked(steps[amount.stepIndex], amount)) knobs.replaceAll { if (it.id == id) locked(it) else it }
         }
         val assigned = steps.mapIndexed { i, step ->
@@ -88,7 +88,14 @@ object Knobs {
 
     private fun locked(knob: Knob) = knob.copy(tuning = false, decidedBy = DecidedBy.COOK, reason = "You locked this amount")
 
-    private fun newKnob(id: String, amount: Amount) = Knob(id = id, name = Naming.label(amount), kind = amount.kind, unit = amount.unit)
+    private fun newKnob(id: String, amount: Amount, step: Step): Knob {
+        val saysHow = Naming.isSize(amount.unit) || amount.kind == AmountKind.TIME && step is Step.Text &&
+            !Activities.isDuration(StepText(step.text), checkNotNull(amount.span))
+        return Knob(
+            id = id, name = Naming.label(amount), kind = amount.kind, unit = amount.unit,
+            tuning = !saysHow, reason = if (saysHow) "It says how to do it, not how much to take" else "",
+        )
+    }
 
     private val NOT_ID = Regex("""[^\p{L}\p{N}]+""")
 

@@ -32,7 +32,7 @@ internal object Neighbours {
         return when {
             isNoteAbout(line, last, next, between) -> oneOf(last, next)
             last.measure == null || next.measure == null -> listOf(last, next)
-            areNew && isRange(last.measure, next.measure, between) -> listOf(middle(last, next))
+            areNew && isRange(last, next, between) -> listOf(middle(last, next))
             areNew && isRemainder(last, next, between) -> listOf(sum(last, next))
             isAgain(last.measure, next.measure, between) -> {
                 val end = if ('(' in between) CLOSED.matchAt(line, next.end)?.let { it.range.last + 1 } else next.end
@@ -84,7 +84,12 @@ internal object Neighbours {
 
     // ------------------------------------------------------------ two halves of one amount
 
-    private fun isRange(a: MeasureUnit, b: MeasureUnit, between: String) = a.dimension == b.dimension && RANGE.matches(between)
+    /** "30 minutes to 1 hour", but not "reduce from 2 cups to 1 cup". */
+    private fun isRange(last: FoundAmount, next: FoundAmount, between: String): Boolean {
+        val from = checkNotNull(last.measure)
+        val to = checkNotNull(next.measure)
+        return RANGE.matches(between) && last.value <= (Units.convert(next.value, to, from) ?: return false)
+    }
 
     private fun middle(last: FoundAmount, next: FoundAmount): FoundAmount {
         val from = checkNotNull(last.measure)
