@@ -65,7 +65,7 @@ class OpenRouterClient(
 
     private fun usableKey(): String {
         val key = apiKey().trim()
-        if (key.isEmpty()) throw LlmException("Add your OpenRouter API key in Settings first.", Kind.NO_KEY)
+        if (key.isEmpty()) throw LlmException("Add your OpenRouter API key in Settings first.", Kind.NOT_CONNECTED)
         // HTTP headers carry plain characters only; a key copied from a chat may hide others.
         if (key.any { it !in '!'..'~' }) {
             throw LlmException("The API key contains characters that do not belong there. Paste it again in Settings.", Kind.BAD_KEY)

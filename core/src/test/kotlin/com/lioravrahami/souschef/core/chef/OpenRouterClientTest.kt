@@ -312,7 +312,7 @@ class OpenRouterClientTest {
     @Test
     fun anUnusableKeyIsNoticedWithoutAskingAnyone() {
         val kinds = mapOf(
-            "" to Kind.NO_KEY, " \n" to Kind.NO_KEY, "sk-or\u200B-abc" to Kind.BAD_KEY, "sk-or\u00A0abc" to Kind.BAD_KEY,
+            "" to Kind.NOT_CONNECTED, " \n" to Kind.NOT_CONNECTED, "sk-or\u200B-abc" to Kind.BAD_KEY, "sk-or\u00A0abc" to Kind.BAD_KEY,
             "sk or" to Kind.BAD_KEY, "sk\nor" to Kind.BAD_KEY, "שלום" to Kind.BAD_KEY,
         )
         kinds.forEach { (text, kind) ->
