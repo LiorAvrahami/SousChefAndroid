@@ -83,7 +83,8 @@ class EditorViewModelTest {
         app.repository.create("Rice", listOf(Step.Text("Add 200[g] rice"), Step.Text("Add 400[g] water"), Step.Wait("Microwave", 900)))
     }
 
-    private fun draftIsKept() = folder.root.listFiles().orEmpty().isNotEmpty()
+    /** A file that is still being written is no draft yet. */
+    private fun draftIsKept() = folder.root.listFiles().orEmpty().any { !it.name.endsWith(".new") }
 
     // ---------------------------------------------------------------- writing
 

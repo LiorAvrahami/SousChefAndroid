@@ -10,6 +10,7 @@ import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.recipe.AmountCard
+import com.lioravrahami.souschef.core.optimizer.Batches
 import com.lioravrahami.souschef.core.recipe.Changes
 import com.lioravrahami.souschef.core.recipe.CookPage
 import com.lioravrahami.souschef.core.recipe.CookPlanner
@@ -50,6 +51,8 @@ sealed interface GetReadyState {
         /** Name of the version when the experiment uses another one than the recipe. */
         val otherVersion: String?,
         val scale: Double,
+        /** Whether the experiments can learn anything from a batch of this size. */
+        val teaches: Boolean,
         val gather: List<AmountCard>,
         val ticked: Set<String>,
         val hasWaits: Boolean,
@@ -179,6 +182,7 @@ class GetReadyViewModel(private val app: AppContainer, private val recipeId: Str
             skipped = wishes.skipped,
             otherVersion = version.name.takeIf { version.id != current.id },
             scale = wishes.scale,
+            teaches = Batches(details).isUsual(version.id, wishes.scale),
             gather = pages.gather,
             ticked = pages.gather.filter { it.isIn(wishes.ticked) }.mapTo(HashSet()) { it.name },
             hasWaits = waits.isNotEmpty(),

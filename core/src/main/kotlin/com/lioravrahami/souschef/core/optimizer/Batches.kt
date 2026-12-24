@@ -19,7 +19,9 @@ class Batches(details: RecipeDetails) {
     private val usual: Double = rated.groupingBy { it.scale }.eachCount().maxByOrNull { it.value }
         ?.takeIf { (_, times) -> times >= 3 * rated.count { it.scale in ALIKE } }?.key ?: 1.0
 
-    fun isUsual(run: Trial): Boolean = run.versionId !in caring || run.scale / usual in ALIKE
+    fun isUsual(run: Trial): Boolean = isUsual(run.versionId, run.scale)
+
+    fun isUsual(versionId: String, scale: Double): Boolean = versionId !in caring || scale / usual in ALIKE
 
     private companion object {
         val ALIKE = 0.74..1.35
