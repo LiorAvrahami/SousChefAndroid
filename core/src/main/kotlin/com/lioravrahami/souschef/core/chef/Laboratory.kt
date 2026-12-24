@@ -1,5 +1,6 @@
 package com.lioravrahami.souschef.core.chef
 
+import com.lioravrahami.souschef.core.model.AmountKind
 import com.lioravrahami.souschef.core.model.Boldness
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.ExperimentPlan
@@ -7,9 +8,12 @@ import com.lioravrahami.souschef.core.model.LabChange
 import com.lioravrahami.souschef.core.model.LabNote
 import com.lioravrahami.souschef.core.model.PlanKind
 import com.lioravrahami.souschef.core.model.RecipeDetails
+import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.optimizer.Lab
+import com.lioravrahami.souschef.core.optimizer.MainIngredient
 import com.lioravrahami.souschef.core.recipe.Changes
+import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.PastedRecipe
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import kotlinx.coroutines.delay
@@ -112,7 +116,7 @@ class Laboratory(
 
     /** Computes and stores the next experiment, unless the cook has asked for a certain one that was not cooked yet. */
     private suspend fun plan(recipeId: String): ExperimentPlan? {
-        val details = store.details(recipeId) ?: return null
+        val details = store.update(recipeId) { MainIngredient.hold(it, lab().formatter.pantry) } ?: return null
         if (details.current?.steps.isNullOrEmpty()) return null
         details.brain.next?.let { if (it.kind == PlanKind.REQUESTED && stillFits(it, details)) return it }
         val daring = boldness()
@@ -135,9 +139,10 @@ class Laboratory(
             if (version == null || d.trial(winner.id)?.values != winner.values) return@update d
             val before = RecipeText.values(version.steps)
             if (before.size != winner.values.size) return@update d
-            if (before == winner.values && d.current?.id == version.id) return@update d
+            val after = asWritten(version.steps, winner.values)
+            if (before == after && d.current?.id == version.id) return@update d
             done = true
-            val improved = version.copy(steps = RecipeText.withValues(version.steps, winner.values), original = version.original ?: version.steps)
+            val improved = version.copy(steps = RecipeText.withValues(version.steps, after), original = version.original ?: version.steps)
             d.copy(
                 recipe = d.recipe.copy(currentVersionId = version.id),
                 versions = d.versions.map { if (it.id == improved.id) improved else it },
@@ -146,18 +151,24 @@ class Laboratory(
                     trialId = winner.id,
                     createdAt = now(),
                     by = DecidedBy.APP,
-                    text = improvement(d, winner),
-                    change = LabChange.RecipeImproved(version.id, before, winner.values, d.current?.id?.takeIf { it != version.id }),
+                    text = improvement(d, winner, after),
+                    change = LabChange.RecipeImproved(version.id, before, after, d.current?.id?.takeIf { it != version.id }),
                 ),
             )
         }
         return winner.id.takeIf { done }
     }
 
-    private fun improvement(d: RecipeDetails, winner: Trial): String {
+    /** The timer may have counted 17:12, but a recipe says 17 minutes. */
+    private fun asWritten(steps: List<Step>, values: List<Double>): List<Double> = RecipeText.amounts(steps).map { amount ->
+        val value = values[amount.index]
+        if (amount.kind == AmountKind.TIME && value != amount.value) Knobs.snap(value, amount.unit, amount.kind) else value
+    }
+
+    private fun improvement(d: RecipeDetails, winner: Trial, after: List<Double>): String {
         val version = d.version(winner.versionId)!!
         val day = DecisionRules.day(winner.finishedAt ?: winner.createdAt)
-        val changes = Changes().between(version.steps, null, winner.values).joinToString(", ") { it.text }
+        val changes = Changes().between(version.steps, null, after).joinToString(", ") { it.text }
         val what = when {
             d.current?.id != version.id && changes.isEmpty() -> "“${version.name}” is now your recipe."
             d.current?.id != version.id -> "“${version.name}” is now your recipe, with $changes."

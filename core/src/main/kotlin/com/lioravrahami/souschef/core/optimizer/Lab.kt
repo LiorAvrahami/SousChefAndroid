@@ -1,6 +1,8 @@
 package com.lioravrahami.souschef.core.optimizer
 
+import com.lioravrahami.souschef.core.model.AmountKind
 import com.lioravrahami.souschef.core.model.Boldness
+import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.Estimate
 import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.Insight
@@ -8,83 +10,235 @@ import com.lioravrahami.souschef.core.model.KnobInsight
 import com.lioravrahami.souschef.core.model.LabChange
 import com.lioravrahami.souschef.core.model.PlanKind
 import com.lioravrahami.souschef.core.model.RecipeDetails
+import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Trial
-import com.lioravrahami.souschef.core.recipe.Knobs
+import com.lioravrahami.souschef.core.recipe.Changes
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.Pantry
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
- * The experiment planner: global optimization where every evaluation is a real meal (treated as
- * infinitely expensive) and computation is cheap. Translates recipes and runs into numbers for the
- * numeric engine and its answers back into amounts a cook can measure. Pure and deterministic:
- * the same details and boldness always give the same answer. A call may take a second or two; run it
- * on a background dispatcher.
+ * The experiment planner: global optimization where every evaluation is a real meal, treated as infinitely expensive, while
+ * computation is cheap. It translates a recipe and its runs into numbers ([Notebook]), works out everything they could
+ * mean ([Worlds]), looks for the most valuable experiment ([Planner]), and puts the result into words and measurable amounts.
+ *
+ * Pure and deterministic: the same details and boldness always give the same answer. The first call for a new state of a recipe
+ * may take a few seconds, so run it on a background dispatcher; after that the hard part is remembered.
  */
 class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter = AmountFormatter(pantry)) {
+
     /**
-     * The next experiment. BASELINE (the recipe as it is) while there is no rated run of an active version;
-     * NOTHING_TO_TRY when every knob is fixed; else the cooking that promises the most improvement of the
-     * recipe in the long run while still being good to eat. Respects fixed knobs, ranges, archived versions and food safety
-     * (`Safety`). `why` is filled with a plain sentence; `basis` with [basis].
+     * The next experiment. BASELINE (the recipe as it is) while the current version has no rated run; a version nobody has
+     * cooked yet comes first, as it was written; NOTHING_TO_TRY when every knob is fixed; else the cooking that promises the
+     * most improvement of the recipe in the long run while still being good to eat. Respects fixed knobs, ranges, archived
+     * versions and food safety (`Safety`). `why` is filled with a plain sentence; `basis` with [basis].
      */
     fun plan(details: RecipeDetails, boldness: Boldness = Boldness.BALANCED): ExperimentPlan {
-        // INTERIM: a stand-in until the real engine is merged, so that the rest of the app can be built and tested.
-        val version = checkNotNull(details.current) { "a recipe without steps cannot be cooked" }
-        val amounts = RecipeText.amounts(version.steps)
-        val values = amounts.map { it.value }
-        val tuned = amounts.filter { details.knob(it.knobId)?.tuning == true }
+        val current = checkNotNull(details.current) { "a recipe without steps cannot be cooked" }
         val basis = basis(details, boldness)
-        if (details.doneTrials.isEmpty()) {
-            return ExperimentPlan(version.id, values, "First cook it as it is, so there is something to compare with.", PlanKind.BASELINE, basis = basis)
+        fun asWritten(version: RecipeVersion, kind: PlanKind, why: String) =
+            ExperimentPlan(version.id, RecipeText.values(version.steps), why, kind, basis = basis)
+
+        fun isTried(version: RecipeVersion) = details.doneTrials.any { it.versionId == version.id }
+        if (!isTried(current)) {
+            val why = if (details.doneTrials.isEmpty()) "First cook it as it is, so that there is something to compare with."
+            else "The steps have changed, so cook it once as it is. Then there is something to compare with."
+            return asWritten(current, PlanKind.BASELINE, why)
         }
-        if (tuned.isEmpty()) return ExperimentPlan(version.id, values, "Everything is fixed.", PlanKind.NOTHING_TO_TRY, basis = basis)
-        val pick = tuned[details.doneTrials.size % tuned.size]
-        val factor = if (details.doneTrials.size % 2 == 0) 0.9 else 1.1
-        val range = Knobs.range(details.knob(pick.knobId)!!, pick.value)
-        val new = values.toMutableList().also { it[pick.index] = Knobs.snap((pick.value * factor).coerceIn(range), pick.unit, pick.kind) }
-        return ExperimentPlan(version.id, new, "Let's see what a little change of ${pick.name} does.", expected = 7.5, spread = 0.9, basis = basis)
+        details.activeVersions.firstOrNull { it.steps.isNotEmpty() && !isTried(it) }?.let { new ->
+            return asWritten(new, PlanKind.EXPERIMENT, "“${new.name}” has not been cooked yet. Try it as it is, and see how it compares.")
+        }
+
+        val known = knowledge(details)
+        val planner = Planner(known.notebook, known.worlds, Dice(basis.hashCode().toLong()), Planner.Manners.of(boldness))
+        val next = planner.next() ?: return asWritten(current, PlanKind.NOTHING_TO_TRY, "Every amount of this recipe is fixed.")
+        return ExperimentPlan(
+            versionId = next.idea.sheet.version.id,
+            values = next.idea.values,
+            why = reason(known, next.idea),
+            expected = next.expected,
+            spread = next.spread,
+            basis = basis,
+        )
     }
 
     /** What has been learned so far, for display. Works with zero runs (then only the priors speak). */
     fun insight(details: RecipeDetails): Insight {
-        val amounts = RecipeText.amounts(details.current?.steps.orEmpty())
-        return Insight(
-            runsUsed = details.doneTrials.size,
-            now = Estimate(7.2, 0.6),
-            possible = Estimate(8.4, 0.7),
-            knobs = amounts.filter { details.knob(it.knobId)?.tuning == true }.mapIndexed { i, a ->
-                val range = Knobs.range(details.knob(a.knobId)!!, a.value)
-                val x = (0..24).map { range.start + (range.endInclusive - range.start) * it / 24 }
-                val best = a.value * (1 + 0.08 * (i % 3))
-                val mean = x.map { 8.2 - 6 * ((it - best) / (range.endInclusive - range.start)).let { d -> d * d } }
-                KnobInsight(a.knobId, 1.0 / (i + 1), x, mean, mean.map { it - 0.8 }, mean.map { it + 0.8 }, best * 0.94, best * 1.06)
-            },
-        )
+        val known = knowledge(details)
+        val sheet = known.notebook.current?.takeIf { it.amounts.isNotEmpty() } ?: return Insight(known.notebook.runs.size, null, null)
+        val worlds = known.worlds
+        val planner = Planner(known.notebook, worlds, Dice(SEED), Planner.Manners.of(Boldness.BALANCED))
+        val board = planner.boards.first { it.sheet === sheet }
+        val (now, possible) = worlds.scores(listOf(board.usual.at, planner.best.at)).let { scores -> List(2) { i -> estimate(worlds, scores, i) } }
+
+        val curves = board.turnable.map { amount ->
+            val dial = sheet.dials[amount]
+            val shown = List(minOf(CURVE_POINTS, dial.values.size)) { it * dial.values.lastIndex / maxOf(1, minOf(CURVE_POINTS, dial.values.size) - 1) }.distinct()
+            val scores = worlds.scores(shown.map { board.usual.with(amount, it, board).at })
+            val x = shown.map { dial.values[it] }
+            fun share(position: Int, part: Double) = quantile(worlds.chances, DoubleArray(worlds.size) { scores[it][position] }, part)
+            val favourite = DoubleArray(worlds.size) { w -> x[scores[w].indices.maxBy { scores[w][it] }] }
+            // How much the score depends on this amount, on average over all worlds.
+            val swing = scores.indices.sumOf { w -> worlds.chances[w] * deviation(scores[w]) }
+            swing to KnobInsight(
+                knobId = dial.knobId, importance = 0.0, x = x,
+                mean = shown.indices.map { i -> scores.indices.sumOf { worlds.chances[it] * scores[it][i] } },
+                low = shown.indices.map { share(it, 0.1) }, high = shown.indices.map { share(it, 0.9) },
+                sweetFrom = quantile(worlds.chances, favourite, 0.1), sweetTo = quantile(worlds.chances, favourite, 0.9),
+            )
+        }
+        val most = maxOf(curves.maxOfOrNull { it.first } ?: 0.0, LITTLE_SWING)
+        return Insight(known.notebook.runs.size, now, possible, curves.map { (swing, curve) -> curve.copy(importance = swing / most) })
     }
 
     /**
-     * The run whose amounts should become the recipe: believed (with ratings noise taken into account, not
-     * just by its raw score) to be better than the current recipe, and tried for real. A run whose promotion the cook has
-     * taken back (an undone `LabChange.RecipeImproved` note) is never proposed again. Null = keep the recipe.
+     * The run whose amounts should become the recipe: believed (with the noise of ratings taken into account, not just by its raw
+     * score) to be better than the current recipe, and tried for real. Never one whose promotion the cook has taken back,
+     * and never one from before the cook set the amounts by hand. Null = keep the recipe.
      */
     fun winner(details: RecipeDetails): Trial? {
-        val refused = details.labNotes.filter { it.undone && it.change is LabChange.RecipeImproved }.map { it.trialId }
-        val now = RecipeText.values(details.current?.steps.orEmpty())
-        val current = details.doneTrials.filter { it.values == now }.mapNotNull { it.overallScore }.average().takeIf { !it.isNaN() } ?: return null
-        return details.doneTrials.filter { it.id !in refused && it.extra.trust > 0.5 && it.overallScore!! > current + 0.4 && it.values != now }
-            .maxByOrNull { it.overallScore!! }
+        val current = details.current ?: return null
+        val improvements = details.labNotes.filter { it.change is LabChange.RecipeImproved }
+        val refused = improvements.filter { it.undone }.mapNotNull { note -> details.trial(note.trialId) }
+        val setByHand = improvements.filter { it.by == DecidedBy.COOK && !it.undone }.maxOfOrNull { it.createdAt } ?: Long.MIN_VALUE
+        val now = RecipeText.values(current.steps)
+        fun same(a: List<Double>, b: List<Double>) = a.size == b.size && a.indices.all { abs(a[it] - b[it]) <= 1e-6 * maxOf(1.0, abs(b[it])) }
+
+        val candidates = details.doneTrials.filter { run ->
+            val version = details.version(run.versionId)
+            version != null && !version.archived && run.extra.trust >= 0.5 && (run.finishedAt ?: run.createdAt) > setByHand &&
+                !(run.versionId == current.id && same(run.values, now)) &&
+                refused.none { it.versionId == run.versionId && same(it.values, run.values) }
+        }
+        if (candidates.isEmpty()) return null
+        val known = knowledge(details)
+        val sheet = known.notebook.current ?: return null
+        val eligible = candidates.mapNotNull { run -> known.notebook.runs.firstOrNull { it.trial.id == run.id } }
+        val scores = known.worlds.scores(listOf(sheet.position(sheet.now)) + eligible.map { it.at })
+        val chances = known.worlds.chances
+        fun gain(i: Int) = scores.indices.sumOf { chances[it] * (scores[it][i + 1] - scores[it][0]) }
+        fun surely(i: Int) = scores.indices.sumOf { if (scores[it][i + 1] > scores[it][0]) chances[it] else 0.0 }
+        return eligible.indices.filter { gain(it) >= WORTH_CHANGING && surely(it) >= SURE_ENOUGH }.maxByOrNull(::gain)?.let { eligible[it].trial }
     }
 
     /**
      * Fingerprint of everything a plan depends on: steps, numbers, knobs, links, beliefs, axes, rated runs
      * and [boldness]. Two states with the same basis get the same plan.
      */
-    fun basis(details: RecipeDetails, boldness: Boldness): String = Integer.toHexString(
-        listOf(
-            details.versions.map { Triple(it.id, it.steps, it.archived) }, details.recipe.currentVersionId, details.recipe.customAxes,
-            details.brain.knobs.map { listOf(it.id, it.tuning, it.min, it.max) }, details.brain.links, details.brain.beliefs,
-            details.doneTrials.map { listOf(it.id, it.values, it.overallScore, it.axes, it.extra.readAxes, it.extra.trust) }, boldness,
-        ).toString().hashCode(),
-    )
+    fun basis(details: RecipeDetails, boldness: Boldness): String = fingerprint(state(details) + boldness)
+
+    // ---------------------------------------------------------------- knowledge
+
+    private class Knowledge(val notebook: Notebook, val worlds: Worlds)
+
+    /** Working out what the runs mean is the slow part, and several questions about the same state come in a row. */
+    private fun knowledge(details: RecipeDetails): Knowledge {
+        val state = state(details)
+        synchronized(recent) {
+            return recent.getOrPut(state) {
+                val notebook = Notebook(details, pantry)
+                Knowledge(notebook, Worlds(notebook, details.brain.beliefs))
+            }
+        }
+    }
+
+    private fun state(details: RecipeDetails): String = listOf(
+        LAB_VERSION, details.recipe.id, details.recipe.currentVersionId, details.recipe.customAxes,
+        details.versions.map { listOf(it.id, it.steps, it.original, it.archived) },
+        details.brain.knobs.map { listOf(it.id, it.unit, it.tuning, it.min, it.max) }, details.brain.links, details.brain.beliefs,
+        details.doneTrials.map { listOf(it.id, it.versionId, it.values, it.overallScore, it.axes, it.extra.readAxes, it.extra.trust) },
+    ).toString()
+
+    /** Two independent 32-bit hashes; `String.hashCode` is the same on every device. */
+    private fun fingerprint(text: String): String = Integer.toHexString(text.hashCode()) + Integer.toHexString(text.reversed().hashCode())
+
+    // ---------------------------------------------------------------- words
+
+    /** Why this experiment: against which complaint, or to find out what. */
+    private fun reason(known: Knowledge, idea: Planner.Idea): String {
+        val sheet = idea.sheet
+        val changes = Changes(formatter).between(sheet.version.steps, null, idea.values)
+        val what = inWords(changes)
+        val before = known.notebook.current?.let { it.position(it.now) } ?: sheet.position(sheet.now)
+        val worlds = known.worlds
+        val complaint = known.notebook.scales.indices.map { k ->
+            val tastes = worlds.tastes(k, listOf(before, idea.at))
+            val now = tastes.indices.sumOf { worlds.chances[it] * tastes[it][0] }
+            val then = tastes.indices.sumOf { worlds.chances[it] * tastes[it][1] }
+            Triple(known.notebook.scales[k], now, abs(now) - abs(then))
+        }.filter { (_, now, better) -> abs(now) >= 0.45 && better >= 0.2 }.maxByOrNull { it.third }
+        val scores = worlds.expected(listOf(before, idea.at))
+        return when {
+            changes.isEmpty() -> "“${sheet.version.name}” as it is, to see how it compares."
+            complaint != null -> {
+                val (scale, now) = complaint
+                "Against “${(if (now < 0) scale.lowLabel else scale.highLabel).lowercase()}”: $what."
+            }
+            scores[1] - scores[0] >= 0.3 -> "${what.replaceFirstChar { it.uppercase() }}: that could make it better."
+            else -> "To find out what happens with $what."
+        }
+    }
+
+    private fun inWords(changes: List<Changes.Change>): String {
+        val phrases = changes.sortedByDescending { abs(it.relative) }.take(MOST_NAMED).map { change ->
+            val more = change.to > change.from
+            when (change.amount.kind) {
+                AmountKind.INGREDIENT -> (if (more) "more " else "less ") + change.name
+                AmountKind.TIME -> (if (more) "a longer " else "a shorter ") + change.name
+                AmountKind.TEMPERATURE -> (if (more) "a higher " else "a lower ") + change.name
+            }
+        }
+        val rest = changes.size - phrases.size
+        return when {
+            rest > 0 -> phrases.joinToString(", ") + if (rest == 1) " and one more change" else " and $rest more changes"
+            phrases.size > 1 -> phrases.dropLast(1).joinToString(", ") + " and " + phrases.last()
+            else -> phrases.joinToString()
+        }
+    }
+
+    // ---------------------------------------------------------------- numbers
+
+    private fun estimate(worlds: Worlds, scores: Array<DoubleArray>, position: Int): Estimate {
+        val mean = scores.indices.sumOf { worlds.chances[it] * scores[it][position] }
+        val square = scores.indices.sumOf { worlds.chances[it] * (scores[it][position] - mean).let { d -> d * d } }
+        return Estimate(mean, sqrt(square))
+    }
+
+    private fun deviation(x: DoubleArray): Double {
+        val mean = x.average()
+        return sqrt(x.sumOf { (it - mean) * (it - mean) } / x.size)
+    }
+
+    /** The value below which [part] of the probability lies. */
+    private fun quantile(chances: DoubleArray, x: DoubleArray, part: Double): Double {
+        val order = x.indices.sortedBy { x[it] }
+        var sum = 0.0
+        for (i in order) {
+            sum += chances[i]
+            if (sum >= part) return x[i]
+        }
+        return x[order.last()]
+    }
+
+    private companion object {
+        /** Goes up when the planner changes, so that prepared plans are made again. */
+        const val LAB_VERSION = 1
+        const val SEED = 20261224L
+        const val CURVE_POINTS = 25
+
+        /** A swing smaller than this (in points) means that an amount hardly matters, even if no other matters more. */
+        const val LITTLE_SWING = 0.3
+        const val MOST_NAMED = 3
+
+        /** By how many points a run has to be better, and how sure that has to be, before it becomes the recipe. */
+        const val WORTH_CHANGING = 0.15
+        const val SURE_ENOUGH = 0.65
+
+        private const val REMEMBERED = 3
+        private val recent = object : LinkedHashMap<String, Knowledge>(8, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Knowledge>?) = size > REMEMBERED
+        }
+    }
 }
