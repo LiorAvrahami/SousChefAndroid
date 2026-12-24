@@ -3,6 +3,7 @@ package com.lioravrahami.souschef.ui.workshop
 import com.lioravrahami.souschef.core.chef.DecisionRules
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.LabChange
+import com.lioravrahami.souschef.core.model.LabNote
 import com.lioravrahami.souschef.core.model.Recipe
 import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.RecipeVersion
@@ -83,7 +84,7 @@ class CooksDecisionsTest {
         assertEquals(300.0 to 400.0, tweak.range.low to tweak.range.high)
         assertEquals("300 g" to "400 g", tweak.range.lowText to tweak.range.highText)
         assertTrue(tweak.range.chosen)
-        val usual = limited.limitTweaks("water", null, null, "Water: as far as usual.", noon + 2 * day)
+        val usual = limited.limitTweaks("water", null, null, "Water: back to the usual range.", noon + 2 * day)
         assertNull(usual.knob("water")!!.min)
         assertEquals("only the last decision can be taken back", listOf(true, false), notes(usual).map { it.canUndo })
 
@@ -131,7 +132,7 @@ class CooksDecisionsTest {
             val version = current!!
             val before = RecipeText.values(version.steps)
             val after = before.toMutableList().also { it[1] = water }
-            val note = com.lioravrahami.souschef.core.model.LabNote(
+            val note = LabNote(
                 recipeId = "bread", createdAt = at, by = DecidedBy.APP, text = "New best.", change = LabChange.RecipeImproved(version.id, before, after),
             )
             return copy(

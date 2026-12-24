@@ -104,7 +104,7 @@ internal fun RangeEditor(
         Stepper("At most", high, tweak.amount, formatter, steps::high) { high = it }
         Column(Modifier.padding(top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             BigButton("Save", { onSave(low, high) }, enabled = low != range.low || high != range.high)
-            if (range.chosen) BigButton("As far as usual", onUsual, role = ButtonRole.QUIET)
+            if (range.chosen) BigButton("Back to the usual range", onUsual, role = ButtonRole.QUIET)
         }
     }
 }
@@ -129,7 +129,7 @@ private fun Stepper(
             Column(Modifier.weight(1f).heightIn(min = 76.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 Text(view.primary, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                 view.secondary?.let {
-                    Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                    Text(glued(it), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
                 }
             }
             StepButton("+", "$title: more", enabled = more != value) { onChange(more) }

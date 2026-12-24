@@ -23,8 +23,8 @@ internal fun isolated(name: String): String = if (name.any { it in RIGHT_TO_LEFT
 
 private val RIGHT_TO_LEFT = '\u0590'..'\u08FF'
 
-/** "17 min" that is never torn apart at the end of a line. */
-internal fun glued(amount: String): String = amount.replace(' ', '\u00A0')
+/** An amount that is not torn apart at the end of a line; only "1¾ cups + 1 tbsp" may break, before the plus. */
+internal fun glued(amount: String): String = amount.replace(' ', '\u00A0').replace("\u00A0+", " +")
 
 internal val Trial.cookedAt: Long get() = finishedAt ?: createdAt
 

@@ -88,7 +88,7 @@ internal fun WrittenTab(name: String, state: WrittenState, actions: WrittenActio
             items(if (showPutAway) inUse + putAway else inUse, key = { it.id }) { VersionCard(it, actions, Modifier.animateItem()) }
             if (putAway.isNotEmpty() && !showPutAway) {
                 item(key = "put away") {
-                    BigButton("Show ${putAway.size} put away", { showPutAway = true }, role = ButtonRole.QUIET)
+                    BigButton("Show what was put away", { showPutAway = true }, role = ButtonRole.QUIET)
                 }
             }
         }
@@ -169,14 +169,7 @@ private fun AmountLine(card: AmountCard) {
 @Composable
 private fun VersionCard(version: VersionLine, actions: WrittenActions, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
-    SousCard(
-        modifier,
-        color = when {
-            version.isCurrent -> scheme.primaryContainer
-            version.archived -> scheme.surfaceContainerHigh
-            else -> scheme.surfaceContainerLow
-        },
-    ) {
+    SousCard(modifier, color = if (version.isCurrent) scheme.primaryContainer else scheme.surfaceContainerLow) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(version.name, style = MaterialTheme.typography.titleLarge)
@@ -184,7 +177,10 @@ private fun VersionCard(version: VersionLine, actions: WrittenActions, modifier:
             }
             if (version.best != null) ScoreBadge(version.best)
         }
-        if (version.isCurrent) Text("This is your recipe.", style = MaterialTheme.typography.titleSmall)
+        when {
+            version.isCurrent -> Text("This is your recipe.", style = MaterialTheme.typography.titleSmall)
+            version.archived -> Text("Put away: experiments leave it alone.", style = MaterialTheme.typography.titleSmall)
+        }
         if (version.note.isNotEmpty()) {
             Text(
                 version.note,

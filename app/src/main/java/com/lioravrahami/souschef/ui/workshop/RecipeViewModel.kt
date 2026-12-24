@@ -174,7 +174,7 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
         change { it.limitTweaks(tweak.amount.knobId, low, high, "${tweak.name}: between $from and $to.", now()) }
     }
 
-    fun usualLimits(tweak: Tweak) = change { it.limitTweaks(tweak.amount.knobId, null, null, "${tweak.name}: as far as usual.", now()) }
+    fun usualLimits(tweak: Tweak) = change { it.limitTweaks(tweak.amount.knobId, null, null, "${tweak.name}: back to the usual range.", now()) }
 
     fun leaveToChef(tweak: Tweak) = change { it.leaveToChef(tweak.amount.knobId, tweak.name, now()) }
 

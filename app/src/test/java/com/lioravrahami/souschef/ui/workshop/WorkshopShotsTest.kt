@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -93,7 +94,7 @@ class WorkshopShotsTest(private val phone: String, private val qualifiers: Strin
     /** Scrolls until [text] can be seen, then presses it. */
     private fun find(text: String) {
         scrollTo(hasText(text))
-        press(text)
+        rule.onAllNodesWithText(text).onFirst().performScrollTo().performClick()
     }
 
     @Test
@@ -218,7 +219,7 @@ class WorkshopShotsTest(private val phone: String, private val qualifiers: Strin
         find("Show the steps")
         save("18-versions")
         find("Use this")
-        find("Show 1 put away")
+        find("Show what was put away")
         find("Bring back")
         find("As text")
         find("As a file")
@@ -249,7 +250,7 @@ class WorkshopShotsTest(private val phone: String, private val qualifiers: Strin
         rule.onNodeWithContentDescription("At least: more").performClick()
         rule.onNodeWithContentDescription("At most: less").performClick().performClick()
         press("Save")
-        press("As far as usual")
+        press("Back to the usual range")
         assertEquals(listOf("320.0..580.0", "usual"), done)
     }
 

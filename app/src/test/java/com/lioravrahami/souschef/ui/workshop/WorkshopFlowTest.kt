@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -61,6 +62,12 @@ class WorkshopFlowTest {
 
     private fun press(text: String) = rule.onAllNodesWithText(text).onFirst().performClick()
 
+    /** Scrolls until [text] can be seen, then presses it. */
+    private fun find(text: String) {
+        scrollTo(hasText(text))
+        rule.onAllNodesWithText(text).onFirst().performScrollTo().performClick()
+    }
+
     private fun scrollTo(matcher: SemanticsMatcher) = rule.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
 
     @Before
@@ -107,7 +114,7 @@ class WorkshopFlowTest {
 
         press("Experiments")
         scrollTo(hasText("Water: stays as it is."))
-        press("Undo")
+        find("Undo")
         waitUntil { stored().knob("water")?.tuning == true }
         waitFor("Taken back")
         assertTrue(stored().labNotes.single().undone)
@@ -140,12 +147,11 @@ class WorkshopFlowTest {
     @Test
     fun aRecipeIsHandedOnAsTextAndAsAFile() {
         press("Recipe")
-        scrollTo(hasText("As text"))
-        press("As text")
+        find("As text")
         val text = started().getStringExtra(Intent.EXTRA_TEXT)!!
         assertTrue(text, text.startsWith("Microwaved Rice") && "185 g" in text)
 
-        press("As a file")
+        find("As a file")
         val file = started()
         @Suppress("DEPRECATION")
         val uri = file.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
@@ -168,8 +174,7 @@ class WorkshopFlowTest {
     @Test
     fun theTrashAsksOnce() {
         press("Recipe")
-        scrollTo(hasText("Move to trash"))
-        press("Move to trash")
+        find("Move to trash")
         waitFor("Keep it")
         rule.onAllNodesWithText("Move to trash").onLast().performClick()
         waitFor("New recipe")

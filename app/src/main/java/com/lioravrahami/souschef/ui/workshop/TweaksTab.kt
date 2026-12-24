@@ -161,8 +161,8 @@ private fun TweakCard(tweak: Tweak, chefConnected: Boolean, actions: TweaksActio
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(tweak.name, style = MaterialTheme.typography.titleLarge.balanced())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(tweak.view.primary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    tweak.view.secondary?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = scheme.primary) }
+                    Text(glued(tweak.view.primary), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    tweak.view.secondary?.let { Text(glued(it), style = MaterialTheme.typography.titleMedium, color = scheme.primary) }
                 }
             }
             TweakSwitch(on, tweak.name) {
