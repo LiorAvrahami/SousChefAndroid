@@ -53,7 +53,7 @@ internal object Words {
     /** Skipped in front of a name, but they end one: "eggs the way you like them". */
     val DETERMINERS = list("the a an some any your my our this that these those each every other another both את כל")
 
-    val PRONOUNS = list("it them they itself everything is are was be אותו אותה אותם הכל")
+    val PRONOUNS = list("it them they itself which everything is are was be אותו אותה אותם הכל")
 
     val NUMBER_WORDS = list("one two three four five six seven eight nine ten eleven twelve dozen half third quarter once twice")
 
