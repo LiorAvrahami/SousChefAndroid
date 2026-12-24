@@ -92,6 +92,8 @@ class PantryTableTest {
             "onions, thinly sliced" to "onion", "carrots, grated" to "carrot", "bananas, mashed" to "banana", "potatoes, mashed" to "potato",
             "avocados, mashed" to "avocado", "tomatoes, grated" to "tomato", "cabbage, shredded" to "cabbage", "bell peppers, sliced" to "bell pepper",
             "eggs, hard-boiled" to "egg", "garlic cloves, minced" to "garlic", "גזרים מגוררים" to "גזר",
+            "beets, boiled and peeled" to "beet", "carrots, steamed" to "carrot", "strawberries, crushed" to "strawberry",
+            "zucchini, boiled" to "zucchini", "mushrooms, canned" to "mushroom", "סלקים מבושלים" to "סלק",
         )
         same.forEach { (prepared, plain) -> assertEquals(prepared, pantry.find(plain)!!.gramsPerPiece, pantry.find(prepared)?.gramsPerPiece) }
     }

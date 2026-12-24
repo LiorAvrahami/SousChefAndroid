@@ -58,7 +58,7 @@ class PantryTest {
     fun preparationCountsOnlyWhereItChangesTheWeight() = check(
         mapOf(
             "melted butter" to "butter", "butter, cold and cubed" to "butter", "room-temperature eggs" to "egg", "lightly beaten eggs" to "egg",
-            "cooked rice" to "cooked rice", "uncooked rice" to "rice", "leftover cooked basmati rice" to "cooked rice",
+            "cooked rice" to "cooked rice", "uncooked rice" to "rice", "pureed cooked carrots" to "mashed carrot", "leftover cooked basmati rice" to "cooked rice",
             "rice, rinsed and cooked" to "cooked rice", "canned black beans, drained" to "cooked beans", "dried black beans" to "beans",
             "chickpeas, rinsed and drained" to "cooked chickpeas", "ground ginger" to "ground ginger", "fresh ginger, grated" to "ginger",
             "powdered sugar" to "powdered sugar", "powdered eggs" to "egg powder", "sliced almonds" to "sliced almonds",
@@ -72,7 +72,7 @@ class PantryTest {
     fun wordOrderAndPunctuationDoNotMatter() = check(
         mapOf(
             "flour, almond" to "almond flour", "flour (all-purpose)" to "all-purpose flour", "Cheese, cottage, low-fat" to "cottage cheese",
-            "beans, snap, green" to "green beans", "sugar, brown, packed" to "brown sugar", "pepper, black, ground" to "black pepper",
+            "beans, snap, green" to "green beans", "Salt (kosher, Morton's)" to "morton kosher salt", "sugar, brown, packed" to "brown sugar", "pepper, black, ground" to "black pepper",
             "cloves of garlic, minced" to "garlic", "garlic, 3 cloves" to "garlic", "zest of half a lemon" to "lemon zest",
             "juice of 1/2 lemon" to "lemon juice", "slices of whole wheat bread" to "slice of bread", "rest of the flour" to "all-purpose flour",
             "2 cups of flour" to "all-purpose flour", "corn starch" to "cornstarch", "bread crumbs" to "breadcrumbs",
