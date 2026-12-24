@@ -23,6 +23,13 @@ internal class TimerVault(context: Context) {
         get() = read(DIARY)
         set(value) = write(DIARY, json.encodeToString(value.take(DIARY_LENGTH)))
 
+    /** The phone's own alarm volume while [AlarmSound] uses a louder one; null when nothing is borrowed. */
+    var borrowedVolume: Int?
+        get() = prefs.getInt(VOLUME, -1).takeIf { it >= 0 }
+        set(value) {
+            prefs.edit().putInt(VOLUME, value ?: -1).commit()
+        }
+
     private inline fun <reified T> read(key: String): List<T> = try {
         prefs.getString(key, null)?.let { json.decodeFromString<List<T>>(it) }.orEmpty()
     } catch (e: IllegalArgumentException) {
@@ -36,6 +43,7 @@ internal class TimerVault(context: Context) {
     private companion object {
         const val TIMERS = "timers"
         const val DIARY = "diary"
+        const val VOLUME = "borrowed_volume"
         const val DIARY_LENGTH = 50
     }
 }
