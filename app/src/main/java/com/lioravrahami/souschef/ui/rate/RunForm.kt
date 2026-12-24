@@ -149,7 +149,7 @@ internal fun ChangesStrip(title: String, changes: List<AmountRow>, isExperiment:
 }
 
 /** A number and its unit stay on one line. */
-private fun String.unbroken() = replace(AFTER_NUMBER, "\u00A0")
+internal fun String.unbroken() = replace(AFTER_NUMBER, "\u00A0")
 
 private val AFTER_NUMBER = Regex("""(?<=[≈+\d¼⅓½⅔¾⅛]) """)
 
@@ -390,7 +390,7 @@ private fun AmountStepper(row: AmountRow, onStep: (up: Boolean) -> Unit) {
 
 /** One step per tap; holding it goes on until it is released. */
 @Composable
-private fun StepButton(sign: String, description: String, enabled: Boolean, onStep: () -> Unit) {
+internal fun StepButton(sign: String, description: String, enabled: Boolean, onStep: () -> Unit) {
     val touches = remember { MutableInteractionSource() }
     val held by touches.collectIsPressedAsState()
     val step by rememberUpdatedState(onStep)

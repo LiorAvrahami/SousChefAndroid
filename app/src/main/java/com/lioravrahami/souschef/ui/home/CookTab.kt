@@ -157,7 +157,7 @@ fun CookTab(
     }
 }
 
-private fun List<RecipeSummary>.matching(query: String): List<RecipeSummary> {
+internal fun List<RecipeSummary>.matching(query: String): List<RecipeSummary> {
     val words = query.trim().split(' ').filter { it.isNotEmpty() }
     return filter { s -> words.all { s.recipe.name.contains(it, ignoreCase = true) } }
 }
@@ -236,7 +236,7 @@ private fun RateCard(cooking: OpenCooking, onRate: () -> Unit, onSkip: () -> Uni
 }
 
 @Composable
-private fun Search(query: String, onChange: (String) -> Unit) {
+internal fun Search(query: String, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = query,
         onValueChange = onChange,

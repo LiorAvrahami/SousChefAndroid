@@ -20,6 +20,7 @@ import com.lioravrahami.souschef.data.RecipeRepository
 import com.lioravrahami.souschef.data.db.AppDatabase
 import com.lioravrahami.souschef.data.settings.AppSettings
 import com.lioravrahami.souschef.data.settings.FakeKeystore
+import com.lioravrahami.souschef.startFileProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -178,6 +179,7 @@ class BackupsTest {
 
     @Test
     fun sharingLendsOneFileToOneApp() = runBlocking {
+        startFileProvider(context)
         val repository = kitchen()
         repository.cooked("Shakshuka")
         val leftover = File(context.cacheDir, "shared/backup/souschef-backup-2020-01-01.json").apply { parentFile!!.mkdirs(); writeText("old") }
