@@ -101,7 +101,9 @@ internal fun Workshop(
             }
             if (recipes.isEmpty()) item(key = "empty") { EmptyWorkshop() }
             if (recipes.size >= 8 || query.isNotEmpty()) item(key = "search") { Search(query) { query = it } }
-            items(recipes.matching(query), key = { it.recipe.id }) { summary ->
+            val found = recipes.matching(query)
+            if (found.isEmpty() && recipes.isNotEmpty()) item(key = "nothing") { NothingFound() }
+            items(found, key = { it.recipe.id }) { summary ->
                 WorkshopCard(summary, summary.recipe.id in thinking, onOpen = dropUnlessResumed { onOpen(summary.recipe.id) })
             }
         }

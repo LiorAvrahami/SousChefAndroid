@@ -225,7 +225,7 @@ object Knobs {
                 seconds(size * time.toBase) / time.toBase
             }
             AmountKind.INGREDIENT -> when (measure) {
-                null, MeasureUnit.PINCH, MeasureUnit.DASH -> if (size < 10) 0.5 else 1.0
+                null, MeasureUnit.PINCH, MeasureUnit.DASH -> if (size < 10 && unit.trim().lowercase() !in WHOLE) 0.5 else 1.0
                 MeasureUnit.CUP -> if (size >= 0.5) TABLESPOON_OF_CUP else TEASPOON_OF_CUP
                 MeasureUnit.TABLESPOON -> 0.5
                 MeasureUnit.TEASPOON -> if (size >= 1) 0.25 else 0.125
@@ -236,6 +236,8 @@ object Knobs {
         }
     }
 
+    /** Nobody shakes the salt half a time. */
+    private val WHOLE = setOf("shake", "shakes", "drop", "drops", "twist", "twists", "turn", "turns", "splash", "splashes", "טיפה", "טיפות", "ניעור", "ניעורים")
     private const val TABLESPOON_OF_CUP = 1 / 16.0
     private const val TEASPOON_OF_CUP = 1 / 48.0
     private const val OUNCE_OF_POUND = 1 / 16.0

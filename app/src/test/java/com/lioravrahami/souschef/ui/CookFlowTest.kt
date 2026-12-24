@@ -1,5 +1,6 @@
 package com.lioravrahami.souschef.ui
 
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -154,6 +155,37 @@ class CookFlowTest {
         rule.onNodeWithText("Leave, I'll come back").performClick()
         waitFor("Cooking now")
         assertNotNull(runBlocking { app.repository.trial(trial.id) })
+    }
+
+    @Test
+    fun aWetFingerTapsTwice() {
+        waitFor("Nothing on the menu yet")
+        twice("Try the two recipes of the first SousChef") { rule.onNodeWithText("Try the two recipes of the first SousChef") }
+        waitFor("Microwaved Rice")
+        rule.onNodeWithText("Microwaved Rice").performClick()
+        waitFor("Get this ready")
+        twice("Back") { rule.onNodeWithContentDescription("Back") }
+        waitFor("What are we cooking?")
+        assertEquals("not four recipes", 2, runBlocking { app.repository.summaries.first() }.size)
+
+        rule.onNodeWithTag(TestTags.TAB_WORKSHOP).performClick()
+        waitFor("New recipe")
+        rule.onNodeWithContentDescription("Settings").performClick()
+        waitFor("How daring are experiments?")
+        twice("Back") { rule.onNodeWithContentDescription("Back") }
+        waitFor("New recipe")
+        rule.onNodeWithText("New recipe").assertIsDisplayed()
+    }
+
+    /** The second tap lands while the page is still fading out. */
+    private fun twice(what: String, node: () -> SemanticsNodeInteraction) {
+        rule.mainClock.autoAdvance = false
+        node().performClick()
+        rule.mainClock.advanceTimeBy(150)
+        runCatching { node().performClick() }.onFailure { println("$what was gone already") }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
     }
 
     @Test

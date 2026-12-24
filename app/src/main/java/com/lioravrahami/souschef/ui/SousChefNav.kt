@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -81,6 +82,14 @@ private object Routes {
 fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHostController = rememberNavController()) {
     fun go(route: String) = nav.navigate(route) { launchSingleTop = true }
 
+    /** One page back, however often it is tapped: a page takes only itself away, also while it is still fading out. */
+    fun backFrom(page: NavBackStackEntry): () -> Unit = { if (nav.currentBackStackEntry?.id == page.id) nav.popBackStack() }
+
+    /** To the Cook tab, from wherever. */
+    fun home() {
+        if (!nav.popBackStack(Routes.COOK, inclusive = false)) nav.navigate(Routes.COOK) { popUpTo(nav.graph.id) { inclusive = true } }
+    }
+
     /** Leaves the current screen for [route]; going back from there does not return here. */
     fun replaceWith(route: String, leaving: String) = nav.navigate(route) {
         popUpTo(leaving) { inclusive = true }
@@ -134,25 +143,32 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
                     onEditRecipe = { go(Routes.recipe(it)) },
                     onTweaks = { go(Routes.recipe(it, tweaks = true)) },
                     onAddRun = { go(Routes.run(it)) },
-                    onBack = nav::popBackStack,
+                    onBack = backFrom(entry),
                 )
             }
             composable(Routes.SESSION) { entry ->
-                CookingScreen(
-                    app = app,
-                    trialId = entry.text("trialId"),
-                    onRate = { replaceWith(Routes.rate(it), leaving = Routes.SESSION) },
-                    onOpenSession = { replaceWith(Routes.session(it), leaving = Routes.SESSION) },
-                    onLeave = { nav.popBackStack(Routes.COOK, inclusive = false) },
-                )
+                val trialId = entry.text("trialId")
+                // An alarm can bring up another dish right on top of this one, and that has a page of its own to go on with.
+                key(trialId) {
+                    CookingScreen(
+                        app = app,
+                        trialId = trialId,
+                        onRate = { replaceWith(Routes.rate(it), leaving = Routes.SESSION) },
+                        onOpenSession = { replaceWith(Routes.session(it), leaving = Routes.SESSION) },
+                        onLeave = ::home,
+                    )
+                }
             }
             composable(Routes.RATE) { entry ->
-                RateScreen(
-                    app = app,
-                    trialId = entry.text("trialId"),
-                    onDone = { nav.popBackStack(Routes.COOK, inclusive = false) },
-                    onOpenRecipe = { replaceWith(Routes.recipe(it), leaving = Routes.RATE) },
-                )
+                val trialId = entry.text("trialId")
+                key(trialId) {
+                    RateScreen(
+                        app = app,
+                        trialId = trialId,
+                        onDone = ::home,
+                        onOpenRecipe = { replaceWith(Routes.recipe(it), leaving = Routes.RATE) },
+                    )
+                }
             }
 
             composable(Routes.RECIPE, arguments = listOf(navArgument("tweaks") { type = NavType.BoolType; defaultValue = false })) { entry ->
@@ -160,7 +176,7 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
                 RecipeScreen(
                     app = app,
                     recipeId = recipeId,
-                    onBack = nav::popBackStack,
+                    onBack = backFrom(entry),
                     onEdit = { versionId -> go(Routes.editor(recipeId, versionId)) },
                     onCook = { experiment -> go(Routes.ready(recipeId, experiment)) },
                     onOpenRun = { trialId -> go(Routes.run(recipeId, trialId)) },
@@ -174,7 +190,7 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
                     app = app,
                     recipeId = entry.text("recipeId"),
                     trialId = entry.text("trialId").ifEmpty { null },
-                    onBack = nav::popBackStack,
+                    onBack = backFrom(entry),
                 )
             }
             composable(
@@ -186,23 +202,23 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
                     app = app,
                     recipeId = recipeId,
                     versionId = entry.text("versionId").ifEmpty { null },
-                    onSaved = { id -> if (recipeId == null) replaceWith(Routes.recipe(id), leaving = Routes.EDITOR) else nav.popBackStack() },
-                    onBack = nav::popBackStack,
+                    onSaved = { id -> if (recipeId == null) replaceWith(Routes.recipe(id), leaving = Routes.EDITOR) else backFrom(entry)() },
+                    onBack = backFrom(entry),
                 )
             }
 
-            composable(Routes.SETTINGS) {
+            composable(Routes.SETTINGS) { entry ->
                 SettingsScreen(
                     app = app,
-                    onBack = nav::popBackStack,
+                    onBack = backFrom(entry),
                     onClaude = { go(Routes.CLAUDE) },
                     onTimerCheck = { go(Routes.TIMERS) },
                     onTrash = { go(Routes.TRASH) },
                 )
             }
-            composable(Routes.CLAUDE) { ClaudeScreen(app, onBack = nav::popBackStack) }
-            composable(Routes.TIMERS) { TimerCheckScreen(app, onBack = nav::popBackStack) }
-            composable(Routes.TRASH) { TrashScreen(app, onBack = nav::popBackStack) }
+            composable(Routes.CLAUDE) { entry -> ClaudeScreen(app, onBack = backFrom(entry)) }
+            composable(Routes.TIMERS) { entry -> TimerCheckScreen(app, onBack = backFrom(entry)) }
+            composable(Routes.TRASH) { entry -> TrashScreen(app, onBack = backFrom(entry)) }
         }
 
         val here by nav.currentBackStackEntryAsState()
@@ -218,9 +234,9 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
 
 private fun NavBackStackEntry.text(name: String): String = arguments?.getString(name).orEmpty()
 
-/** Whether this page has its own way to stop [timer]. [cooking]: the sessions that are not over. */
+/** Whether this page has its own way to stop [timer]. A cooking that is not over ([cooking]) shows the timers of all dishes. */
 private fun NavBackStackEntry.shows(timer: KitchenTimer, cooking: Set<String>): Boolean = when (destination.route) {
-    Routes.SESSION -> text("trialId") == timer.trialId && timer.trialId in cooking
+    Routes.SESSION -> text("trialId") in cooking
     Routes.TIMERS -> timer.trialId.isEmpty()
     else -> false
 }

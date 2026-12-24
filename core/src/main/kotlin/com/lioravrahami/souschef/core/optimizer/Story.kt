@@ -31,10 +31,22 @@ internal class StoryModel(private val columns: List<Notebook.Column>, scales: Li
     private val top = sides + tastes
     val size = top + 1
 
-    private class Effect(val up: Double, val down: Double, val size: Double, val spread: Double) {
-        val logUp = ln(maxOf(up, NEVER)) - ln(spread)
-        val logDown = ln(maxOf(down, NEVER)) - ln(spread)
-        val logNone = ln(maxOf(1 - up - down, NEVER)) - ln(NO_EFFECT)
+    /**
+     * What a notch may do to a taste: with a chance of [up] or [down] it moves it by about [size], otherwise by practically nothing.
+     * Some movers are much stronger than one would think: water in a dough, or the last minutes in the oven.
+     */
+    private class Effect(up: Double, down: Double, size: Double, spread: Double) {
+        val chances = doubleArrayOf(up * (1 - STRONG), up * STRONG, down * (1 - STRONG), down * STRONG, 1 - up - down)
+        val sizes = doubleArrayOf(size, STRONG_SIZE, -size, -STRONG_SIZE, 0.0)
+        val spreads = doubleArrayOf(spread, STRONG_SPREAD, spread, STRONG_SPREAD, NO_EFFECT)
+        val logs = DoubleArray(WAYS) { ln(maxOf(chances[it], NEVER)) - ln(spreads[it]) }
+
+        fun draw(dice: Dice): Double {
+            var chance = dice.uniform()
+            val z = dice.normal()
+            val way = chances.indices.firstOrNull { chance -= chances[it]; chance < 0 } ?: chances.lastIndex
+            return sizes[way] + spreads[way] * z
+        }
     }
 
     private val effects: List<List<Effect>> = List(tastes) { k -> if (k == hidden) hiddenEffects() else effectsOn(scales[k].id, k) }
@@ -53,6 +65,8 @@ internal class StoryModel(private val columns: List<Notebook.Column>, scales: Li
     private val root = DoubleArray(tastes)
     private val costHigh = DoubleArray(tastes)
     private val costLow = DoubleArray(tastes)
+    private val far = DoubleArray(WAYS)
+    private val logs = DoubleArray(WAYS)
 
     // ---------------------------------------------------------------- before the first run
 
@@ -113,14 +127,7 @@ internal class StoryModel(private val columns: List<Notebook.Column>, scales: Li
             val at = k * block
             story[at] = offset * dice.normal()
             for (j in 0 until width) {
-                val effect = effects[k][j]
-                val chance = dice.uniform()
-                val z = dice.normal()
-                story[at + 1 + j] = when {
-                    chance < effect.up -> effect.size + effect.spread * z
-                    chance < effect.up + effect.down -> -effect.size + effect.spread * z
-                    else -> NO_EFFECT * z
-                }
+                story[at + 1 + j] = effects[k][j].draw(dice)
                 story[at + 1 + width + j] = BEND * dice.normal()
             }
             story[costs + k] = LOG_COST + LOG_COST_SPREAD * dice.normal()
@@ -189,19 +196,22 @@ internal class StoryModel(private val columns: List<Notebook.Column>, scales: Li
             for (j in 0 until width) {
                 val i = at + 1 + j
                 val effect = effects[k][j]
-                val up = (story[i] - effect.size) / effect.spread
-                val down = (story[i] + effect.size) / effect.spread
-                val none = story[i] / NO_EFFECT
-                val logUp = effect.logUp - 0.5 * up * up
-                val logDown = effect.logDown - 0.5 * down * down
-                val logNone = effect.logNone - 0.5 * none * none
-                val most = maxOf(logUp, logDown, logNone)
-                val shareUp = exp(logUp - most)
-                val shareDown = exp(logDown - most)
-                val shareNone = exp(logNone - most)
-                val total = shareUp + shareDown + shareNone
+                var most = Double.NEGATIVE_INFINITY
+                for (way in 0 until WAYS) {
+                    val z = (story[i] - effect.sizes[way]) / effect.spreads[way]
+                    far[way] = z
+                    logs[way] = effect.logs[way] - 0.5 * z * z
+                    if (logs[way] > most) most = logs[way]
+                }
+                var total = 0.0
+                var slope = 0.0
+                for (way in 0 until WAYS) {
+                    val share = exp(logs[way] - most)
+                    total += share
+                    slope += share * far[way] / effect.spreads[way]
+                }
                 log += most + ln(total)
-                slopes[i] -= ((shareUp * up + shareDown * down) / effect.spread + shareNone * none / NO_EFFECT) / total
+                slopes[i] -= slope / total
                 normal(i + width, 0.0, BEND)
             }
             normal(costs + k, LOG_COST, LOG_COST_SPREAD)
@@ -271,6 +281,14 @@ internal class StoryModel(private val columns: List<Notebook.Column>, scales: Li
         private const val DRIVER = 0.8
         private const val DRIVER_SPREAD = 0.35
         private const val NO_EFFECT = 0.1
+
+        /** Up, strongly up, down, strongly down, or nothing. */
+        private const val WAYS = 5
+
+        /** The part of the movers that are strong, and what they do. */
+        private const val STRONG = 0.12
+        private const val STRONG_SIZE = 2.2
+        private const val STRONG_SPREAD = 0.9
         private const val BEND = 0.07
 
         /** Chance that other steps move a taste up (and down). */

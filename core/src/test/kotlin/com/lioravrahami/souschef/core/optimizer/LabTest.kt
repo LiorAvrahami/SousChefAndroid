@@ -111,6 +111,21 @@ class LabTest {
         }
     }
 
+    /** A layered cake has forty amounts and more. Whatever the dice say, there is a next experiment for it. */
+    @Test
+    fun aBigRecipeCanBePlanned() {
+        val steps = List(40) { Step.Text("Add ${(it + 2) * 10}[g] ingredient${'a' + it % 26}${'a' + it / 26}") }
+        val (recipe, versions) = Knobs.sync(
+            Recipe(id = "cake", name = "Cake", createdAt = 0),
+            listOf(RecipeVersion(id = "original", recipeId = "cake", name = "Original", steps = steps, createdAt = 0)),
+        )
+        var cake = RecipeDetails(recipe, versions, emptyList())
+        repeat(6) { i ->
+            cake = cake.cooked("run$i", 6.0 + i % 3, "", emptyMap(), TrialMode.BEST)
+            assertEquals("after ${i + 1} runs", 40, lab.plan(cake)!!.values.size)
+        }
+    }
+
     /** The cook stopped the timer early and loved it. That may be written into the recipe by the cook, not by the app. */
     @Test
     fun lessThanSafeNeverBecomesTheRecipeByItself() {

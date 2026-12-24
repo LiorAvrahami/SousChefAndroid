@@ -8,6 +8,7 @@ import com.lioravrahami.souschef.core.recipe.Amount
 import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.recipe.Safety
+import com.lioravrahami.souschef.core.recipe.SameOven
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.Pantry
 import kotlin.math.abs
@@ -31,21 +32,25 @@ internal class CarryOver(private val details: RecipeDetails, pantry: Pantry) {
         val amounts = RecipeText.amounts(version.steps)
         if (amounts.size != run.values.size || version.id != details.current?.id && amounts.any(::isRuledOut)) return null
         val floors = Safety.floors(version)
+        val allowed = amounts.map { allowed(it, floors[it.index] ?: Double.NEGATIVE_INFINITY) }
+        val leaders = SameOven.leaders(amounts)
         return amounts.map { amount ->
-            val allowed = allowed(amount)
-            asWritten(amount, run.values[amount.index]).coerceIn(maxOf(allowed.start, floors[amount.index] ?: allowed.start), allowed.endInclusive)
+            val used = run.values[amount.index]
+            // What holds for the oven in one place of the text holds for it everywhere.
+            val same = amounts.indices.filter { leaders[it] == leaders[amount.index] && run.values[it] == used }.map(allowed::get)
+            asWritten(amount, used).coerceIn(same.maxOf { it.start }, same.minOf { it.endInclusive })
         }
     }
 
-    /** How far an amount may go without anybody having to be asked. What it is today is always allowed. */
-    private fun allowed(amount: Amount): ClosedFloatingPointRange<Double> {
+    /** How far an amount may go without the cook being asked, and never below its safety [floor]. What it is today is always allowed. */
+    private fun allowed(amount: Amount, floor: Double): ClosedFloatingPointRange<Double> {
         val knob = details.knob(amount.knobId)?.let { Knobs.inUnitOf(amount, it, measures) }
         // What only the app has fixed is a measure for experiments, not a decision: a dinner with more flour may well be the better one.
         if (knob != null && !knob.tuning && knob.decidedBy != DecidedBy.APP) return amount.value..amount.value
         // The limits as the cook reads them.
         val lowest = knob?.min?.let { minOf(snapped(amount, it), amount.value) } ?: Double.NEGATIVE_INFINITY
         val highest = knob?.max?.let { maxOf(snapped(amount, it), amount.value) } ?: Double.POSITIVE_INFINITY
-        return lowest..highest
+        return maxOf(lowest, floor)..highest
     }
 
     /** The timer may have counted 17:12, but a recipe says 17 minutes. */

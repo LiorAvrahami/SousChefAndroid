@@ -42,9 +42,11 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
         fun asWritten(version: RecipeVersion, kind: PlanKind, why: String) =
             ExperimentPlan(version.id, RecipeText.values(version.steps), why, kind, basis = basis)
 
-        fun isTried(version: RecipeVersion) = details.doneTrials.any { it.versionId == version.id }
+        val batches = Batches(details)
+        // A dinner that was forgotten in the oven is nothing to compare with.
+        fun isTried(version: RecipeVersion) = details.doneTrials.any { it.versionId == version.id && it.extra.trust > 0 && batches.isUsual(it) }
         if (!isTried(current)) {
-            val why = if (details.doneTrials.isEmpty()) "First cook it as it is, so that there is something to compare with."
+            val why = if (details.doneTrials.none { it.extra.trust > 0 }) "First cook it as it is, so that there is something to compare with."
             else "The steps have changed, so cook it once as it is. Then there is something to compare with."
             return asWritten(current, PlanKind.BASELINE, why)
         }
@@ -198,7 +200,8 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
             val scale = known.notebook.scales[k]
             Complaint(
                 label = (if (average[0] < 0) scale.lowLabel else scale.highLabel).lowercase(),
-                size = abs(average[0]),
+                // Without an answer on that side it is only a suspicion, and the cook would wonder who said so.
+                size = if (known.notebook.runs.any { it.said[k] * average[0] > 0 }) abs(average[0]) else 0.0,
                 better = abs(average[0]) - abs(average[1]),
                 remedies = changes.filterIndexed { i, _ -> abs(average[2]) - abs(average[3 + i]) >= 0.1 },
             )
@@ -211,6 +214,9 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
             "Against “${complaint.label}”: ${inWords(remedies)}."
         }
         val scores = worlds.expected(listOf(before, idea.at))
+        known.notebook.runsLike(idea.at).lastOrNull()?.let { last ->
+            return "Once more ${inWords(changes)}. That got ${AmountFormatter.number(last.score)} points, and one good dinner can be luck."
+        }
         return when {
             sentences.isEmpty() && scores[1] - scores[0] >= 0.3 -> "${inWords(changes).capitalized()}: that could make it better."
             sentences.isEmpty() -> "To find out what happens with ${inWords(changes)}."
@@ -262,7 +268,7 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
 
     private companion object {
         /** Goes up when the planner changes, so that prepared plans are made again. */
-        const val LAB_VERSION = 2
+        const val LAB_VERSION = 3
         const val SEED = 20261224L
         const val CURVE_POINTS = 25
 

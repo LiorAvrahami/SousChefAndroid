@@ -75,6 +75,8 @@ val Notification.title: String get() = extras.getCharSequence(Notification.EXTRA
 val Notification.text: String get() = extras.getCharSequence(Notification.EXTRA_TEXT).toString()
 val Notification.ringsByItself: Boolean get() = channelId == TimerNotifications.ALARM_LOUD && flags and Notification.FLAG_INSISTENT != 0
 
+val Notification.buttons: List<String> get() = actions.orEmpty().map { it.title.toString() }
+
 /** What pressing the button with this label sends. */
 fun Notification.button(label: String): Intent = actions.single { it.title == label }.actionIntent.sent
 
@@ -90,9 +92,9 @@ fun soundsCanBePlayed(): List<MediaPlayer> {
     return players
 }
 
-/** What the system tells about the sounds that are playing. */
-fun systemHearsAnAlarm(hears: Boolean) =
-    shadowOf(app.getSystemService(AudioManager::class.java)).setActivePlaybackConfigurationsFor(if (hears) listOf(AlarmSound.ATTRIBUTES) else emptyList())
+/** What the system tells about the sounds that are playing, those of notifications included. */
+fun systemHears(alarms: Int) =
+    shadowOf(app.getSystemService(AudioManager::class.java)).setActivePlaybackConfigurationsFor(List(alarms) { AlarmSound.ATTRIBUTES })
 
 /** The alarm sound works on a thread of its own: let it finish, and swell for as long as [ms]. */
 fun letTheAlarmPlay(ms: Long = 0) {

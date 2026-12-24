@@ -48,9 +48,9 @@ class KitchenMishapsTest {
 
     private fun Trial.now() = runBlocking { repository.trial(id) }!!
 
-    /** Starts the timer and stops it after [seconds]. */
-    private fun time(trial: Trial, wait: CookPage.Wait, seconds: Long) = runBlocking {
-        sessions.startWait(trial.id, "Dinner", wait, "")
+    /** Starts the timer and stops it after [seconds]. With [more], the wait was over already. */
+    private fun time(trial: Trial, wait: CookPage.Wait, seconds: Long, more: Int? = null) = runBlocking {
+        sessions.startWait(trial.id, "Dinner", wait, "", more)
         ShadowSystemClock.advanceBy(seconds, TimeUnit.SECONDS)
         timers.sync("test")
         sessions.endWait(trial.id, wait)
@@ -68,6 +68,53 @@ class KitchenMishapsTest {
         assertEquals("the last one was small", 3.0, minutes(), 0.0)
         time(trial, waits.single(), 5)
         assertEquals("pressed by mistake", 3.0, minutes(), 0.0)
+    }
+
+    @Test
+    fun whatIsNotDoneYetGetsMoreTimeAndTheTimesAddUp() {
+        val (trial, waits) = cook("Microwave the rice for 15 minutes")
+        val minutes = { trial.now().values.last() }
+        time(trial, waits.single(), 905)
+        assertEquals(15.0, minutes(), 0.0)
+        time(trial, waits.single(), 185, more = 180)
+        assertEquals("tasted, and put back in", 18.0, minutes(), 0.0)
+        time(trial, waits.single(), 120, more = 180)
+        assertEquals("and once more", 20.0, minutes(), 0.05)
+        assertEquals("what was planned is not forgotten", 15.0, trial.now().plannedValues.last(), 0.0)
+    }
+
+    @Test
+    fun stoppedByAccidentAndGoneOnWith() {
+        val (trial, waits) = cook("Microwave the rice for 15 minutes")
+        time(trial, waits.single(), 480)
+        assertEquals(8.0, trial.now().values.last(), 0.05)
+        time(trial, waits.single(), 425, more = 420)
+        assertEquals("15 minutes in all, as the recipe says", 15.0, trial.now().values.last(), 0.0)
+    }
+
+    /** "15 min, 8.0" and "1:45, 8.5" would make a recipe of 1:45. */
+    @Test
+    fun aTimerEndedLongBeforeWasNotNeeded() {
+        val (trial, waits) = cook("Microwave the rice for 15 minutes")
+        time(trial, waits.single(), 105)
+        assertEquals("the microwave has a clock of its own", 15.0, trial.now().values.last(), 0.0)
+        time(trial, waits.single(), 800, more = 795)
+        assertEquals("but if it was stopped by accident, the times add up", 15.0, trial.now().values.last(), 0.0)
+        time(trial, waits.single(), 300, more = 300)
+        assertEquals(20.0, trial.now().values.last(), 0.1)
+    }
+
+    @Test
+    fun theTimeAnAlarmWasIgnoredCountsIfTheFoodGoesOnCooking() = runBlocking {
+        val (trial, waits) = cook("Microwave the rice for 15 minutes")
+        val timer = sessions.startWait(trial.id, "Dinner", waits.single(), "")
+        ShadowSystemClock.advanceBy(18, TimeUnit.MINUTES)
+        timers.sync("test")
+        timers.extend(timer.id, 60)
+        ShadowSystemClock.advanceBy(61, TimeUnit.SECONDS)
+        timers.sync("test")
+        sessions.endWait(trial.id, waits.single())
+        assertEquals("15 until it rang, 3 that nobody came, 1 more", 19.0, trial.now().values.last(), 0.1)
     }
 
     @Test

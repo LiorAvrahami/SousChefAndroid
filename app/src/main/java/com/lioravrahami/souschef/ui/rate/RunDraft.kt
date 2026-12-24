@@ -107,6 +107,14 @@ data class AmountRow(
 /** A name inside of a sentence. Without the invisible marks a number after a Hebrew name would jump to its other side. */
 internal fun String.isolated() = if (any { it in '\u0590'..'\u08FF' }) "\u2068$this\u2069" else this
 
+/** The same for all Hebrew names in an English sentence that is written already: "You changed קמח: 500 g → 520 g". */
+internal fun String.withNamesIsolated(): String {
+    val first = firstOrNull(Char::isLetter)
+    return if (first == null || first in '\u0590'..'\u08FF') this else replace(HEBREW_NAME) { it.value.isolated() }
+}
+
+private val HEBREW_NAME = Regex("""[\u0590-\u08FF](?:[\u0590-\u08FF'"״׳\- ]*[\u0590-\u08FF])?""")
+
 /**
  * The amounts of a run the way the cook met them: for the whole batch, in steps that can be measured. Values going in and out
  * are for a single batch, like [Trial.values].

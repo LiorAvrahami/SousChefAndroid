@@ -1,5 +1,6 @@
 package com.lioravrahami.souschef.ui.components
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -83,6 +85,10 @@ fun BigButton(
     ) { ButtonContent(text, icon, giant = false) }
 }
 
+/** Whether the phone stands on its side: much width, little height. */
+@Composable
+fun isOnItsSide(): Boolean = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
 /** The giant button of the cooking pages: hit it with an elbow. [detail] is a smaller second line. */
 @Composable
 fun GiantButton(
@@ -99,10 +105,10 @@ fun GiantButton(
         enabled = enabled,
         colors = role.colors(),
         shape = MaterialTheme.shapes.extraLarge,
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = if (isOnItsSide()) 10.dp else 20.dp),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 120.dp),
+            .heightIn(min = if (isOnItsSide()) 88.dp else 120.dp),
     ) { ButtonContent(text, icon, giant = true, detail) }
 }
 

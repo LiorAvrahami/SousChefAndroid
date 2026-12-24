@@ -41,6 +41,11 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
     private val handler = Handler(thread.looper)
 
     @Volatile private var wanted = false
+
+    /** A sound has been set going. Whether the phone lets it out is another question. */
+    @Volatile private var isPlaying = false
+    private var hasRaisedVolume = false
+    private var lowFor = 0L
     private var player: MediaPlayer? = null
     private var beeper: ToneGenerator? = null
     private var volume = 0f
@@ -51,7 +56,9 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
         handler.post {
             if (!wanted) return@post
             attempt("vibrate", ::vibrate)
-            attempt("raise the volume", ::raiseVolume)
+            hasRaisedVolume = false
+            lowFor = 0
+            if (!isAtTheEar) raiseVolumeOnce()
             attempt("quiet other apps") { audio.requestAudioFocus(focus) }
             play(sounds())
         }
@@ -74,8 +81,17 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
         thread.quitSafely()
     }
 
-    /** Whether an alarm is really sounding on this phone right now, according to the system and not to this class. */
-    fun isHeard(): Boolean = audio.activePlaybackConfigurations.any { it.audioAttributes.usage == AudioAttributes.USAGE_ALARM }
+    /**
+     * Whether this sound is really there right now, according to the system and not only to this class. [others]: how many
+     * alarms the app makes in another way; they must not be mistaken for this one.
+     */
+    fun isHeard(others: Int = 0): Boolean =
+        isPlaying && audio.activePlaybackConfigurations.count { it.audioAttributes.usage == AudioAttributes.USAGE_ALARM } > others
+
+    /** During a call Android plays alarms to where the call is: into the ear, unless the phone is on speaker. */
+    @Suppress("DEPRECATION") // Its successor needs a permission to say the same.
+    private val isAtTheEar: Boolean
+        get() = (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION) && !audio.isSpeakerphoneOn
 
     // ---------------------------------------------------------------- sound
 
@@ -111,6 +127,7 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
             volume = FIRST_VOLUME - VOLUME_STEP
             swell.run()
             next.start()
+            isPlaying = true
         } catch (e: Exception) {
             Log.w(TAG, "Could not play $sound", e)
             silence()
@@ -118,26 +135,37 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
         }
     }
 
-    /** Clearly audible from the first moment, full after a few seconds, so that nobody drops the pan. */
+    /**
+     * Clearly audible from the first moment, full after a few seconds, so that nobody drops the pan. During a call it is low first,
+     * long enough to take the phone from the ear, but not for ever: the phone may lie on the table with its speaker on.
+     */
     private val swell = object : Runnable {
         override fun run() {
-            volume = (volume + VOLUME_STEP).coerceAtMost(1f)
-            attempt("set the volume") { player?.setVolume(volume, volume) }
-            if (volume < 1f) handler.postDelayed(this, SWELL_MS)
+            lowFor = if (isAtTheEar) lowFor + LOOK_FOR_CALLS_MS else 0
+            val isLow = lowFor in 1..LOW_IN_CALL_MS
+            if (!isLow) {
+                raiseVolumeOnce()
+                volume = (volume + VOLUME_STEP).coerceAtMost(1f)
+            }
+            val now = if (isLow) VOLUME_IN_CALL else volume
+            attempt("set the volume") { player?.setVolume(now, now) }
+            handler.postDelayed(this, if (now < 1f && !isLow) SWELL_MS else LOOK_FOR_CALLS_MS)
         }
     }
 
     private val beep = object : Runnable {
         override fun run() {
             attempt("beep") {
-                val tones = beeper ?: ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME).also { beeper = it }
-                tones.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, BEEP_MS)
+                val loudness = if (isAtTheEar) (ToneGenerator.MAX_VOLUME * VOLUME_IN_CALL).toInt() else ToneGenerator.MAX_VOLUME
+                val tones = beeper ?: ToneGenerator(AudioManager.STREAM_ALARM, loudness).also { beeper = it }
+                isPlaying = tones.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, BEEP_MS)
             }
             handler.postDelayed(this, 2L * BEEP_MS)
         }
     }
 
     private fun silence() {
+        isPlaying = false
         handler.removeCallbacks(swell)
         handler.removeCallbacks(beep)
         attempt("stop the sound") { player?.release() }
@@ -159,6 +187,13 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
     }
 
     private val loudEnough: Int get() = ceil(audio.getStreamMaxVolume(AudioManager.STREAM_ALARM) * LOUD_ENOUGH).toInt()
+
+    /** Once per alarm: whoever turns it down again while it rings has a reason. */
+    private fun raiseVolumeOnce() {
+        if (hasRaisedVolume) return
+        hasRaisedVolume = true
+        attempt("raise the volume", ::raiseVolume)
+    }
 
     /** Borrows a louder alarm volume. The old one goes to disk, so that it finds its way back even if the app dies meanwhile. */
     private fun raiseVolume() {
@@ -192,6 +227,11 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
         private const val FIRST_VOLUME = 0.4f
         private const val VOLUME_STEP = 0.05f
         private const val SWELL_MS = 350L
+
+        /** What Android's own clock uses during a call. */
+        private const val VOLUME_IN_CALL = 0.125f
+        private const val LOOK_FOR_CALLS_MS = 1_000L
+        private const val LOW_IN_CALL_MS = 15_000L
         private const val BEEP_MS = 500
 
         /** The sound that came with the app (made for it, see res/raw/alarm.ogg). Always there, even before the first unlock. */

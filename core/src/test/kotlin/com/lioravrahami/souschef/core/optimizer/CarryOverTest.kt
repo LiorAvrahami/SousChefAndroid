@@ -64,6 +64,20 @@ class CarryOverTest {
         assertNull(better.fix("flour").change())
     }
 
+    /** The oven is preheated in one step and used in another. If the cook has fixed it in one of them, it is fixed. */
+    @Test
+    fun anOvenHasOneTemperature() {
+        val cake = recipe(Step.Text("Preheat the oven to 180[°C]"), Step.Text("Mix 250[g] flour with 200[g] sugar"), Step.Text("Bake at 180[°C] for 50[min]"))
+        val (preheat, bake) = RecipeText.amounts(cake.current!!.steps).filter { it.unit == "°C" }.map { it.knobId }
+        val better = cake.betterWith(preheat to 200.0, bake to 200.0)
+        assertEquals(mapOf(preheat to 200.0, bake to 200.0), better.change())
+        assertNull(better.fix(bake).change())
+        assertNull(better.fix(preheat).change())
+        fun limited(id: String) = better.withKnob(id) { it.copy(min = 170.0, max = 190.0, decidedBy = DecidedBy.COOK) }
+        assertEquals(mapOf(preheat to 190.0, bake to 190.0), limited(bake).change())
+        assertEquals(mapOf(preheat to 190.0, bake to 190.0), limited(preheat).change())
+    }
+
     @Test
     fun aLockOfTheFirstAppHolds() {
         val rice = recipe(Step.Text("Put 200[g] rice into a bowl"), Step.Text("Add 400[g] water and 3[shakes] of salt", locked = listOf(1)), Step.Wait("Microwave", 900))

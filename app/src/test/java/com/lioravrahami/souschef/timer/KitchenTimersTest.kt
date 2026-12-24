@@ -566,15 +566,25 @@ class KitchenTimersTest {
         assertTrue("counts down by itself", one.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
         assertEquals(clock.wall() + 900_000, one.`when`)
 
-        val eggs = start(420, "Eggs")
+        start(420, "Eggs")
         val two = countdownNotification()!!
         assertEquals("Eggs", two.title)
         assertEquals("2 timers", two.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
         val lines = two.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)!!.map { it.toString() }
         assertEquals(2, lines.size)
         assertTrue(lines[1], lines[1].startsWith("Microwave (Rice): ready at "))
-        assertEquals("the buttons belong to the one in the title", TimerReceiver.uri(eggs.id), two.button("+1 min").data)
-        assertEquals(TimerReceiver.uri(eggs.id), two.button("Stop").data)
+    }
+
+    /** Wet fingers tap twice, and the timer in the title is another one by then. */
+    @Test
+    fun noButtonOfTheCountdownCanHitTheWrongTimer() {
+        val rice = start(900)
+        assertEquals("a running timer is only stopped where the app can ask", listOf("+1 min"), countdownNotification()!!.buttons)
+        assertEquals(TimerReceiver.uri(rice.id), countdownNotification()!!.button("+1 min").data)
+        val eggs = start(420, "Eggs")
+        assertEquals(emptyList<String>(), countdownNotification()!!.buttons)
+        timers.stop(eggs.id)
+        assertEquals(TimerReceiver.uri(rice.id), countdownNotification()!!.button("+1 min").data)
     }
 
     @Test
