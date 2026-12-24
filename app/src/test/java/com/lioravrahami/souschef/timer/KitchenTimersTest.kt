@@ -321,7 +321,7 @@ class KitchenTimersTest {
 
         val note = doneNotification(timer)!!
         assertEquals("Microwave is done!", note.title)
-        assertTrue(note.text, note.text.startsWith("Ready since ") && note.text.endsWith("Then: Fluff it with a fork"))
+        assertTrue(note.text, note.text.startsWith("Ready since ") && note.text.endsWith(". Then: Fluff it with a fork"))
         assertEquals("quietly", TimerNotifications.COUNTDOWN, note.channelId)
         assertNull(note.fullScreenIntent)
         assertTrue("counting up", note.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
