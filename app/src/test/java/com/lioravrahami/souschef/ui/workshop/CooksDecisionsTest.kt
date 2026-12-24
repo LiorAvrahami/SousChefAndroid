@@ -1,6 +1,8 @@
 package com.lioravrahami.souschef.ui.workshop
 
 import com.lioravrahami.souschef.core.chef.DecisionRules
+import com.lioravrahami.souschef.core.chef.Decisions
+import com.lioravrahami.souschef.core.chef.KnobDecision
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.LabChange
 import com.lioravrahami.souschef.core.model.LabNote
@@ -75,6 +77,17 @@ class CooksDecisionsTest {
         assertTrue(undone.knob("salt")!!.tuning)
         assertFalse("only once", notes(undone).single().canUndo)
         assertTrue(notes(undone).single().undone)
+    }
+
+    @Test
+    fun sousChefAndTheTweaksCallAnAmountTheSame() {
+        val decision = Decisions(knobs = listOf(KnobDecision("bake_time", tuning = false, why = "You like the crust.")))
+        val fixed = DecisionRules.apply(bread(), decision, emptySet(), noon + day).details
+        assertEquals("No more changes to: bake time. You like the crust.", notes(fixed).single().text)
+        val tweak = describe(fixed).tweaks(insight = null).last()
+        assertEquals("Bake time", tweak.name)
+        assertEquals("You like the crust.", tweak.reason)
+        assertEquals(DecidedBy.CHEF, tweak.decidedBy)
     }
 
     @Test
@@ -166,7 +179,7 @@ class CooksDecisionsTest {
     fun whatMayBeTweakedComesFirst() {
         val d = bread().allowTweaks("flour", on = false, "Flour", noon).allowTweaks("salt", on = false, "Salt", noon)
         val tweaks = describe(d).tweaks(insight = null)
-        assertEquals(listOf("Water", "Let the dough rise", "Bake temperature", "Bake time", "Flour", "Salt"), tweaks.map { it.name })
+        assertEquals(listOf("Water", "Rise time", "Oven temperature", "Bake time", "Flour", "Salt"), tweaks.map { it.name })
         assertTrue(tweaks.all { it.picture == Picture.None })
         assertEquals("No idea yet.", tweaks[0].story)
         assertEquals("Experiments never change it.", tweaks[4].story)

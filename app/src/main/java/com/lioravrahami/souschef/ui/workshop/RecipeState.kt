@@ -160,7 +160,7 @@ internal data class TweakRange(
 
 /** The picture on the card of an amount. */
 internal sealed interface Picture {
-    /** Too few runs to draw anything. */
+    /** Nothing to draw: no runs yet, or experiments leave the amount alone. */
     data object None : Picture
 
     /** Still being worked out. */

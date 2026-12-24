@@ -145,7 +145,7 @@ internal object WorkshopSamples {
 
     val waterTweak = Tweak(
         water, "Water", waterView, tuning = true, TweakRange(300.0, 620.0, "300 g", "620 g", chosen = true), DecidedBy.CHEF,
-        reason = "You often write that it came out dry.", story = "More water would probably be better: about 450 g to 490 g.",
+        reason = "You often write that it came out dry.", story = "More water would probably be better: about 470 g.",
         Picture.Curve(curve("water", 300.0, 620.0, 470.0, 8.3, 3.1, 0.7, 22.0), 440.0, waterDots.map { (x, y) -> Dot(x, y) }),
     )
     val timeTweak = Tweak(
@@ -172,7 +172,7 @@ internal object WorkshopSamples {
 
     val tweaks = TweaksState(
         wishes = "Less salty if possible. Never change the amount of rice.", chefConnected = true, chefThinking = false,
-        outlook = "I expect about 7.9 now, and 8.6 once every amount is right.",
+        outlook = "I expect your recipe to score about 7.9 as it is, and about 8.4 with better amounts.",
         tweaks = listOf(waterTweak, timeTweak, soupTweak, riceTweak, saltTweak),
     )
 
@@ -209,7 +209,7 @@ internal object WorkshopSamples {
     val challah = RecipeState.Ready(
         "חלה לשבת",
         ExperimentsState(emptyList(), baseline, ChefState(offerClaude = true), emptyList()),
-        TweaksState("", chefConnected = false, chefThinking = false, "After a few runs you will see here what every amount does to the score.", emptyList()),
+        TweaksState("", chefConnected = false, chefThinking = false, "After the first run you will see here what every amount does to the score.", emptyList()),
         WrittenState(
             "v",
             listOf(

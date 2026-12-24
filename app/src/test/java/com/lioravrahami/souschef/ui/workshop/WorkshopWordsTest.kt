@@ -62,47 +62,37 @@ class WorkshopWordsTest {
 
     @Test
     fun aCurveIsPutIntoOneSentence() {
-        assertEquals(Verdict.UNKNOWN, hill(500.0, 3.0, 0.5, 20.0).verdict(400.0, runs = 1))
-        assertEquals(Verdict.MORE, hill(500.0, 3.0, 0.5, 40.0).verdict(400.0, runs = 6))
-        assertEquals(Verdict.LESS, hill(300.0, 3.0, 0.5, 40.0).verdict(400.0, runs = 6))
-        assertEquals(Verdict.RIGHT, hill(410.0, 3.0, 0.5, 30.0).verdict(400.0, runs = 6))
-        assertEquals("flat, and I am sure of it", Verdict.HARDLY_MATTERS, hill(400.0, 0.2, 0.4, 150.0).verdict(400.0, runs = 6))
-        assertEquals("flat because nothing is known", Verdict.UNKNOWN, hill(400.0, 0.2, 1.8, 150.0).verdict(400.0, runs = 6))
-        assertEquals("the best could be anywhere", Verdict.UNKNOWN, hill(420.0, 2.0, 1.5, 160.0).verdict(400.0, runs = 3))
+        assertEquals(Verdict.MORE, hill(500.0, 3.0, 0.5, 150.0).verdict(400.0))
+        assertEquals(Verdict.LESS, hill(300.0, 3.0, 0.5, 40.0).verdict(400.0))
+        assertEquals(Verdict.RIGHT, hill(410.0, 3.0, 0.5, 90.0).verdict(400.0))
+        assertEquals("the best could be anywhere", Verdict.UNKNOWN, hill(410.0, 2.0, 1.5, 160.0).verdict(400.0))
+        assertEquals("flat, and I am sure of it", Verdict.HARDLY_MATTERS, hill(400.0, 0.5, 0.4, 150.0).verdict(400.0))
+        assertEquals("flat because nothing is known", Verdict.UNKNOWN, hill(400.0, 0.5, 1.8, 150.0).verdict(400.0))
+        assertEquals(500.0, hill(500.0, 3.0, 0.5, 40.0).peak, 9.0)
     }
 
     @Test
     fun theSentencesFitWhatIsMeasured() {
-        val more = Verdict.MORE
-        val less = Verdict.LESS
-        assertEquals("More water would probably be better: about 440 g.", more.inWords(water, "about 440 g"))
-        assertEquals("Less water would probably be better: about 350 g.", less.inWords(water, "about 350 g"))
+        fun words(verdict: Verdict, amount: Amount, peak: String) = verdict.inWords(amount, peak).replace('\u00A0', ' ')
+        assertEquals("More water would probably be better: about 440 g.", words(Verdict.MORE, water, "440 g"))
+        assertEquals("Less water would probably be better: about 350 g.", words(Verdict.LESS, water, "350 g"))
         val eggs = water.copy(name = "eggs", unit = "")
-        assertEquals("Fewer eggs would probably be better: about 2.", less.inWords(eggs, "about 2"))
+        assertEquals("Fewer eggs would probably be better: about 2.", words(Verdict.LESS, eggs, "2"))
         val bake = water.copy(name = "bake", unit = "min", kind = AmountKind.TIME)
-        assertEquals("Longer would probably be better: about 25 min.", more.inWords(bake, "about 25 min"))
+        assertEquals("Longer would probably be better: about 25 min.", words(Verdict.MORE, bake, "25 min"))
         val oven = water.copy(name = "oven", unit = "°C", kind = AmountKind.TEMPERATURE)
-        assertEquals("Cooler would probably be better: about 180 °C.", less.inWords(oven, "about 180 °C"))
-        assertEquals("Seems right as it is.", Verdict.RIGHT.inWords(water, ""))
-        assertTrue("a Hebrew name keeps to itself", more.inWords(water.copy(name = "מים"), "about 440 g").contains("\u2068מים\u2069"))
+        assertEquals("Cooler would probably be better: about 180 °C.", words(Verdict.LESS, oven, "180 °C"))
+        assertEquals("Seems right as it is.", words(Verdict.RIGHT, water, ""))
+        assertTrue("a Hebrew name keeps to itself", "\u2068מים\u2069" in words(Verdict.MORE, water.copy(name = "מים"), "440 g"))
     }
 
     @Test
-    fun amountsHaveNames() {
-        assertEquals("Water", water.title())
-        assertEquals("Bake time", water.copy(name = "bake", kind = AmountKind.TIME).title())
-        assertEquals("Let the dough rise", water.copy(name = "Let the dough rise", kind = AmountKind.TIME).title())
-        assertEquals("Oven temperature", water.copy(name = "oven", kind = AmountKind.TEMPERATURE).title())
-        assertEquals("Time in step 3", water.copy(name = "", stepIndex = 2, kind = AmountKind.TIME).title())
-    }
-
-    @Test
-    fun theOutlookSaysWhetherItIsWorthGoingOn() {
+    fun theOutlookSaysWhereTheRecipeStands() {
         fun insight(now: Double, possible: Double) = Insight(9, Estimate(now, 0.5), Estimate(possible, 0.5))
-        assertTrue(outlook(null, runs = 1).startsWith("After a few runs"))
+        assertTrue(outlook(null, runs = 0).startsWith("After the first run"))
         assertTrue(outlook(null, runs = 9).startsWith("I'm working out"))
-        assertEquals("I expect about 7.9 now, and 8.6 once every amount is right.", outlook(insight(7.9, 8.64), runs = 9))
-        assertTrue(outlook(insight(8.5, 8.6), runs = 9).endsWith("little more to give."))
+        assertEquals("I expect your recipe to score about 7.9 as it is, and about 8.6 with better amounts.", outlook(insight(7.9, 8.64), runs = 9))
+        assertEquals("I expect your recipe to score about 8.5 as it is.", outlook(insight(8.5, 8.6), runs = 9))
     }
 
     // ---------------------------------------------------------------- what the cook said

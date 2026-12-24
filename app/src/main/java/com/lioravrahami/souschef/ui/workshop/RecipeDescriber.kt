@@ -120,7 +120,7 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         val learned = insight?.knobs?.firstOrNull { it.knobId == knob.id && it.x.size > 1 && amount.value in it.x.first()..it.x.last() }
         return Tweak(
             amount = amount,
-            name = amount.title(),
+            name = knob.name.replaceFirstChar { it.uppercase() },
             view = formatter.view(amount.value, amount.unit, amount.name),
             tuning = knob.tuning,
             range = range(knob, amount),
@@ -128,12 +128,13 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
             reason = knob.reason.trim(),
             story = when {
                 !knob.tuning -> "Experiments never change it."
-                learned != null -> learned.verdict(amount.value, runs).inWords(amount, between(amount, learned.sweetFrom, learned.sweetTo))
-                insight == null && runs >= ENOUGH_RUNS -> "Let me think …"
+                runs == 0 -> Verdict.UNKNOWN.inWords(amount, "")
+                learned != null -> learned.verdict(amount.value).inWords(amount, inShort(snapped(learned.peak, amount), amount))
+                insight == null -> "Let me think …"
                 else -> Verdict.UNKNOWN.inWords(amount, "")
             },
             picture = when {
-                !knob.tuning || runs < ENOUGH_RUNS -> Picture.None
+                !knob.tuning || runs == 0 -> Picture.None
                 learned != null -> Picture.Curve(learned, amount.value, dots(knob, amount))
                 insight == null -> Picture.Pending
                 else -> Picture.None
@@ -155,12 +156,6 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
             floor = floor,
             floorReason = current?.takeIf { floor != null }?.let { Safety.reason(it, amount.index) },
         )
-    }
-
-    private fun between(amount: Amount, from: Double, to: Double): String {
-        val low = inShort(snapped(from, amount), amount)
-        val high = inShort(snapped(to, amount), amount)
-        return if (low == high) "about $low" else "about $low to $high"
     }
 
     private fun inShort(value: Double, amount: Amount) = formatter.view(value, amount.unit, amount.name).primary

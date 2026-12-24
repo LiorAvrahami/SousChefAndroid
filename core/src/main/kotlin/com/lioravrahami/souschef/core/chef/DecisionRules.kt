@@ -187,7 +187,7 @@ object DecisionRules {
 
         private fun store(old: Knob, new: Knob, amount: Amount?, why: String) {
             brain { b -> b.copy(knobs = b.knobs.map { if (it.id == old.id) new else it }) }
-            val name = old.name.ifBlank { old.id }.let { if (old.kind == AmountKind.INGREDIENT) it else "$it ${if (old.kind == AmountKind.TIME) "time" else "temperature"}" }
+            val name = old.name.ifBlank { old.id }
             val text = when {
                 old.tuning && !new.tuning -> "No more changes to: $name."
                 !old.tuning && new.tuning -> "Experimenting again with: $name."
