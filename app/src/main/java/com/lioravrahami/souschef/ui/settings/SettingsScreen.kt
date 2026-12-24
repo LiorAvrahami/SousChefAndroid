@@ -249,7 +249,7 @@ private fun BoldnessCard(chosen: Boldness, onChoose: (Boldness) -> Unit) {
             val (title, detail) = when (boldness) {
                 Boldness.CAREFUL -> "Careful" to "Small steps. Dinner is always close to what you know."
                 Boldness.BALANCED -> "Balanced" to "A bigger step now and then, when there is much to learn."
-                Boldness.BOLD -> "Bold" to "Big steps. Learns fastest, and sometimes a meal goes wrong."
+                Boldness.BOLD -> "Bold" to "Bigger steps, and more changes at once. Now and then a meal goes wrong."
             }
             OptionRow(title, detail, boldness == chosen, { onChoose(boldness) }, scheme.tertiaryContainer, scheme.onTertiaryContainer)
         }

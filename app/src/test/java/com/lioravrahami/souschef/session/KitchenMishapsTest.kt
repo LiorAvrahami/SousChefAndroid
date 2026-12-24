@@ -92,6 +92,18 @@ class KitchenMishapsTest {
         assertEquals("15 minutes in all, as the recipe says", 15.0, trial.now().values.last(), 0.0)
     }
 
+    /** "15 min, 8.0" and "1:45, 8.5" would make a recipe of 1:45. */
+    @Test
+    fun aTimerEndedLongBeforeWasNotNeeded() {
+        val (trial, waits) = cook("Microwave the rice for 15 minutes")
+        time(trial, waits.single(), 105)
+        assertEquals("the microwave has a clock of its own", 15.0, trial.now().values.last(), 0.0)
+        time(trial, waits.single(), 800, more = 795)
+        assertEquals("but if it was stopped by accident, the times add up", 15.0, trial.now().values.last(), 0.0)
+        time(trial, waits.single(), 300, more = 300)
+        assertEquals(20.0, trial.now().values.last(), 0.1)
+    }
+
     @Test
     fun theTimeAnAlarmWasIgnoredCountsIfTheFoodGoesOnCooking() = runBlocking {
         val (trial, waits) = cook("Microwave the rice for 15 minutes")

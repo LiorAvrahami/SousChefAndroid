@@ -185,6 +185,16 @@ class AlarmSoundTest {
     }
 
     @Test
+    fun aCallOnTheSpeakerIsNoReasonToWhisper() {
+        audio.mode = AudioManager.MODE_IN_CALL
+        @Suppress("DEPRECATION")
+        audio.isSpeakerphoneOn = true
+        ring()
+        letTheAlarmPlay(6_000)
+        assertEquals(1f, shadowOf(players.last()).leftVolume, 0f)
+    }
+
+    @Test
     fun afterTheCallItIsLoudAtOnce() {
         audio.mode = AudioManager.MODE_IN_CALL
         ring()

@@ -41,11 +41,12 @@ internal class Dial(
     private fun measurable(range: ClosedFloatingPointRange<Double>, keep: List<Double>): DoubleArray {
         val found = sortedSetOf<Double>()
         var value = Knobs.snap(range.start, unit, kind)
+        // Four litres of water need no steps of five millilitres.
+        val least = (range.endInclusive - range.start) / (MOST_VALUES - 1)
         while (value <= range.endInclusive + TINY && found.size < MOST_VALUES) {
             if (value >= range.start - TINY) found += value
-            value = Knobs.snap(value + Knobs.resolution(value, unit, kind) * (1 + TINY), unit, kind).let { next ->
-                if (next > value + TINY) next else value + Knobs.resolution(value, unit, kind)
-            }
+            val step = maxOf(Knobs.resolution(value, unit, kind), least)
+            value = Knobs.snap(value + step * (1 + TINY), unit, kind).let { next -> if (next > value + TINY) next else value + step }
         }
         for (extra in keep) {
             if (extra in range.start - TINY..range.endInclusive + TINY && found.none { abs(it - extra) < TINY }) found += extra
@@ -56,13 +57,16 @@ internal class Dial(
 
     companion object {
         private val QUARTER = ln(1.25)
-        private const val LEAST = 1e-3
+
+        /** Less than this part of the start is as good as nothing, however many times it could still be halved. */
+        private const val LEAST = 0.15
         private const val TINY = 1e-9
         private const val MOST_VALUES = 400
 
         /** How far [value] is from [start], in notches. */
         fun notches(kind: AmountKind, unit: String, start: Double, value: Double): Double {
             if (kind == AmountKind.TEMPERATURE) return (value - start) / if (Units.parse(unit) == MeasureUnit.FAHRENHEIT) 18.0 else 10.0
+            if (start <= 0 && value <= 0) return 0.0
             // There is no "a quarter more" of nothing.
             val from = if (start > 0) start else Knobs.resolution(0.0, unit, kind)
             return ln(maxOf(value, from * LEAST) / from) / QUARTER

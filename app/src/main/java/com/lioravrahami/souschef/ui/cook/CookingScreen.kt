@@ -78,6 +78,7 @@ import com.lioravrahami.souschef.ui.components.ConfirmDialog
 import com.lioravrahami.souschef.ui.components.Loading
 import com.lioravrahami.souschef.ui.components.MessagePage
 import com.lioravrahami.souschef.ui.components.SousIcons
+import com.lioravrahami.souschef.ui.components.isOnItsSide
 import com.lioravrahami.souschef.ui.components.rememberTimerFace
 import com.lioravrahami.souschef.ui.theme.SousTheme
 import kotlinx.coroutines.launch
@@ -184,21 +185,26 @@ internal fun CookingSession(
     val content = if (timeIsUp) SousTheme.accents.onAlarm else MaterialTheme.colorScheme.onBackground
     Surface(Modifier.fillMaxSize(), color = background, contentColor = content) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().pullDown { overview = true }) {
-            TopStrip(
-                session, pager.currentPage, readAloud,
-                onOverview = { overview = true },
-                onReadAloud = actions::toggleReadAloud,
-            )
-            TimerStrip(
-                timers = timers.filter { it.id != ownTimer?.id },
-                trialId = trialId,
-                clock = clock,
-                onOpen = { timer ->
-                    if (timer.trialId == trialId) pages.indexOfFirst { it.key == timer.pageKey }.takeIf { it >= 0 }?.let(::goTo)
-                    else if (timer.trialId.isNotEmpty()) actions.open(timer)
-                },
-                onStop = actions::stop,
-            )
+            val others = timers.filter { it.id != ownTimer?.id }
+            // Below each other, or side by side where height is precious.
+            SideBySide(isOnItsSide() && others.isNotEmpty(), first = {
+                TopStrip(
+                    session, pager.currentPage, readAloud,
+                    onOverview = { overview = true },
+                    onReadAloud = actions::toggleReadAloud,
+                )
+            }) {
+                TimerStrip(
+                    timers = others,
+                    trialId = trialId,
+                    clock = clock,
+                    onOpen = { timer ->
+                        if (timer.trialId == trialId) pages.indexOfFirst { it.key == timer.pageKey }.takeIf { it >= 0 }?.let(::goTo)
+                        else if (timer.trialId.isNotEmpty()) actions.open(timer)
+                    },
+                    onStop = actions::stop,
+                )
+            }
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { index ->
                 val next = { goTo(index + 1) }
                 val back = if (index > 0) ({ goTo(index - 1) }) else null
@@ -293,6 +299,19 @@ private fun Modifier.pullDown(action: () -> Unit) = pointerInput(Unit) {
 }
 
 private val PULL = 90.dp
+
+@Composable
+private fun SideBySide(yes: Boolean, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+    if (yes) {
+        Row {
+            Box(Modifier.weight(1f)) { first() }
+            Box(Modifier.weight(1f)) { second() }
+        }
+    } else {
+        first()
+        second()
+    }
+}
 
 /** How far we are, the recipe's name, all steps, read aloud. */
 @Composable

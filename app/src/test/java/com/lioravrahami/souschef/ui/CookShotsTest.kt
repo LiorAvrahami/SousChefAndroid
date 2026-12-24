@@ -213,6 +213,7 @@ class CookShotsTest(private val phone: String, private val qualifiers: String) {
             arrayOf("phone", Shots.PHONE),
             arrayOf("small", Shots.SMALL_PHONE),
             arrayOf("dark", Shots.PHONE_DARK),
+            arrayOf("lying", Shots.LYING_PHONE),
         )
     }
 }

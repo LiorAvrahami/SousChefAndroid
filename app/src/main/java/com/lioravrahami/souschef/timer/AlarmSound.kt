@@ -58,7 +58,7 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
             attempt("vibrate", ::vibrate)
             hasRaisedVolume = false
             lowFor = 0
-            if (!isInCall) raiseVolumeOnce()
+            if (!isAtTheEar) raiseVolumeOnce()
             attempt("quiet other apps") { audio.requestAudioFocus(focus) }
             play(sounds())
         }
@@ -88,9 +88,10 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
     fun isHeard(others: Int = 0): Boolean =
         isPlaying && audio.activePlaybackConfigurations.count { it.audioAttributes.usage == AudioAttributes.USAGE_ALARM } > others
 
-    /** During a call Android plays alarms to where the call is: into the ear. */
-    private val isInCall: Boolean
-        get() = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION
+    /** During a call Android plays alarms to where the call is: into the ear, unless the phone is on speaker. */
+    @Suppress("DEPRECATION") // Its successor needs a permission to say the same.
+    private val isAtTheEar: Boolean
+        get() = (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION) && !audio.isSpeakerphoneOn
 
     // ---------------------------------------------------------------- sound
 
@@ -140,7 +141,7 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
      */
     private val swell = object : Runnable {
         override fun run() {
-            lowFor = if (isInCall) lowFor + LOOK_FOR_CALLS_MS else 0
+            lowFor = if (isAtTheEar) lowFor + LOOK_FOR_CALLS_MS else 0
             val isLow = lowFor in 1..LOW_IN_CALL_MS
             if (!isLow) {
                 raiseVolumeOnce()
@@ -155,7 +156,7 @@ internal class AlarmSound(private val context: Context, private val vault: Timer
     private val beep = object : Runnable {
         override fun run() {
             attempt("beep") {
-                val loudness = if (isInCall) (ToneGenerator.MAX_VOLUME * VOLUME_IN_CALL).toInt() else ToneGenerator.MAX_VOLUME
+                val loudness = if (isAtTheEar) (ToneGenerator.MAX_VOLUME * VOLUME_IN_CALL).toInt() else ToneGenerator.MAX_VOLUME
                 val tones = beeper ?: ToneGenerator(AudioManager.STREAM_ALARM, loudness).also { beeper = it }
                 isPlaying = tones.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, BEEP_MS)
             }

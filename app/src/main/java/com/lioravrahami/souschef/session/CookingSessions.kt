@@ -106,6 +106,9 @@ class CookingSessions(
             if (!finished && ran < maxOf(20, if (timer.isMore) 0 else page.seconds / 10)) return@updateTrial trial
             val before = trial.extra.timed[page.amountIndex]
             val longest = if (timer.isMore) ran + (before ?: page.seconds) else maxOf(ran, before ?: 0)
+            // Ended long before: more likely the microwave has a clock of its own than that dinner was ready in a third of the time.
+            // If it was, the cook can say so when rating.
+            if (!finished && longest < page.seconds / 2) return@updateTrial trial.copy(extra = trial.extra.copy(timed = trial.extra.timed + (page.amountIndex to longest)))
             val overrun = if (finished) ((stoppedAt - timer.endWall) / 1000).toInt() else 0
             val asPlanned = abs(longest - page.seconds) <= maxOf(15, page.seconds / 33)
             val planned = trial.plannedValues

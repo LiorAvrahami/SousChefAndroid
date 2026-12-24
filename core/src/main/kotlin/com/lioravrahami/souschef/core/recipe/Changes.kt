@@ -21,6 +21,8 @@ class Changes(private val formatter: AmountFormatter = AmountFormatter()) {
         val toText: String,
         /** +0.1 = 10 % more; for temperatures the difference in degrees is more telling, see [short]. */
         val relative: Double,
+        /** Everywhere this amount stands in the steps: the oven is preheated and used, but it is one oven. */
+        val places: List<Int> = listOf(amount.index),
     ) {
         /** "water 420 → 440 g" with the full forms: "water: 420 g → 440 g". */
         val text: String get() = "$name: $fromText → $toText"
@@ -35,10 +37,15 @@ class Changes(private val formatter: AmountFormatter = AmountFormatter()) {
     fun between(steps: List<Step>, from: List<Double>?, to: List<Double>): List<Change> {
         val amounts = RecipeText.amounts(steps)
         if (to.size != amounts.size || from != null && from.size != amounts.size) return emptyList()
-        return amounts.mapNotNull { amount ->
+        val changes = amounts.mapNotNull { amount ->
             val before = RecipeText.usable(from?.get(amount.index) ?: amount.value, amount.value)
             val after = RecipeText.usable(to[amount.index], amount.value)
             if (isSame(amount, before, after)) null else change(amount, before, after)
+        }
+        val leaders = SameOven.leaders(amounts)
+        return changes.groupBy { Triple(leaders[it.amount.index], it.from, it.to) }.values.map { same ->
+            if (same.size == 1) same[0]
+            else same[0].copy(places = same.map { it.amount.index }).also { it.shortText = same[0].shortText }
         }
     }
 

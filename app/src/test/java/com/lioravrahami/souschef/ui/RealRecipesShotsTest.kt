@@ -161,6 +161,7 @@ class RealRecipesShotsTest(private val phone: String, private val qualifiers: St
             arrayOf<Any>("s23", "w360dp-h732dp-xhdpi", 1f),
             arrayOf<Any>("pixel", "w411dp-h860dp-xhdpi", 1f),
             arrayOf<Any>("s23large", "w360dp-h732dp-xhdpi", 1.3f),
+            arrayOf<Any>("lying", "w732dp-h336dp-land-xhdpi", 1f),
         )
     }
 }

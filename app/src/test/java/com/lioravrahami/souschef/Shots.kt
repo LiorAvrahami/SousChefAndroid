@@ -17,6 +17,9 @@ object Shots {
     const val SMALL_PHONE = "w360dp-h640dp-xhdpi"
     const val PHONE_DARK = "w411dp-h914dp-night-xhdpi"
 
+    /** Leaning against the kitchen wall. */
+    const val LYING_PHONE = "w740dp-h360dp-land-xhdpi"
+
     fun save(rule: AndroidComposeTestRule<*, *>, name: String) {
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/shots/$name.png")

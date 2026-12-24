@@ -25,14 +25,17 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         val reach: Double,
         /** What it is worth to end an argument between the worlds, compared with an expected improvement of the recipe. */
         val curiosity: Double,
-        /** A change that nobody can taste is a wasted dinner: the least distance from the recipe, in notches. */
+        /** A change that nobody can taste is a wasted dinner: the least distance from the recipe, in notches ... */
         val noticeable: Double = 0.5,
+        /** ... and the least change of a single amount. "Rise for 59 minutes instead of an hour" is only one more thing to watch. */
+        val leastChange: Double = 0.25,
     ) {
         companion object {
             fun of(boldness: Boldness) = when (boldness) {
                 Boldness.CAREFUL -> Manners(riskAllowed = 0.02, riskPrice = 1.0, appetite = 1.0, mostChanges = 3, reach = 0.8, curiosity = 0.3)
                 Boldness.BALANCED -> Manners(riskAllowed = 0.05, riskPrice = 0.3, appetite = 0.5, mostChanges = 4, reach = 1.5, curiosity = 0.5)
-                Boldness.BOLD -> Manners(riskAllowed = 0.15, riskPrice = 0.15, appetite = 0.05, mostChanges = 5, reach = 3.0, curiosity = 1.0)
+                // Even bigger steps teach less: most of them end in a dinner that only says "too far".
+                Boldness.BOLD -> Manners(riskAllowed = 0.1, riskPrice = 0.3, appetite = 0.3, mostChanges = 5, reach = 2.2, curiosity = 0.7)
             }
         }
     }
@@ -40,7 +43,11 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
     /** One way to cook a version: for every amount, which of its measurable values. */
     class Idea(val sheet: Notebook.Sheet, private val choice: IntArray, val at: DoubleArray) {
         val values: List<Double>
-            get() = choice.indices.map { i -> sheet.dials[i].values[choice[i]].let { if (abs(it - sheet.now[i]) < 1e-9) sheet.now[i] else it } }
+            get() = choice.indices.map { i ->
+                val leader = sheet.leader[i]
+                val now = sheet.now[i]
+                if (!sheet.free[leader]) now else sheet.dials[leader].values[choice[leader]].let { if (abs(it - now) < 1e-9) now else it }
+            }
 
         fun with(amount: Int, value: Int, board: Board): Idea = board.idea(choice.copyOf().also { it[amount] = value })
         fun choiceOf(amount: Int): Int = choice[amount]
@@ -76,8 +83,18 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
             minOf(inReach.first(), maxOf(start[amount] - 1, 0))..maxOf(inReach.last(), minOf(start[amount] + 1, notches.lastIndex))
         }
 
-        /** [idea], but no amount further from the usual one than good manners allow. */
-        fun tame(idea: Idea): Idea = idea(IntArray(start.size) { near[it]?.let { range -> idea.choiceOf(it).coerceIn(range) } ?: start[it] })
+        /** [idea], but no amount further from the usual one than good manners allow, and none changed so little that nobody tastes it. */
+        fun tame(idea: Idea): Idea = idea(IntArray(start.size) { amount ->
+            val choice = near[amount]?.let { range -> idea.choiceOf(amount).coerceIn(range) } ?: start[amount]
+            if (isTooSmall(amount, choice)) start[amount] else choice
+        })
+
+        /** A narrow range may not allow for more; then even a small change is one. */
+        private fun isTooSmall(amount: Int, choice: Int): Boolean {
+            val notches = sheet.dials[amount].notches
+            fun change(to: Int) = abs(notches[to] - notches[start[amount]])
+            return change(choice) < manners.leastChange && maxOf(change(0), change(notches.lastIndex)) >= manners.leastChange
+        }
 
         /** Every value of an amount, thinned out to steps that make a difference. */
         fun steps(amount: Int, apart: Double): List<Int> {
@@ -145,12 +162,17 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
     fun next(): Choice? = ranking().firstOrNull()?.run { Choice(idea, expected, spread) }
 
     private fun ranking(): List<Verdict> {
-        val ideas = boards.flatMap(::ideas).distinct()
+        val all = boards.flatMap(::ideas).distinct()
+        val ideas = all.filter(::isWorthADinner).ifEmpty { all }
         if (ideas.isEmpty()) return emptyList()
         // A closer look around the most promising ones, and whether they get by with fewer changes.
         val finalists = judge(ideas, OUTCOMES).take(FINALISTS).map { it.idea }
-        return judge((finalists + finalists.flatMap(::variations)).distinct(), OUTCOMES_FOR_FINALISTS)
+        return judge((finalists + finalists.flatMap(::variations).filter(::isWorthADinner)).distinct(), OUTCOMES_FOR_FINALISTS)
     }
+
+    /** A second time can confirm a surprise, a third time tells nothing. Nor does "even less water" where less was too dry already. */
+    private fun isWorthADinner(idea: Idea): Boolean =
+        notebook.runsLike(idea.at).size < 2 && notebook.between.all { (column, range) -> idea.at[column] in range.start - ROUNDING..range.endInclusive + ROUNDING }
 
     private fun ideas(board: Board): List<Idea> {
         val free = board.turnable.size
@@ -167,14 +189,12 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         val single = board.turnable.flatMap { amount -> board.steps(amount, 0.85).map { board.usual.with(amount, it, board) } }
         // Something that went well may deserve a second try before it becomes the recipe.
         val again = notebook.runs.filter { it.trial.versionId == board.sheet.version.id }.mapNotNull { run ->
-            board.closest(DoubleArray(free) { run.at[board.columns[it]] }).takeIf { near(it.at, run.at) }
+            board.closest(DoubleArray(free) { run.at[board.columns[it]] }).takeIf { run in notebook.runsLike(it.at) }
         }
         val all = ((remedies + random + single).map(board::tame) + again).filter { board.changes(it) in 1..most }
         // Narrow ranges may not allow for more than a small change.
         return all.filter(board::isNoticeable).ifEmpty { all }
     }
-
-    private fun near(a: DoubleArray, b: DoubleArray) = a.indices.all { abs(a[it] - b[it]) < 0.15 }
 
     private fun variations(idea: Idea): List<Idea> {
         val board = boards.first { it.sheet === idea.sheet }
@@ -324,6 +344,7 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         private const val OUTCOMES_FOR_FINALISTS = 40
         private const val CLIMBS = 12
         private const val ENOUGH = 1e-3
+        private const val ROUNDING = 1e-6
 
         /** The value a standard normal variable stays below with probability [p]. By bisection; asked for a dozen times. */
         internal fun normalQuantile(p: Double): Double {
