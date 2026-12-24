@@ -1,72 +1,161 @@
 package com.lioravrahami.souschef.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/*
+ * The look comes from the original SousChef web app: periwinkle on lavender, soft cards with big round
+ * corners. Two accents have a fixed meaning everywhere: teal = experiment, amber = a timer is running.
+ */
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFFB4532A),
+    primary = Color(0xFF4A47A3),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFFDBCF),
-    onPrimaryContainer = Color(0xFF3A0B00),
-    secondary = Color(0xFF5F6B3A),
+    primaryContainer = Color(0xFFDDDCFF),
+    onPrimaryContainer = Color(0xFF17144F),
+    secondary = Color(0xFF5B5D80),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE2EFB3),
-    onSecondaryContainer = Color(0xFF1B2000),
-    tertiary = Color(0xFF8A5A00),
+    secondaryContainer = Color(0xFFE3E3FA),
+    onSecondaryContainer = Color(0xFF1B1C36),
+    tertiary = Color(0xFF00695E),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFFDEA6),
-    onTertiaryContainer = Color(0xFF2C1A00),
-    error = Color(0xFFBA1A1A),
+    tertiaryContainer = Color(0xFFC5F1E7),
+    onTertiaryContainer = Color(0xFF00201B),
+    error = Color(0xFFB3261E),
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
+    errorContainer = Color(0xFFFFDAD5),
     onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFFFF8F3),
-    onBackground = Color(0xFF221A15),
-    surface = Color(0xFFFFF8F3),
-    onSurface = Color(0xFF221A15),
-    surfaceVariant = Color(0xFFF4DED5),
-    onSurfaceVariant = Color(0xFF53433D),
-    outline = Color(0xFF85736C),
+    background = Color(0xFFF5F4FF),
+    onBackground = Color(0xFF1A1A2B),
+    surface = Color(0xFFF5F4FF),
+    onSurface = Color(0xFF1A1A2B),
+    surfaceVariant = Color(0xFFE6E5F8),
+    onSurfaceVariant = Color(0xFF47475F),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFECEBFC),
+    surfaceContainerHigh = Color(0xFFE6E5F8),
+    surfaceContainerHighest = Color(0xFFDFDEF3),
+    outline = Color(0xFF77768F),
+    outlineVariant = Color(0xFFC7C6DC),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFFFB59B),
-    onPrimary = Color(0xFF5E1A00),
-    primaryContainer = Color(0xFF862F0E),
-    onPrimaryContainer = Color(0xFFFFDBCF),
-    secondary = Color(0xFFC6D399),
-    onSecondary = Color(0xFF30380E),
-    secondaryContainer = Color(0xFF474F24),
-    onSecondaryContainer = Color(0xFFE2EFB3),
-    tertiary = Color(0xFFF8BD4D),
-    onTertiary = Color(0xFF492D00),
-    tertiaryContainer = Color(0xFF684200),
-    onTertiaryContainer = Color(0xFFFFDEA6),
+    primary = Color(0xFFC1BFFF),
+    onPrimary = Color(0xFF232069),
+    primaryContainer = Color(0xFF3A3783),
+    onPrimaryContainer = Color(0xFFE2E0FF),
+    secondary = Color(0xFFC5C5E8),
+    onSecondary = Color(0xFF2D2E4C),
+    secondaryContainer = Color(0xFF343554),
+    onSecondaryContainer = Color(0xFFE3E3FA),
+    tertiary = Color(0xFF7FD8C9),
+    onTertiary = Color(0xFF00382F),
+    tertiaryContainer = Color(0xFF0B4A41),
+    onTertiaryContainer = Color(0xFFC5F1E7),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF1A110D),
-    onBackground = Color(0xFFF0DFD8),
-    surface = Color(0xFF1A110D),
-    onSurface = Color(0xFFF0DFD8),
-    surfaceVariant = Color(0xFF53433D),
-    onSurfaceVariant = Color(0xFFD8C2B9),
-    outline = Color(0xFFA08D85),
+    errorContainer = Color(0xFF8C1D18),
+    onErrorContainer = Color(0xFFFFDAD5),
+    background = Color(0xFF12121D),
+    onBackground = Color(0xFFE6E5F5),
+    surface = Color(0xFF12121D),
+    onSurface = Color(0xFFE6E5F5),
+    surfaceVariant = Color(0xFF2C2C3F),
+    onSurfaceVariant = Color(0xFFC9C8DE),
+    surfaceContainerLowest = Color(0xFF0D0D16),
+    surfaceContainerLow = Color(0xFF1C1C2A),
+    surfaceContainer = Color(0xFF20202F),
+    surfaceContainerHigh = Color(0xFF2A2A3B),
+    surfaceContainerHighest = Color(0xFF353547),
+    outline = Color(0xFF9190A8),
+    outlineVariant = Color(0xFF45455A),
+)
+
+/** Colours with a meaning of their own, beyond Material's roles. */
+@Immutable
+data class Accents(
+    /** Timers: running, and the big "time's up". */
+    val timer: Color,
+    val onTimer: Color,
+    val timerContainer: Color,
+    val onTimerContainer: Color,
+    /** Scores from bad to great. */
+    val poor: Color,
+    val fair: Color,
+    val good: Color,
+) {
+    /** The colour of a 0..10 score. */
+    fun score(score: Double): Color = when {
+        score >= 8.0 -> good
+        score >= 5.5 -> fair
+        else -> poor
+    }
+}
+
+private val LightAccents = Accents(
+    timer = Color(0xFFA84300),
+    onTimer = Color(0xFFFFFFFF),
+    timerContainer = Color(0xFFFFE3CC),
+    onTimerContainer = Color(0xFF341100),
+    poor = Color(0xFFB3261E),
+    fair = Color(0xFF8A5A00),
+    good = Color(0xFF1E7A34),
+)
+
+private val DarkAccents = Accents(
+    timer = Color(0xFFFFB787),
+    onTimer = Color(0xFF4F2000),
+    timerContainer = Color(0xFF6A3208),
+    onTimerContainer = Color(0xFFFFE3CC),
+    poor = Color(0xFFFFB4AB),
+    fair = Color(0xFFF3C15A),
+    good = Color(0xFF8BD99A),
+)
+
+private val LocalAccents = staticCompositionLocalOf { LightAccents }
+
+/** `SousTheme.accents.timer` next to `MaterialTheme.colorScheme.primary`. */
+object SousTheme {
+    val accents: Accents
+        @Composable get() = LocalAccents.current
+}
+
+private val SousShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp),
 )
 
 @Composable
-fun SousChefTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit,
-) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        typography = SousChefTypography,
-        content = content,
-    )
+fun SousChefTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalAccents provides if (darkTheme) DarkAccents else LightAccents) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColors else LightColors,
+            typography = SousChefTypography,
+            shapes = SousShapes,
+            content = content,
+        )
+    }
+}
+
+/** Distances. Cooking pages use [xl] and up: everything there must breathe. */
+object Space {
+    val s = 8.dp
+    val m = 12.dp
+    val l = 16.dp
+    val xl = 24.dp
+    val xxl = 32.dp
 }

@@ -1,0 +1,57 @@
+# How Sous Chef works
+
+Sous Chef has two modes, the two tabs at the bottom.
+
+**Cook.** Tap a recipe and it starts: get everything ready, then one big page per thing to do. If something has to wait, the
+app is the timer. Amounts are always shown in grams and in cups. The flask on a recipe starts an *experiment* instead: the same
+recipe with a few amounts or times deliberately changed.
+
+**Workshop.** Write and edit recipes, look at past runs with their scores and comments, see what is being tweaked and why, and decide
+what must never change.
+
+## Words
+
+| Word | Meaning |
+| --- | --- |
+| Recipe | Has one or more *versions*, an owner's *wishes*, and a *brain* (everything the app has worked out about it). |
+| Version | A list of steps. Another order or other ingredients make another version. Its numbers are always the best known ones; `original` keeps what was first written. |
+| Amount | A number in a step: `Add 1.75[cups] of water`. Typing "1.75 cups" is enough, the brackets are added. |
+| Knob | The lasting identity of an amount across versions ("water", "bake_time"). Being tweaked or fixed, with a range. |
+| Run | One cooking, with the amounts really used, a score, taste answers and a comment. Called `Trial` in code. |
+| Lab note | One line in the notebook of a recipe: a decision of Sous Chef or the app, with an undo. |
+
+## The hybrid loop
+
+The optimizer does the numbers, Claude does the understanding. After every rated run (`Laboratory`):
+
+1. If the run is believed to be better than the current recipe, its amounts become the recipe (undo in the notebook).
+2. The optimizer (`Lab`) plans the next experiment. Every evaluation is a real meal, so it treats evaluations as infinitely expensive
+   and computation as cheap: a fully Bayesian model, and the experiment with the highest long-term value that is still good to eat.
+3. Claude gets one question: the recipe, all runs, the new comment, the draft of the next experiment. It answers with *decisions* only: how to read
+   the comment, what to stop or start tweaking, how far a knob may go, which run to ignore, a structural idea.
+4. Every decision is checked in code (`DecisionRules`). What the cook decided is never changed. Food safety floors (`Safety`) cannot be loosened.
+   Then the optimizer plans again within the new limits.
+
+Without a connected AI, step 3 is skipped and everything else still works. How Claude is connected: [brain/README.md](../brain/README.md).
+
+## Timers
+
+A started timer has to ring. Several independent paths lead to the alarm, any one of them is enough, and the first one wins:
+
+1. an alarm-clock alarm (`setAlarmClock`), which even deep sleep respects;
+2. a second exact alarm on the phone's monotonic clock, shortly after the first;
+3. a foreground service that counts along and keeps the processor awake near the end;
+4. a check whenever the app starts, the phone boots, or the clock changes.
+
+Timers are stored where they can be read before the phone is unlocked. *Settings → Timer check* shows everything on the phone that
+could keep an alarm from being heard, and how punctual the last alarms were.
+
+## Code
+
+- `core/`: plain Kotlin, no Android, fast tests. `model`, `units` (grams, cups, ingredient weights), `recipe` (text, knobs, cook plan, safety),
+  `optimizer`, `chef` (questions, decisions, messengers, the loop), `timer`, `backup`.
+- `app/`: Android. `data` (Room, settings), `timer`, `session`, `brain`, `ui`.
+- `brain/`: what Claude runs to hand its answer back.
+
+`./gradlew :core:test` runs the brain's tests in seconds. `./gradlew :app:testDebugUnitTest` also draws every screen to
+`app/build/shots`. `.github/workflows` builds the signed app and runs the timer tests on an emulator, including forced deep sleep.

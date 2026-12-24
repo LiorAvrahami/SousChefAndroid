@@ -1,0 +1,231 @@
+package com.lioravrahami.souschef.data
+
+import androidx.room.withTransaction
+import com.lioravrahami.souschef.core.backup.BackupFile
+import com.lioravrahami.souschef.core.backup.ExistingData
+import com.lioravrahami.souschef.core.backup.ImportPlan
+import com.lioravrahami.souschef.core.chef.Errand
+import com.lioravrahami.souschef.core.chef.LabStore
+import com.lioravrahami.souschef.core.chef.WeightEstimate
+import com.lioravrahami.souschef.core.model.Recipe
+import com.lioravrahami.souschef.core.model.RecipeDetails
+import com.lioravrahami.souschef.core.model.RecipeSummary
+import com.lioravrahami.souschef.core.model.RecipeVersion
+import com.lioravrahami.souschef.core.model.Step
+import com.lioravrahami.souschef.core.model.Trial
+import com.lioravrahami.souschef.core.model.TrialMode
+import com.lioravrahami.souschef.core.model.TrialStatus
+import com.lioravrahami.souschef.core.recipe.Knobs
+import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.core.units.IngredientFact
+import com.lioravrahami.souschef.core.units.Pantry
+import com.lioravrahami.souschef.data.db.AppDatabase
+import com.lioravrahami.souschef.data.db.toRow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+
+/** Single entry point for everything stored on the phone. */
+class RecipeRepository(private val db: AppDatabase) : LabStore {
+    private val dao = db.dao()
+
+    // ---------------------------------------------------------------- watching
+
+    /** All recipes outside the trash, most recently used first. */
+    val summaries: Flow<List<RecipeSummary>> =
+        combine(dao.observeRecipes(), dao.observeRatedRuns()) { recipes, runs ->
+            val byRecipe = runs.groupBy { it.recipeId }
+            recipes.map { row ->
+                val done = byRecipe[row.id].orEmpty()
+                val scores = done.mapNotNull { it.overallScore }
+                RecipeSummary(
+                    recipe = row.toModel(),
+                    runCount = done.size,
+                    experimentCount = done.count { it.mode == TrialMode.EXPLORE.name || it.mode == TrialMode.AI.name },
+                    bestScore = scores.maxOrNull(),
+                    lastCookedAt = done.lastOrNull()?.cookedAt,
+                    scores = scores,
+                )
+            }
+        }
+
+    val trash: Flow<List<Recipe>> = dao.observeTrash().map { rows -> rows.map { it.toModel() } }
+
+    /** Cooking sessions that are not over: still cooking, or cooked but not rated yet (`finishedAt` set). */
+    val openTrials: Flow<List<Trial>> = dao.observeOpenTrials().map { rows -> rows.map { it.toModel() } }
+
+    val ingredients: Flow<List<IngredientFact>> = dao.observeIngredients().map { rows -> rows.map { it.toModel() } }
+
+    /** Questions Sous Chef is thinking about right now. */
+    val openErrands: Flow<List<Errand>> = dao.observeErrands().map { rows -> rows.map { it.toModel() } }
+
+    fun observe(recipeId: String): Flow<RecipeDetails?> = combine(
+        dao.observeRecipe(recipeId), dao.observeVersions(recipeId), dao.observeTrials(recipeId), dao.observeNotes(recipeId),
+    ) { recipe, versions, trials, notes ->
+        recipe?.let { r ->
+            RecipeDetails(r.toModel(), versions.map { it.toModel() }, trials.map { it.toModel() }, notes.map { it.toModel() })
+        }
+    }
+
+    fun observeTrial(id: String): Flow<Trial?> = dao.observeTrial(id).map { it?.toModel() }
+
+    suspend fun trial(id: String): Trial? = dao.trial(id)?.toModel()
+
+    /** Built-in weights plus everything the cook or Sous Chef has added. */
+    suspend fun pantry(): Pantry = Pantry(dao.ingredients().map { it.toModel() })
+
+    // ---------------------------------------------------------------- the laboratory's view
+
+    override suspend fun details(recipeId: String): RecipeDetails? {
+        val recipe = dao.recipe(recipeId) ?: return null
+        return RecipeDetails(
+            recipe.toModel(),
+            dao.versions(recipeId).map { it.toModel() },
+            dao.trials(recipeId).map { it.toModel() },
+            dao.notes(recipeId).map { it.toModel() },
+        )
+    }
+
+    override suspend fun unread(): List<String> = dao.allRecipes()
+        .filter { it.deletedAt == null }
+        .mapNotNull { details(it.id) }
+        .filter { d -> d.doneTrials.any { it.extra.readAt == null } || d.brain.studied == null }
+        .map { it.recipe.id }
+
+    /**
+     * Reads the recipe, applies [change] and writes what is different, all in one transaction. Nothing is ever
+     * deleted here: versions, runs and notes missing from the result simply stay as they are.
+     */
+    override suspend fun update(recipeId: String, change: (RecipeDetails) -> RecipeDetails): RecipeDetails? =
+        db.withTransaction {
+            val old = details(recipeId) ?: return@withTransaction null
+            val new = change(old)
+            if (new == old) return@withTransaction old
+            val recipe = if (new.recipe == old.recipe) new.recipe else new.recipe.copy(updatedAt = System.currentTimeMillis())
+            if (recipe != old.recipe) dao.putRecipes(listOf(recipe.toRow()))
+            dao.putVersions((new.versions - old.versions.toSet()).map { it.toRow() })
+            dao.putTrials((new.trials - old.trials.toSet()).map { it.toRow() })
+            dao.putNotes((new.labNotes - old.labNotes.toSet()).map { it.toRow() })
+            new.copy(recipe = recipe)
+        }
+
+    override suspend fun remember(weights: List<WeightEstimate>) = db.withTransaction {
+        // What the cook has weighed is never replaced by an estimate.
+        val own = dao.ingredients().filter { it.measured }.mapTo(HashSet()) { it.name }
+        dao.putIngredients(
+            weights.map { w ->
+                IngredientFact(w.ingredient.trim().lowercase(), w.gramsPerCup?.div(CHART_CUP_ML), w.gramsPerPiece)
+            }.filter { it.name.isNotEmpty() && it.name !in own }.map { it.toRow() },
+        )
+    }
+
+    override suspend fun errands(): List<Errand> = dao.errands().map { it.toModel() }
+    override suspend fun saveErrand(errand: Errand) = dao.putErrand(errand.toRow())
+    override suspend fun removeErrand(errandId: String) = dao.deleteErrand(errandId)
+
+    // ---------------------------------------------------------------- recipes
+
+    /** Creates a recipe with its first version. */
+    suspend fun create(name: String, steps: List<Step>, notes: String = "", wishes: String = ""): Recipe {
+        val recipe = Recipe(name = name.trim(), notes = notes.trim(), wishes = wishes.trim())
+        val version = RecipeVersion(recipeId = recipe.id, name = "Original", steps = steps)
+        val (r, vs) = Knobs.sync(recipe, listOf(version), pantry())
+        db.withTransaction {
+            dao.putRecipes(listOf(r.toRow()))
+            dao.putVersions(vs.map { it.toRow() })
+        }
+        return r
+    }
+
+    /** Brings recipes from the old app into today's shape. Returns the ids of those that needed it. */
+    suspend fun tidyUp(): List<String> {
+        val pantry = pantry()
+        return dao.allRecipes().filter { it.currentVersionId == null }.mapNotNull { row ->
+            update(row.id) { d ->
+                val (recipe, versions) = Knobs.sync(d.recipe, d.versions, pantry)
+                d.copy(recipe = recipe, versions = versions)
+            }?.takeIf { it.recipe.currentVersionId != null }?.recipe?.id
+        }
+    }
+
+    suspend fun moveToTrash(recipeId: String) = setDeleted(recipeId, System.currentTimeMillis())
+
+    suspend fun restore(recipeId: String) = setDeleted(recipeId, null)
+
+    private suspend fun setDeleted(recipeId: String, at: Long?) {
+        update(recipeId) { it.copy(recipe = it.recipe.copy(deletedAt = at)) }
+    }
+
+    /** Deletes a recipe for good, with everything that belongs to it. */
+    suspend fun deleteForever(recipeId: String) = db.withTransaction {
+        dao.deleteNotes(recipeId)
+        dao.deleteTrials(recipeId)
+        dao.deleteVersions(recipeId)
+        dao.deleteRecipe(recipeId)
+    }
+
+    // ---------------------------------------------------------------- runs
+
+    suspend fun saveTrial(trial: Trial) = db.withTransaction {
+        dao.putTrials(listOf(trial.toRow()))
+        if (trial.status == TrialStatus.DONE) {
+            dao.recipe(trial.recipeId)?.let { dao.putRecipes(listOf(it.copy(updatedAt = System.currentTimeMillis()))) }
+        }
+    }
+
+    /** Reads a run fresh, applies [change] and stores it. Null when the run is gone. */
+    suspend fun updateTrial(id: String, change: (Trial) -> Trial): Trial? = db.withTransaction {
+        val old = dao.trial(id)?.toModel() ?: return@withTransaction null
+        change(old).also { if (it != old) dao.putTrials(listOf(it.toRow())) }
+    }
+
+    suspend fun deleteTrial(id: String) = dao.deleteTrial(id)
+
+    // ---------------------------------------------------------------- ingredient weights
+
+    suspend fun saveIngredient(fact: IngredientFact) =
+        dao.putIngredients(listOf(fact.copy(name = fact.name.trim().lowercase()).toRow()))
+
+    suspend fun forgetIngredient(name: String) = dao.deleteIngredient(name)
+
+    // ---------------------------------------------------------------- backup
+
+    /** Everything (one recipe only when [recipeId] is given), ready to be written to a file. */
+    suspend fun export(recipeId: String? = null): BackupFile = db.withTransaction {
+        BackupFile(
+            exportedAt = System.currentTimeMillis(),
+            recipes = dao.allRecipes().filter { recipeId == null || it.id == recipeId }.map { it.toModel() },
+            versions = dao.allVersions().filter { recipeId == null || it.recipeId == recipeId }.map { it.toModel() },
+            trials = dao.allTrials().filter { recipeId == null || it.recipeId == recipeId }.map { it.toModel() },
+            labNotes = dao.allNotes().filter { recipeId == null || it.recipeId == recipeId }.map { it.toModel() },
+            ingredients = dao.ingredients().map { it.toModel() },
+        )
+    }
+
+    suspend fun existing(): ExistingData = db.withTransaction {
+        ExistingData(
+            recipes = dao.allRecipes().map { it.toModel() },
+            versionIds = dao.allVersions().mapTo(HashSet()) { it.id },
+            trialIds = dao.allTrials().mapTo(HashSet()) { it.id },
+            noteIds = dao.allNotes().mapTo(HashSet()) { it.id },
+            ingredientNames = dao.ingredients().mapTo(HashSet()) { it.name },
+        )
+    }
+
+    /** Adds everything of [plan] in one transaction. */
+    suspend fun add(plan: ImportPlan) = db.withTransaction {
+        dao.putRecipes(plan.recipes.map { it.toRow() })
+        dao.putVersions(plan.versions.map { it.toRow() })
+        dao.putTrials(plan.trials.map { it.toRow() })
+        dao.putNotes(plan.labNotes.map { it.toRow() })
+        dao.putIngredients(plan.ingredients.map { it.toRow() })
+    }
+
+    companion object {
+        /** Weight charts (and the AI's estimates) are per US cup. */
+        const val CHART_CUP_ML = 236.6
+
+        /** The numbers a version is cooked with normally. */
+        fun RecipeVersion.usualValues(): List<Double> = RecipeText.values(steps)
+    }
+}

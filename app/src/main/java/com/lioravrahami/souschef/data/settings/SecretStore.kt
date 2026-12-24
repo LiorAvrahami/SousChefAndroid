@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Small secrets (the OpenRouter API key) encrypted with an AES key that lives in the
+ * Small secrets (tokens and API keys) encrypted with an AES key that lives in the
  * Android Keystore, so the key material never leaves the device's secure hardware.
  */
 class SecretStore(context: Context) {

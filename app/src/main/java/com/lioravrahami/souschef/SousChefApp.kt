@@ -1,8 +1,7 @@
 package com.lioravrahami.souschef
 
 import android.app.Application
-import com.lioravrahami.souschef.domain.timer.Notifications
-import kotlinx.coroutines.Dispatchers
+import androidx.core.os.UserManagerCompat
 import kotlinx.coroutines.launch
 
 class SousChefApp : Application() {
@@ -12,9 +11,14 @@ class SousChefApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        Notifications.ensureChannels(this)
-        // A force-stop or an app update drops AlarmManager alarms; a running wait timer
-        // must get its alarm back (or ring right away if it ended in the meantime).
-        container.appScope.launch(Dispatchers.IO) { container.timerScheduler.ensureScheduled() }
+        // Timers first: if anything is due or its alarm got lost, this puts it right.
+        container.timers.sync("app")
+        // Before the first unlock after a reboot, recipes and settings are still encrypted.
+        if (UserManagerCompat.isUserUnlocked(this)) {
+            container.scope.launch {
+                container.repository.tidyUp().forEach { container.laboratory.afterEdit(it) }
+                container.brain.catchUp()
+            }
+        }
     }
 }

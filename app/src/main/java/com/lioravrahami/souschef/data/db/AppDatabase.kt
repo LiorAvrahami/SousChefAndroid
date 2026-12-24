@@ -1,38 +1,43 @@
 package com.lioravrahami.souschef.data.db
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
+import androidx.room.DeleteColumn
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import androidx.room.TypeConverters
-import com.lioravrahami.souschef.data.model.Recipe
-import com.lioravrahami.souschef.data.model.RecipeVersion
-import com.lioravrahami.souschef.data.model.Trial
+import androidx.room.migration.AutoMigrationSpec
 
 /**
- * The on-device database. Schema history is exported to app/schemas so that any future
- * change ships with a migration. There is deliberately NO destructive-migration fallback:
- * losing the user's recipes is never acceptable.
+ * The on-device database. Every schema version is exported to app/schemas and every change ships with a
+ * migration. There is deliberately NO destructive fallback: losing the cook's recipes is never acceptable.
  */
 @Database(
-    entities = [Recipe::class, RecipeVersion::class, Trial::class],
-    version = 1,
+    entities = [
+        RecipeRow::class, VersionRow::class, TrialRow::class, LabNoteRow::class, IngredientRow::class, ErrandRow::class,
+    ],
+    version = 2,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2, spec = AppDatabase.From1To2::class)],
 )
-@TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
-    abstract fun recipeDao(): RecipeDao
-    abstract fun versionDao(): VersionDao
-    abstract fun trialDao(): TrialDao
+    abstract fun dao(): KitchenDao
+
+    /** Timers left the database: they now live where they can be read right after a reboot. */
+    @DeleteColumn.Entries(
+        DeleteColumn(tableName = "trials", columnName = "timerStepIndex"),
+        DeleteColumn(tableName = "trials", columnName = "timerEndAt"),
+        DeleteColumn(tableName = "trials", columnName = "timerStartedAt"),
+    )
+    class From1To2 : AutoMigrationSpec
 
     companion object {
         const val NAME = "souschef.db"
 
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
-                // TRUNCATE journal keeps the database in a single file, which makes
-                // Android Auto Backup and manual file copies consistent.
-                .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+                // One single file, so that Android's backup always copies a consistent database.
+                .setJournalMode(JournalMode.TRUNCATE)
                 .build()
     }
 }

@@ -50,7 +50,8 @@ data class LabReport(
  */
 class Laboratory(
     private val store: LabStore,
-    private val lab: Lab,
+    /** Asked for anew each time, because the pantry it works with can change. */
+    private val lab: () -> Lab,
     /** Null while no AI is connected. */
     private val messenger: () -> ChefMessenger?,
     private val boldness: () -> Boldness,
