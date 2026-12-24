@@ -20,4 +20,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "SousChef"
+include(":core")
 include(":app")

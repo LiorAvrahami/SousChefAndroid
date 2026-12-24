@@ -1,0 +1,188 @@
+package com.lioravrahami.souschef.core.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** What an amount measures. Decides how it is displayed, scaled and searched. */
+@Serializable
+enum class AmountKind { INGREDIENT, TIME, TEMPERATURE }
+
+/**
+ * One number of a recipe that can be turned: "water", "microwave time", "oven temperature".
+ * Knobs belong to the recipe, not to a version, so what was learned about the water still counts
+ * after the steps were reordered.
+ */
+@Serializable
+data class Knob(
+    /** Short readable id, unique within the recipe and stable forever: "water", "bake_time". */
+    val id: String,
+    val name: String,
+    val kind: AmountKind,
+    /** Unit as written in the recipe, which is also the unit of [min] and [max] ("s" for waits). */
+    val unit: String,
+    /** True = experiments may change it; false = it always stays as in the current recipe. */
+    val tuning: Boolean = true,
+    /** Search range chosen for this knob; null = the default range around the current value. */
+    val min: Double? = null,
+    val max: Double? = null,
+    val decidedBy: DecidedBy = DecidedBy.APP,
+    /** Why it is fixed / why this range, shown to the cook. */
+    val reason: String = "",
+)
+
+/**
+ * "When this knob goes up by one notch (about 25 %, or 10 °C), this taste scale moves by [effect]."
+ * +1 = clearly up, +2 = strongly up, negative = down. Soft prior knowledge for the optimizer.
+ */
+@Serializable
+data class AxisLink(
+    val axisId: String,
+    val knobId: String,
+    val effect: Double,
+    val by: DecidedBy = DecidedBy.APP,
+)
+
+/** A hunch about where the sweet spot of a knob lies, e.g. from the comment "could use more lemon". */
+@Serializable
+data class Belief(
+    val knobId: String,
+    /** -1 = less would be better, +1 = more would be better, 0 = it is right as it is. */
+    val direction: Double,
+    /** 0..1 how sure. */
+    val strength: Double,
+    val reason: String = "",
+    /** The run the hunch comes from; it is relative to the amounts of that run. Null = the current recipe. */
+    val trialId: String? = null,
+)
+
+/** The next experiment, prepared in the background so that starting to cook never has to wait. */
+@Serializable
+data class ExperimentPlan(
+    val versionId: String,
+    /** One value per amount of the version, like [Trial.values]. */
+    val values: List<Double>,
+    /** One or two sentences for the cook: what this experiment tries to find out. */
+    val why: String,
+    val kind: PlanKind = PlanKind.EXPERIMENT,
+    /** Predicted score and its uncertainty (one standard deviation), when the model can tell. */
+    val expected: Double? = null,
+    val spread: Double? = null,
+    val madeAt: Long = System.currentTimeMillis(),
+    /** Identifies the state of the recipe the plan was made for; a plan with another value is stale. */
+    val basis: String = "",
+    /** True when Sous Chef (the AI) has looked at the plan and approved or adjusted it. */
+    val checked: Boolean = false,
+)
+
+@Serializable
+enum class PlanKind {
+    /** The recipe as it is, because there is no rated run to compare with yet. */
+    BASELINE,
+    EXPERIMENT,
+
+    /** The cook (or a comment) asked for exactly this. */
+    REQUESTED,
+
+    /** Everything is fixed, or nothing worth trying is left: just the current recipe. */
+    NOTHING_TO_TRY,
+}
+
+/** Everything the app has worked out about a recipe. Stored as one JSON column, so it can grow freely. */
+@Serializable
+data class Brain(
+    val knobs: List<Knob> = emptyList(),
+    val links: List<AxisLink> = emptyList(),
+    val beliefs: List<Belief> = emptyList(),
+    val next: ExperimentPlan? = null,
+    /** Fingerprint of the steps Sous Chef has already looked at (ranges, links, what not to touch); null = never. */
+    val studied: String? = null,
+)
+
+/**
+ * An entry of the recipe's lab notebook: something Sous Chef or the app decided, in one sentence,
+ * with enough detail to undo it.
+ */
+@Serializable
+data class LabNote(
+    val id: String = newId(),
+    val recipeId: String,
+    /** The run that led to it, if any. */
+    val trialId: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val by: DecidedBy,
+    val text: String,
+    /** The change behind the note; null for a plain remark. */
+    val change: LabChange? = null,
+    val undone: Boolean = false,
+)
+
+/** A reversible change. Each one carries what was there before. */
+@Serializable
+sealed class LabChange {
+    /** Fixed / released a knob or changed its range. */
+    @Serializable
+    @SerialName("knob")
+    data class KnobChanged(val before: Knob, val after: Knob) : LabChange()
+
+    /** New numbers became the recipe (a run beat it, or the cook edited it). */
+    @Serializable
+    @SerialName("recipe")
+    data class RecipeImproved(
+        val versionId: String,
+        val before: List<Double>,
+        val after: List<Double>,
+        /** The version that was current before, when that changed too. */
+        val previousVersionId: String? = null,
+    ) : LabChange()
+
+    /** A run is ignored or counts less. */
+    @Serializable
+    @SerialName("trust")
+    data class TrustChanged(val trialId: String, val before: Double, val after: Double) : LabChange()
+
+    /** Sous Chef wrote a new version of the steps. */
+    @Serializable
+    @SerialName("version")
+    data class VersionAdded(val versionId: String) : LabChange()
+
+    /** A new taste scale to rate. */
+    @Serializable
+    @SerialName("axis")
+    data class AxisAdded(val axis: RatingAxis) : LabChange()
+}
+
+/** A number with its uncertainty (one standard deviation). */
+@Serializable
+data class Estimate(val mean: Double, val sd: Double)
+
+/** What the optimizer has learned about a recipe; everything the "what I learned" screen draws. */
+@Serializable
+data class Insight(
+    val runsUsed: Int,
+    /** Expected score of the recipe as it is now. */
+    val now: Estimate?,
+    /** Expected score of the best recipe the model can imagine within the ranges. */
+    val possible: Estimate?,
+    val knobs: List<KnobInsight> = emptyList(),
+)
+
+/** The predicted effect of one knob, everything else staying as in the current recipe. */
+@Serializable
+data class KnobInsight(
+    val knobId: String,
+    /** 0 = makes no difference, 1 = the knob that matters most. */
+    val importance: Double,
+    /** Grid over the knob's range, in the knob's unit, ascending. */
+    val x: List<Double>,
+    /** Predicted score at each [x] with an 80 % band. */
+    val mean: List<Double>,
+    val low: List<Double>,
+    val high: List<Double>,
+    /** The sweet spot lies in here with about 80 % probability. */
+    val sweetFrom: Double,
+    val sweetTo: Double,
+)
+
+/** How daring experiments are. */
+@Serializable
+enum class Boldness { CAREFUL, BALANCED, BOLD }
