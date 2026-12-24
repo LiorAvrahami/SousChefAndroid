@@ -4,6 +4,9 @@ import com.lioravrahami.souschef.core.chef.Kitchen.cooked
 import com.lioravrahami.souschef.core.chef.Kitchen.json
 import com.lioravrahami.souschef.core.chef.Kitchen.now
 import com.lioravrahami.souschef.core.model.Boldness
+import com.lioravrahami.souschef.core.model.DecidedBy
+import com.lioravrahami.souschef.core.model.LabChange
+import com.lioravrahami.souschef.core.model.LabNote
 import com.lioravrahami.souschef.core.model.PlanKind
 import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.Trial
@@ -134,6 +137,36 @@ class LaboratoryTest {
         lab.undo("bread", note.id)
         assertEquals(350.0, store.all["bread"]!!.now("water"), 0.0)
         assertEquals("the cook's no is final for this run", 350.0, store.all["bread"]!!.also { lab.afterRun("bread") }.now("water"), 0.0)
+    }
+
+    @Test
+    fun whatTheCookChoosesByHandStandsUntilSomethingNewIsBetter() = runTest {
+        fun RecipeDetails.wet(id: String, water: Double) = cooked(id, 9.0, "", emptyMap(), TrialMode.EXPLORE, "water" to water)
+        val bread = Kitchen.bread().cooked("a", 6.0, mode = TrialMode.BEST).wet("b", 390.0).wet("c", 390.0)
+        val now = RecipeText.values(bread.current!!.steps)
+        val choice = LabNote(
+            recipeId = "bread", trialId = "a", createdAt = Kitchen.START + 3 * Kitchen.DAY, by = DecidedBy.COOK,
+            text = "You chose the first run.", change = LabChange.RecipeImproved("original", now, now),
+        )
+        val store = MapStore(bread.copy(labNotes = listOf(choice)))
+        val lab = laboratory(store, null)
+        assertNull(lab.afterEdit("bread").newBestTrialId)
+        assertEquals("the cook's own amounts, although other runs had better scores", 350.0, store.all["bread"]!!.now("water"), 0.0)
+        assertEquals("nothing is written down about it", listOf(choice), store.all["bread"]!!.labNotes)
+
+        store.all["bread"] = store.all["bread"]!!.wet("d", 400.0).wet("e", 400.0)
+        assertTrue(lab.afterRun("bread").newBestTrialId in setOf("d", "e"))
+        assertEquals(400.0, store.all["bread"]!!.now("water"), 0.0)
+    }
+
+    @Test
+    fun aScreenOnlySeesAPlanThatFits() = runTest {
+        val store = MapStore(Kitchen.bread().cooked("run1", 6.5, mode = TrialMode.BEST))
+        val lab = laboratory(store, null)
+        assertNull("nothing prepared yet", lab.prepared(store.all["bread"]!!))
+        val plan = lab.afterRun("bread").plan
+        assertEquals(plan, lab.prepared(store.all["bread"]!!))
+        assertNull("made for a recipe with one run", lab.prepared(store.all["bread"]!!.cooked("run2", 7.0)))
     }
 
     @Test

@@ -98,9 +98,11 @@ class Laboratory(
     suspend fun nextExperiment(recipeId: String): ExperimentPlan? {
         val details = store.details(recipeId) ?: return null
         if (details.current?.steps.isNullOrEmpty()) return null
-        details.brain.next?.let { if (stillFits(it, details)) return it }
-        return plan(recipeId)
+        return prepared(details) ?: plan(recipeId)
     }
+
+    /** The next experiment if it is ready and still fits the recipe; never computes one. For screens that watch the recipe. */
+    fun prepared(details: RecipeDetails): ExperimentPlan? = details.brain.next?.takeIf { stillFits(it, details) }
 
     private fun stillFits(plan: ExperimentPlan, details: RecipeDetails): Boolean = when {
         details.version(plan.versionId)?.archived != false -> false
@@ -127,7 +129,7 @@ class Laboratory(
 
     /** Makes the amounts of a better run the recipe. Returns the id of that run. */
     private suspend fun promoteWinner(recipeId: String): String? {
-        val winner = store.details(recipeId)?.let { lab().winner(it) } ?: return null
+        val winner = store.details(recipeId)?.let { lab().winner(it.respectingChoices()) } ?: return null
         var done = false
         store.update(recipeId) { d ->
             done = false
@@ -152,6 +154,16 @@ class Laboratory(
             )
         }
         return winner.id.takeIf { done }
+    }
+
+    /**
+     * Amounts the cook has chosen by hand stand until something cooked after that choice is better: for the optimizer, all
+     * earlier runs count as refused.
+     */
+    private fun RecipeDetails.respectingChoices(): RecipeDetails {
+        val choice = labNotes.lastOrNull { it.by == DecidedBy.COOK && it.change is LabChange.RecipeImproved && !it.undone } ?: return this
+        val earlier = doneTrials.filter { (it.finishedAt ?: it.createdAt) <= choice.createdAt }
+        return copy(labNotes = labNotes + earlier.map { choice.copy(id = "refused " + it.id, trialId = it.id, undone = true) })
     }
 
     private fun improvement(d: RecipeDetails, winner: Trial): String {
