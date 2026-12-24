@@ -1,41 +1,45 @@
-# Sous Chef (Android)
+# Sous Chef
 
-A kitchen-counter recipe app that walks you through a recipe one big step at a time,
-runs reliable timers for waiting steps, and **optimizes the recipe over time** from your
-ratings: every cooking is a *trial* of a recipe *version*, and the optimizer (classical or
-AI-assisted) proposes the next tweak to try.
+An Android app that knows your recipes, walks you through them one big step at a time, and helps you make them better.
 
-## Getting the app
+**Cook.** Tap a recipe and it starts. Every page is one thing to do, with the amounts in grams *and* cups, readable from the other end of
+the counter. When something has to wait, the app is the timer, and that timer rings no matter what the phone is doing.
 
-Every push to `main` builds a signed release APK on GitHub Actions and attaches it to a
-GitHub release. Download the latest APK from the **Releases** page and open it on your
-phone. The first time, Android asks you to allow installing apps from your browser or
-files app ("install unknown apps"). Updates install over the previous version and keep
-your recipes.
+**Experiment.** Tap the flask instead and the app changes a few amounts or times on purpose. Afterwards you say how it was. An
+optimizer that treats every meal as priceless and computing time as free decides what to try next, and your own Claude reads your comments and
+decides what is worth tweaking. When a run beats your recipe, it becomes your recipe (one tap takes it back).
 
-## How it works
+**Workshop.** Write and edit recipes, look at past runs and their scores, see what the app has learned about every ingredient, and say
+what must never change.
 
-- **Recipes → Versions → Trials.** A version is a list of steps. Numbers written as
-  `1.75[cups]` are parameters the optimizer may tweak (lock any of them in the editor).
-  Wait steps have a timer picked on an egg-timer dial. Each cooking is a trial with
-  concrete values and, afterwards, a rating.
-- **Cook best** uses the best-rated values so far. **Explore** asks the optimizer for a
-  new tweak (local nudge or global jump) or, with an OpenRouter key in Settings, asks an
-  AI suggester whose proposal is vetted by a second AI checker.
-- **Timers** are scheduled as exact system alarms, so they fire with the screen off and
-  the app in the background, and keep ringing until you stop them.
-- **Data** lives in an on-device database that survives updates, is included in Android
-  backups, and can be exported/imported as a JSON file. Deleted recipes go to a trash;
-  emptying it requires typing a confirmation.
+## Install
 
-## Project layout
+Download the APK from the [latest release](https://github.com/LiorAvrahami/SousChefAndroid/releases/latest) and open it on your phone (Android 8 or newer).
+The first time, Android asks you to allow installing apps from your browser. Updates install over the old version and keep your recipes.
 
-- `app/src/main/java/com/lioravrahami/souschef/data` — Room database, models, settings
-- `.../domain/recipe` — step parsing (`1.75[cups]`), rendering, value substitution
-- `.../domain/optimizer` — classical optimizer
-- `.../domain/llm` — OpenRouter client and the two-agent AI optimizer
-- `.../domain/timer` — exact alarms, alarm service, notifications
-- `.../ui` — Jetpack Compose screens
-- `.github/workflows/build.yml` — CI build and release
-- `keystore/souschef.jks` — release signing key (committed on purpose so every build
-  installs over the previous one)
+## Let Claude help
+
+The app works on its own, but it gets smarter when Claude reads your comments. It uses your own Claude plan (Pro or Max), without a login in
+the app and without an API bill: *Workshop → Settings → Sous Chef's brain* leads you through it. How that works, and why it is safe:
+[brain/README.md](brain/README.md).
+
+## Is the timer really reliable?
+
+Every timer is registered with the phone in several independent ways, and any one of them is enough: screen off, deep sleep, battery saver,
+app swiped away, phone restarted, clock changed. *Settings → Timer check* shows whether anything on your phone could still silence it, lets you try it
+with a locked phone, and keeps a diary of how punctual the last alarms were. More in [docs/DESIGN.md](docs/DESIGN.md#timers).
+
+## Develop
+
+```bash
+./gradlew :core:test                # recipes, units, optimizer, Claude's part: plain Kotlin, no Android needed
+./gradlew :app:testDebugUnitTest    # the app; draws every screen to app/build/shots
+./gradlew :app:assembleRelease      # signed APK
+```
+
+- `core/` is everything that is not Android, `app/` is the app, `brain/` is what Claude runs to hand back its answers.
+- [docs/DESIGN.md](docs/DESIGN.md) explains the words, the hybrid loop and the timers.
+- Every push to `main` is tested, built, signed and published as a release. The signing key is in `keystore/` on purpose, so that every build
+  installs over the previous one.
+- The idea goes back to the [first SousChef](https://github.com/LiorAvrahami/SousChef), a web app; its `recipes.json` can still be imported
+  (*Settings → Backup → Restore*).

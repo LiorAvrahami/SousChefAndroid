@@ -1,0 +1,147 @@
+package com.lioravrahami.souschef.ui
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lioravrahami.souschef.AppContainer
+import com.lioravrahami.souschef.MainActivity
+import com.lioravrahami.souschef.Shots
+import com.lioravrahami.souschef.core.model.TrialMode
+import com.lioravrahami.souschef.core.model.TrialStatus
+import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.session.Rating
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** The real app with its real database: from an empty cookbook to the first experiment. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = Shots.PHONE)
+class CookFlowTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = AppContainer.from(rule.activity)
+
+    private fun waitFor(text: String) = rule.waitUntil(20_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun recipe(name: String) = runBlocking { app.repository.summaries.first().first { it.recipe.name == name }.recipe }
+
+    private fun openSamples() {
+        waitFor("Nothing on the menu yet")
+        Shots.save(rule, "flow-1-empty")
+        rule.onNodeWithText("Try the two recipes of the first SousChef").performClick()
+        waitFor("Microwaved Rice")
+    }
+
+    private fun cook(recipe: String, experiment: Boolean = false) {
+        val card = hasTestTag(if (experiment) TestTags.COOK_EXPERIMENT else TestTags.COOK_RECIPE)
+        rule.waitUntil(20_000) { rule.onAllNodes(hasTestTag(TestTags.COOK_RECIPE)).fetchSemanticsNodes().isNotEmpty() }
+        if (experiment) {
+            // The flask next to the recipe's name.
+            val index = runBlocking { app.repository.summaries.first() }.indexOfFirst { it.recipe.name == recipe }
+            rule.onAllNodes(card)[index].performClick()
+        } else {
+            rule.onNode(card and hasText(recipe, substring = true)).performClick()
+        }
+        rule.waitUntil(20_000) { rule.onAllNodes(hasTestTag(TestTags.START)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun cookRateAndGetAnExperiment() {
+        openSamples()
+        Shots.save(rule, "flow-2-recipes")
+
+        // 1. Tapping a recipe leads to "get ready", then to one page per thing to do.
+        cook("Microwaved Rice")
+        waitFor("Get this ready")
+        Shots.save(rule, "flow-3-get-ready")
+        rule.onNodeWithTag(TestTags.START).performClick()
+        waitFor("Next")
+        val trial = runBlocking { app.repository.openTrials.first().single() }
+        assertEquals(TrialMode.BEST, trial.mode)
+        while (rule.onAllNodesWithText("Next").fetchSemanticsNodes().isNotEmpty()) {
+            rule.onNodeWithTag(TestTags.COOK_NEXT).performClick()
+            rule.waitForIdle()
+        }
+
+        // 2. The step before the wait starts the timer.
+        rule.onNodeWithText("Start\n15:00").performClick()
+        rule.waitUntil(5_000) { app.timers.timers.value.isNotEmpty() }
+        rule.onNodeWithTag(TestTags.COUNTDOWN).assertIsDisplayed()
+        val timer = app.timers.timers.value.single()
+        assertEquals(trial.id, timer.trialId)
+        assertEquals("Microwaved Rice", timer.title)
+        assertEquals(15 * 60_000L, timer.totalMs)
+        assertTrue(timer.next.contains("Fluff"))
+
+        // 3. Going on leaves it running; it stays visible at the top.
+        rule.onNodeWithTag(TestTags.COOK_NEXT).performClick()
+        waitFor(timer.label)
+        assertEquals(1, app.timers.timers.value.size)
+        rule.onNodeWithText("Done").performClick()
+        waitFor("Enjoy your meal!")
+        rule.onNodeWithText("Later, I'm hungry").performClick()
+
+        // 4. Back in the list the app asks for the rating; the timer is gone.
+        waitFor("How was the Microwaved Rice?")
+        assertTrue(app.timers.timers.value.isEmpty())
+        Shots.save(rule, "flow-4-rate-later")
+
+        // 5. After the rating, an experiment is ready and differs from the recipe.
+        runBlocking { app.sessions.rate(trial.id, Rating(6.5, mapOf("moisture" to -1.0), "A bit dry.")) }
+        val rice = recipe("Microwaved Rice")
+        rule.waitUntil(30_000) { runBlocking { app.repository.details(rice.id)!!.brain.next?.basis?.isNotEmpty() == true } }
+        cook("Microwaved Rice", experiment = true)
+        waitFor("Today's experiment")
+        rule.waitForIdle()
+        Shots.save(rule, "flow-5-experiment")
+        rule.onNodeWithTag(TestTags.START).performClick()
+        waitFor("Next")
+        val second = runBlocking { app.repository.openTrials.first().single() }
+        assertEquals(TrialMode.EXPLORE, second.mode)
+        assertNotEquals(trial.values, second.values)
+        assertTrue(second.rationale.isNotBlank())
+        assertEquals(TrialStatus.DONE, runBlocking { app.repository.trial(trial.id) }!!.status)
+    }
+
+    @Test
+    fun anExperimentCanBeTrimmedAndScaled() {
+        openSamples()
+        val rice = recipe("Microwaved Rice")
+        val usual = runBlocking { RecipeText.values(app.repository.details(rice.id)!!.current!!.steps) }
+        cook("Microwaved Rice", experiment = true)
+        waitFor("First, your recipe as it is")
+        rule.onNodeWithText("I know how it tastes").assertIsDisplayed()
+        rule.onNodeWithText("2×").performScrollTo().performClick()
+        rule.onNodeWithText("My recipe").performScrollTo().performClick()
+        rule.onAllNodesWithText("Rice", substring = true).onFirst().assertExists()
+        rule.onNodeWithTag(TestTags.START).performClick()
+        waitFor("Next")
+        val trial = runBlocking { app.repository.openTrials.first().single() }
+        assertEquals(2.0, trial.scale, 0.0)
+        assertEquals(usual, trial.values)
+
+        // The session survives being left and is offered again.
+        rule.onNodeWithTag(TestTags.COOK_OVERVIEW).performClick()
+        waitFor("Leave, I'll come back")
+        rule.onNodeWithText("Leave, I'll come back").performScrollTo().performClick()
+        waitFor("Cooking now")
+        assertNotNull(runBlocking { app.repository.trial(trial.id) })
+    }
+}
