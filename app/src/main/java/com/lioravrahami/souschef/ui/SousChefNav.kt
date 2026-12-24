@@ -120,6 +120,7 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
                 experiment = entry.arguments?.getBoolean("experiment") ?: false,
                 onStarted = { replaceWith(Routes.session(it), leaving = Routes.READY) },
                 onEditRecipe = { go(Routes.recipe(it)) },
+                onAddRun = { go(Routes.run(it)) },
                 onBack = nav::popBackStack,
             )
         }
@@ -128,6 +129,7 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
                 app = app,
                 trialId = entry.text("trialId"),
                 onRate = { replaceWith(Routes.rate(it), leaving = Routes.SESSION) },
+                onOpenSession = { replaceWith(Routes.session(it), leaving = Routes.SESSION) },
                 onLeave = { nav.popBackStack(Routes.COOK, inclusive = false) },
             )
         }

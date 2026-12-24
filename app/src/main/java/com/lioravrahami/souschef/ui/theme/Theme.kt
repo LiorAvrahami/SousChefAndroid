@@ -90,6 +90,9 @@ data class Accents(
     val onTimer: Color,
     val timerContainer: Color,
     val onTimerContainer: Color,
+    /** The whole page when time is up. Real amber, the same by day and by night. */
+    val alarm: Color = Color(0xFFFFB300),
+    val onAlarm: Color = Color(0xFF241700),
     /** Scores from bad to great. */
     val poor: Color,
     val fair: Color,

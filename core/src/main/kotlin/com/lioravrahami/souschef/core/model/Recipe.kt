@@ -180,6 +180,8 @@ data class TrialExtra(
     val readAt: Long? = null,
     /** Seconds a wait kept running after its alarm before the cook stopped it, by amount index. */
     val overrun: Map<Int, Int> = emptyMap(),
+    /** Pages of the cooking session whose wait is over (see `CookPage.key`). */
+    val waited: Set<String> = emptySet(),
 )
 
 /** A recipe with everything that belongs to it. */

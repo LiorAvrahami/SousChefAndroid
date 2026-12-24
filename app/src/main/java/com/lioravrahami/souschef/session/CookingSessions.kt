@@ -4,6 +4,7 @@ import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.model.TrialStatus
 import com.lioravrahami.souschef.core.recipe.CookPage
+import com.lioravrahami.souschef.core.recipe.CookPlanner
 import com.lioravrahami.souschef.core.timer.KitchenTimer
 import com.lioravrahami.souschef.core.timer.TimerState
 import com.lioravrahami.souschef.data.RecipeRepository
@@ -67,26 +68,53 @@ class CookingSessions(
      * optimizer must learn from what happened, not from what was planned.
      */
     suspend fun endWait(trialId: String, page: CookPage.Wait) {
-        val timer = timers.find(trialId, page.key) ?: return
-        val end = timer.endWall
-        timers.stop(timer.id)
-        val finished = timer.state != TimerState.RUNNING
-        val total = (timer.totalMs / 1000).toInt()
-        val waited = if (finished) total else (total - (end - now()) / 1000).toInt()
-        // Pressed "done" right after starting: the cook timed it some other way.
-        if (!finished && waited < maxOf(20, page.seconds / 10)) return
-        val overrun = if (finished) ((now() - end) / 1000).toInt() else 0
-        if (abs(waited - page.seconds) <= maxOf(15, page.seconds / 33) && overrun < NOTICEABLE_OVERRUN) return
-        repository.updateTrial(trialId) { trial ->
-            if (page.amountIndex !in trial.values.indices) return@updateTrial trial
+        val timer = timers.find(trialId, page.key)?.let { timers.stop(it.id) }
+        noteWait(trialId, page, timer, stoppedAt = now())
+    }
+
+    /**
+     * The same for a timer whose page is not on the screen: silenced from the notification, the alarm page or while
+     * cooking something else.
+     */
+    suspend fun stopTimer(timerId: String) {
+        val stoppedAt = now()
+        // Silence first; everything else can wait.
+        val timer = timers.stop(timerId) ?: return
+        val trial = repository.trial(timer.trialId) ?: return
+        val steps = repository.details(trial.recipeId)?.version(trial.versionId)?.steps ?: return
+        val page = CookPlanner.plan(steps, trial.plannedValues, trial.scale).pages.firstOrNull { it.key == timer.pageKey }
+        if (page is CookPage.Wait) noteWait(trial.id, page, timer, stoppedAt)
+    }
+
+    private suspend fun noteWait(trialId: String, page: CookPage.Wait, timer: KitchenTimer?, stoppedAt: Long) {
+        repository.updateTrial(trialId) { old ->
+            val trial = old.copy(extra = old.extra.copy(waited = old.extra.waited + page.key))
+            if (timer == null || page.amountIndex !in trial.values.indices || page.seconds <= 0) return@updateTrial trial
+            val finished = timer.state != TimerState.RUNNING
+            val total = (timer.totalMs / 1000).toInt()
+            val waited = if (finished) total else (total - (timer.endWall - stoppedAt) / 1000).toInt()
+            // Pressed "done" right after starting: the cook timed it some other way.
+            if (!finished && waited < maxOf(20, page.seconds / 10)) return@updateTrial trial
+            val overrun = if (finished) ((stoppedAt - timer.endWall) / 1000).toInt() else 0
+            val asPlanned = abs(waited - page.seconds) <= maxOf(15, page.seconds / 33)
+            if (asPlanned && overrun < NOTICEABLE_OVERRUN) return@updateTrial trial
+            val planned = trial.plannedValues
             trial.copy(
-                values = trial.values.toMutableList().also { it[page.amountIndex] = it[page.amountIndex] * waited / page.seconds },
+                // From the planned value, so that ending the same wait twice does not count twice.
+                values = trial.values.toMutableList().also {
+                    it[page.amountIndex] = planned[page.amountIndex] * (if (asPlanned) page.seconds else waited) / page.seconds
+                },
                 extra = trial.extra.copy(
-                    planned = trial.extra.planned ?: trial.values,
+                    planned = planned,
                     overrun = if (overrun >= NOTICEABLE_OVERRUN) trial.extra.overrun + (page.amountIndex to overrun) else trial.extra.overrun,
                 ),
             )
         }
+    }
+
+    /** A wait that was over starts again. */
+    suspend fun forgetWait(trialId: String, page: CookPage.Wait) {
+        repository.updateTrial(trialId) { it.copy(extra = it.extra.copy(waited = it.extra.waited - page.key)) }
     }
 
     /** The food is ready. The run stays open until it is rated, now or after the meal. */
@@ -130,3 +158,6 @@ class CookingSessions(
         private const val NOTICEABLE_OVERRUN = 60
     }
 }
+
+/** What this run set out to cook; its [Trial.values] say what really happened. */
+val Trial.plannedValues: List<Double> get() = extra.planned?.takeIf { it.size == values.size } ?: values
