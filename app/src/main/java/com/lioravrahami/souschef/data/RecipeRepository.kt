@@ -91,6 +91,7 @@ class RecipeRepository(private val db: AppDatabase) : LabStore {
         .filter { it.deletedAt == null }
         .mapNotNull { details(it.id) }
         .filter { it.needsReading }
+        .sortedByDescending { d -> d.doneTrials.maxOfOrNull { it.finishedAt ?: it.createdAt } ?: 0 }
         .map { it.recipe.id }
 
     /**

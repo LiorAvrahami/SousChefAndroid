@@ -25,7 +25,7 @@ import kotlinx.serialization.json.JsonObject
 interface LabStore {
     suspend fun details(recipeId: String): RecipeDetails?
 
-    /** Ids of the recipes whose [RecipeDetails.needsReading] is true. */
+    /** Ids of the recipes whose [RecipeDetails.needsReading] is true, the most recently cooked first. */
     suspend fun unread(): List<String>
 
     /**
@@ -264,14 +264,14 @@ class Laboratory(
     }
 
     /**
-     * Collects answers, then asks about everything that is still unread and has no open question (app start, network back).
+     * Collects answers, then asks about what is still unread and has no open question (app start, network back). Never about
+     * more than [AT_ONCE] recipes at a time: every question costs the cook a bit of their plan, and the others get their turn.
      */
     suspend fun catchUp() {
         if (messenger() == null) return
         collectAnswers()
         val asked = store.errands().mapNotNullTo(HashSet()) { it.recipeId }
-        for (recipeId in store.unread()) {
-            if (recipeId in asked) continue
+        for (recipeId in store.unread().filter { it !in asked }.take(maxOf(0, AT_ONCE - asked.size))) {
             val problem = turn.withLock { round(recipeId, Occasion.AFTER_RUN) }.aiProblem
             if (problem != null) return // the next one would fail the same way
         }
@@ -290,13 +290,19 @@ class Laboratory(
     suspend fun importRecipe(text: String): PastedRecipe =
         SousChef.importedRecipe(askAndWait(ErrandPurpose.IMPORT, SousChef.importQuestion(text)))
 
-    /** Checks the connection; returns a friendly sentence from the AI. Throws [LlmException]. */
-    suspend fun sayHello(): String = SousChef.testMessage(askAndWait(ErrandPurpose.TEST, SousChef.testQuestion()))
+    /**
+     * Checks the connection; returns a friendly sentence from the AI. [onAsked] is called when the question has arrived and the
+     * answer is still on its way, with the page where the AI can be watched, if there is one. Throws [LlmException].
+     */
+    suspend fun sayHello(onAsked: (watchUrl: String?) -> Unit = {}): String =
+        SousChef.testMessage(askAndWait(ErrandPurpose.TEST, SousChef.testQuestion(), onAsked))
 
-    private suspend fun askAndWait(purpose: ErrandPurpose, question: LlmRequest): JsonObject {
+    private suspend fun askAndWait(purpose: ErrandPurpose, question: LlmRequest, onAsked: (watchUrl: String?) -> Unit = {}): JsonObject {
         val messenger = messenger() ?: throw LlmException("Connect Claude in the settings first.", LlmException.Kind.NOT_CONNECTED)
         val errand = Errand.create(purpose, now())
-        messenger.ask(errand, question).answer?.let { return it }
+        val asked = messenger.ask(errand, question)
+        asked.answer?.let { return it }
+        onAsked(asked.watchUrl)
         repeat((PATIENCE_MS / POLL_MS).toInt()) {
             delay(POLL_MS)
             val answer = try {
@@ -316,5 +322,8 @@ class Laboratory(
         /** How long somebody waits in front of the screen. */
         const val PATIENCE_MS: Long = 6L * 60 * 1000
         private const val POLL_MS: Long = 5_000
+
+        /** So many questions may be open at the same time after the app has been without an AI for a while. */
+        const val AT_ONCE = 3
     }
 }

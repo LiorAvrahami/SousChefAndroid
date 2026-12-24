@@ -1,5 +1,7 @@
 package com.lioravrahami.souschef.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -11,20 +13,25 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.Jump
+import com.lioravrahami.souschef.core.timer.KitchenTimer
+import com.lioravrahami.souschef.core.timer.TimerState
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.cook.CookingScreen
 import com.lioravrahami.souschef.ui.cook.GetReadyScreen
@@ -38,6 +45,8 @@ import com.lioravrahami.souschef.ui.settings.TimerCheckScreen
 import com.lioravrahami.souschef.ui.settings.TrashScreen
 import com.lioravrahami.souschef.ui.workshop.RecipeScreen
 import com.lioravrahami.souschef.ui.workshop.RunScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 private object Routes {
     const val COOK = "cook"
@@ -89,110 +98,127 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
         }
     }
 
-    NavHost(nav, startDestination = Routes.COOK) {
-        composable(Routes.COOK) {
-            CookTab(
-                app = app,
-                onCook = { recipeId, experiment -> go(Routes.ready(recipeId, experiment)) },
-                onResume = { go(Routes.session(it)) },
-                onRate = { go(Routes.rate(it)) },
-                onNewRecipe = { go(Routes.editor()) },
-                bottomBar = { ModeBar(cooking = true, onCook = {}, onWorkshop = { switchTab(Routes.WORKSHOP) }) },
-            )
-        }
-        composable(Routes.WORKSHOP) {
-            WorkshopTab(
-                app = app,
-                onOpen = { go(Routes.recipe(it)) },
-                onNewRecipe = { go(Routes.editor()) },
-                onSettings = { go(Routes.SETTINGS) },
-                bottomBar = { ModeBar(cooking = false, onCook = { switchTab(Routes.COOK) }, onWorkshop = {}) },
-            )
+    Box(Modifier.fillMaxSize()) {
+        NavHost(nav, startDestination = Routes.COOK) {
+            composable(Routes.COOK) {
+                CookTab(
+                    app = app,
+                    onCook = { recipeId, experiment -> go(Routes.ready(recipeId, experiment)) },
+                    onResume = { go(Routes.session(it)) },
+                    onRate = { go(Routes.rate(it)) },
+                    onNewRecipe = { go(Routes.editor()) },
+                    bottomBar = { ModeBar(cooking = true, onCook = {}, onWorkshop = { switchTab(Routes.WORKSHOP) }) },
+                )
+            }
+            composable(Routes.WORKSHOP) {
+                WorkshopTab(
+                    app = app,
+                    onOpen = { go(Routes.recipe(it)) },
+                    onNewRecipe = { go(Routes.editor()) },
+                    onSettings = { go(Routes.SETTINGS) },
+                    bottomBar = { ModeBar(cooking = false, onCook = { switchTab(Routes.COOK) }, onWorkshop = {}) },
+                )
+            }
+
+            composable(
+                Routes.READY,
+                arguments = listOf(navArgument("experiment") { type = NavType.BoolType; defaultValue = false }),
+            ) { entry ->
+                GetReadyScreen(
+                    app = app,
+                    recipeId = entry.text("recipeId"),
+                    experiment = entry.arguments?.getBoolean("experiment") ?: false,
+                    onStarted = { replaceWith(Routes.session(it), leaving = Routes.READY) },
+                    onEditRecipe = { go(Routes.recipe(it)) },
+                    onAddRun = { go(Routes.run(it)) },
+                    onBack = nav::popBackStack,
+                )
+            }
+            composable(Routes.SESSION) { entry ->
+                CookingScreen(
+                    app = app,
+                    trialId = entry.text("trialId"),
+                    onRate = { replaceWith(Routes.rate(it), leaving = Routes.SESSION) },
+                    onOpenSession = { replaceWith(Routes.session(it), leaving = Routes.SESSION) },
+                    onLeave = { nav.popBackStack(Routes.COOK, inclusive = false) },
+                )
+            }
+            composable(Routes.RATE) { entry ->
+                RateScreen(
+                    app = app,
+                    trialId = entry.text("trialId"),
+                    onDone = { nav.popBackStack(Routes.COOK, inclusive = false) },
+                    onOpenRecipe = { replaceWith(Routes.recipe(it), leaving = Routes.RATE) },
+                )
+            }
+
+            composable(Routes.RECIPE) { entry ->
+                val recipeId = entry.text("recipeId")
+                RecipeScreen(
+                    app = app,
+                    recipeId = recipeId,
+                    onBack = nav::popBackStack,
+                    onEdit = { versionId -> go(Routes.editor(recipeId, versionId)) },
+                    onCook = { experiment -> go(Routes.ready(recipeId, experiment)) },
+                    onOpenRun = { trialId -> go(Routes.run(recipeId, trialId)) },
+                    onAddRun = { go(Routes.run(recipeId)) },
+                    onConnectClaude = { go(Routes.CLAUDE) },
+                )
+            }
+            composable(Routes.RUN, arguments = listOf(navArgument("trialId") { defaultValue = "" })) { entry ->
+                RunScreen(
+                    app = app,
+                    recipeId = entry.text("recipeId"),
+                    trialId = entry.text("trialId").ifEmpty { null },
+                    onBack = nav::popBackStack,
+                )
+            }
+            composable(
+                Routes.EDITOR,
+                arguments = listOf(navArgument("recipeId") { defaultValue = "" }, navArgument("versionId") { defaultValue = "" }),
+            ) { entry ->
+                val recipeId = entry.text("recipeId").ifEmpty { null }
+                EditorScreen(
+                    app = app,
+                    recipeId = recipeId,
+                    versionId = entry.text("versionId").ifEmpty { null },
+                    onSaved = { id -> if (recipeId == null) replaceWith(Routes.recipe(id), leaving = Routes.EDITOR) else nav.popBackStack() },
+                    onBack = nav::popBackStack,
+                )
+            }
+
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    app = app,
+                    onBack = nav::popBackStack,
+                    onClaude = { go(Routes.CLAUDE) },
+                    onTimerCheck = { go(Routes.TIMERS) },
+                    onTrash = { go(Routes.TRASH) },
+                )
+            }
+            composable(Routes.CLAUDE) { ClaudeScreen(app, onBack = nav::popBackStack) }
+            composable(Routes.TIMERS) { TimerCheckScreen(app, onBack = nav::popBackStack) }
+            composable(Routes.TRASH) { TrashScreen(app, onBack = nav::popBackStack) }
         }
 
-        composable(
-            Routes.READY,
-            arguments = listOf(navArgument("experiment") { type = NavType.BoolType; defaultValue = false }),
-        ) { entry ->
-            GetReadyScreen(
-                app = app,
-                recipeId = entry.text("recipeId"),
-                experiment = entry.arguments?.getBoolean("experiment") ?: false,
-                onStarted = { replaceWith(Routes.session(it), leaving = Routes.READY) },
-                onEditRecipe = { go(Routes.recipe(it)) },
-                onAddRun = { go(Routes.run(it)) },
-                onBack = nav::popBackStack,
-            )
-        }
-        composable(Routes.SESSION) { entry ->
-            CookingScreen(
-                app = app,
-                trialId = entry.text("trialId"),
-                onRate = { replaceWith(Routes.rate(it), leaving = Routes.SESSION) },
-                onOpenSession = { replaceWith(Routes.session(it), leaving = Routes.SESSION) },
-                onLeave = { nav.popBackStack(Routes.COOK, inclusive = false) },
-            )
-        }
-        composable(Routes.RATE) { entry ->
-            RateScreen(
-                app = app,
-                trialId = entry.text("trialId"),
-                onDone = { nav.popBackStack(Routes.COOK, inclusive = false) },
-                onOpenRecipe = { replaceWith(Routes.recipe(it), leaving = Routes.RATE) },
-            )
-        }
-
-        composable(Routes.RECIPE) { entry ->
-            val recipeId = entry.text("recipeId")
-            RecipeScreen(
-                app = app,
-                recipeId = recipeId,
-                onBack = nav::popBackStack,
-                onEdit = { versionId -> go(Routes.editor(recipeId, versionId)) },
-                onCook = { experiment -> go(Routes.ready(recipeId, experiment)) },
-                onOpenRun = { trialId -> go(Routes.run(recipeId, trialId)) },
-                onAddRun = { go(Routes.run(recipeId)) },
-                onConnectClaude = { go(Routes.CLAUDE) },
-            )
-        }
-        composable(Routes.RUN, arguments = listOf(navArgument("trialId") { defaultValue = "" })) { entry ->
-            RunScreen(
-                app = app,
-                recipeId = entry.text("recipeId"),
-                trialId = entry.text("trialId").ifEmpty { null },
-                onBack = nav::popBackStack,
-            )
-        }
-        composable(
-            Routes.EDITOR,
-            arguments = listOf(navArgument("recipeId") { defaultValue = "" }, navArgument("versionId") { defaultValue = "" }),
-        ) { entry ->
-            val recipeId = entry.text("recipeId").ifEmpty { null }
-            EditorScreen(
-                app = app,
-                recipeId = recipeId,
-                versionId = entry.text("versionId").ifEmpty { null },
-                onSaved = { id -> if (recipeId == null) replaceWith(Routes.recipe(id), leaving = Routes.EDITOR) else nav.popBackStack() },
-                onBack = nav::popBackStack,
-            )
-        }
-
-        composable(Routes.SETTINGS) {
-            SettingsScreen(
-                app = app,
-                onBack = nav::popBackStack,
-                onClaude = { go(Routes.CLAUDE) },
-                onTimerCheck = { go(Routes.TIMERS) },
-                onTrash = { go(Routes.TRASH) },
-            )
-        }
-        composable(Routes.CLAUDE) { ClaudeScreen(app, onBack = nav::popBackStack) }
-        composable(Routes.TIMERS) { TimerCheckScreen(app, onBack = nav::popBackStack) }
-        composable(Routes.TRASH) { TrashScreen(app, onBack = nav::popBackStack) }
+        val here by nav.currentBackStackEntryAsState()
+        val timers by app.timers.timers.collectAsStateWithLifecycle()
+        AlarmBanner(
+            ringing = timers.firstOrNull { it.state == TimerState.RINGING && here?.shows(it) == false },
+            onStop = { timer -> app.scope.launch(Dispatchers.Main.immediate) { app.sessions.stopTimer(timer.id) } },
+            onOpen = { go(Routes.session(it.trialId)) },
+        )
     }
 }
 
 private fun NavBackStackEntry.text(name: String): String = arguments?.getString(name).orEmpty()
+
+/** Whether this page has its own way to stop [timer]. */
+private fun NavBackStackEntry.shows(timer: KitchenTimer): Boolean = when (destination.route) {
+    Routes.SESSION -> text("trialId") == timer.trialId
+    Routes.TIMERS -> timer.trialId.isEmpty()
+    else -> false
+}
 
 /** The big switch between cooking and tinkering. */
 @Composable
