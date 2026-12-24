@@ -86,5 +86,50 @@ class PlainTextTest {
     }
 
     @Test
+    fun whateverTheCookTypesStaysWhatItIs() = """
+        Whisk 2 eggs with 100ml milk and a pinch of salt
+        Add half a cup of milk
+        Bake for an hour and a half
+        Add 1½ cups milk and ⅓ cup sugar
+        Add 2-3 cups water
+        2 tbsp. sugar and 1 tsp. salt.
+        Preheat oven to 350°F (180°C)
+        Heat oven to 180C (160C fan) and grease a 24cm tin
+        Bake at 180 for 20 minutes
+        Bake for 1h30m at 180C
+        Bake 15 min at 220 then 20 min at 180
+        Cook for 2 min 30 sec
+        1 lb 8 oz beef
+        1 cup plus 2 tbsp flour
+        1 cup (240 ml) milk
+        1 can (400 g) tomatoes
+        2 cans (400 g each) chopped tomatoes
+        1 onion (150 g), chopped
+        flour 300g, sugar 100g, 2 eggs
+        Juice of half a lemon
+        2 to 3 cloves garlic, crushed
+        200 ml 3.5% milk
+        Boil 2 eggs (7 min)
+        Fry 3 min on each side
+        Add 2 250 g packs of noodles
+        Use a 9x13 inch pan
+        Makes 12 cookies
+        2 כוסות קמח, כפית מלח וחצי כוס סוכר
+        להוסיף 2 כוסות וחצי מים
+        לאפות 40 דקות ב-180 מעלות
+        לבשל שעה ו-20 דקות
+        2 שיני שום כתושות ו-250 מ״ל חלב
+        500 גר' קמח
+    """.trimIndent().lines().forEach { typed ->
+        val stored = PlainText.toStored(typed)
+        val shown = PlainText.of(stored)
+        assertFalse(shown, '[' in shown)
+        assertEquals("opened and saved again", stored, PlainText.toStored(shown, stored))
+        listOf("$shown and enjoy", "Then $shown").forEach { edited ->
+            assertEquals(edited, amounts(stored), amounts(PlainText.toStored(edited, stored)))
+        }
+    }
+
+    @Test
     fun wordsNeverMeltTogether() = assertFalse("3eggs" in PlainText.of("Beat 3[]eggs"))
 }

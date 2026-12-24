@@ -196,7 +196,7 @@ internal fun DeletedCard(card: StepDraft, onBringBack: () -> Unit, modifier: Mod
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Deleted: " + isolated(card.text.ifBlank { AmountFormatter.duration(card.seconds ?: 0) }),
+                "Deleted: " + isolated(inOrder(card.text).ifBlank { AmountFormatter.duration(card.seconds ?: 0) }),
                 style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

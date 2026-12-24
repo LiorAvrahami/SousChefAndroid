@@ -172,7 +172,7 @@ private fun StepLine(step: StepDraft) {
         StepNumber(step.id + 1, step.isWait)
         val time = step.seconds?.let(AmountFormatter::duration)
         Text(
-            if (time == null) step.text else isolated(step.text.ifBlank { "Wait" }) + ", " + time,
+            if (time == null) inOrder(step.text) else isolated(step.text.ifBlank { "Wait" }) + ", " + time,
             style = MaterialTheme.typography.titleMedium.copy(textDirection = if (time == null) TextDirection.Content else TextDirection.Ltr),
             modifier = Modifier.weight(1f),
         )

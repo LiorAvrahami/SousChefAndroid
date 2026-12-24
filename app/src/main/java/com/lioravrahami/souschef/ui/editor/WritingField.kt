@@ -72,6 +72,7 @@ internal fun WritingField(
         minLines = minLines,
         maxLines = maxLines,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        visualTransformation = AmountsInOrder,
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.Sentences,
             imeAction = if (onEnter == null) ImeAction.Default else ImeAction.Next,

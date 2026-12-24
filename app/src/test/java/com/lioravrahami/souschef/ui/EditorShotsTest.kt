@@ -114,9 +114,9 @@ class EditorShotsTest(private val phone: String, private val qualifiers: String)
 
     private val hebrew = listOf(
         card(1, "מערבבים 500 גרם קמח עם 2 כפיות שמרים יבשים", Chip("קמח", "500 g · 4 cups"), Chip("שמרים יבשים", "6 g · 2 tsp")),
-        card(2, "מוסיפים כוס וחצי מים ו-3 כפות שמן זית", Chip("מים", "360 g · 1½ cups"), Chip("שמן זית", "41 g · 3 tbsp")),
+        card(2, "מוסיפים 1 1/2 כוסות מים ו-3 כפות שמן זית", Chip("מים", "360 g · 1½ cups"), Chip("שמן זית", "41 g · 3 tbsp")),
         card(3, "נותנים לבצק לנוח", seconds = 3600),
-        card(4, "אופים 40 דקות ב-220 מעלות", Chip("timer", "40 min", isTimer = true), Chip("oven", "220 °C")),
+        card(4, "אופים 40 דקות ב-220 °C", Chip("timer", "40 min", isTimer = true), Chip("oven", "220 °C")),
     )
 
     private val fresh = EditorState.Ready(
