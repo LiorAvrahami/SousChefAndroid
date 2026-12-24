@@ -96,7 +96,7 @@ class AmountFormatter(
         val things = PARTS.entries.firstOrNull { it.key.matches(word) }?.value ?: return null
         // "cloves of garlic", but "שיני שום"
         val phrase = if (word.first() in 'א'..'ת') "$word $ingredient" else "$word of $ingredient"
-        return pantry.find(phrase)?.takeIf { it.name in things }?.gramsPerPiece
+        return sequenceOf(phrase, ingredient).mapNotNull(pantry::find).firstOrNull { it.name in things }?.gramsPerPiece
     }
 
     companion object {

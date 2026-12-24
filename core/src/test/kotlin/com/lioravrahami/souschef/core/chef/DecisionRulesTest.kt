@@ -213,6 +213,24 @@ class DecisionRulesTest {
     }
 
     @Test
+    fun undoingOneImprovementKeepsTheOther() {
+        val first = RecipeText.values(bread.current!!.steps)
+        val second = first.toMutableList().also { it[1] = 380.0 }
+        val third = second.toMutableList().also { it[2] = 11.0 }
+        fun note(id: String, before: List<Double>, after: List<Double>) = com.lioravrahami.souschef.core.model.LabNote(
+            id = id, recipeId = "bread", by = DecidedBy.APP, text = "New best", change = LabChange.RecipeImproved("original", before, after),
+        )
+        val improved = bread.copy(
+            versions = bread.versions.map { it.copy(steps = RecipeText.withValues(it.steps, third)) },
+            labNotes = listOf(note("water", first, second), note("salt", second, third)),
+        )
+        val after = DecisionRules.undo(improved, "water")
+        assertEquals(350.0, after.now("water"), 0.0)
+        assertEquals("the salt had nothing to do with it", 11.0, after.now("salt"), 0.0)
+        assertEquals(10.0, DecisionRules.undo(after, "salt").now("salt"), 0.0)
+    }
+
+    @Test
     fun nonsenseChangesNothingButIsRemembered() {
         val result = apply(bread, Decisions(knobs = listOf(KnobDecision("moon", true, why = "x"), KnobDecision("salt", false, why = " ")), runs = listOf(RunReading("nobody"))))
         assertEquals(3, result.rejected.size)
