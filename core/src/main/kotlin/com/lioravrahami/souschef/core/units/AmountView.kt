@@ -52,7 +52,7 @@ class AmountFormatter(
         val known = Units.parse(unit)
         if (known == null) {
             val word = unit.trim()
-            val perPiece = if (word.isEmpty() || PIECE_WORDS.matches(word)) pantry.find(ingredient)?.gramsPerPiece else null
+            val perPiece = if (word.isEmpty() || PIECE_WORDS.matches(word)) pantry.find(ingredient)?.gramsPerPiece else gramsPerPart(word, ingredient)
             return AmountView(
                 written = if (word.isEmpty()) number(value) else number(value) + " " + word,
                 grams = perPiece?.let { grams(value * it) },
@@ -91,9 +91,26 @@ class AmountFormatter(
         }
     }
 
+    /** "3 cloves" of garlic: a word for a part whose weight is known, though not of everything (a slice of what?). */
+    private fun gramsPerPart(word: String, ingredient: String): Double? {
+        val things = PARTS.entries.firstOrNull { it.key.matches(word) }?.value ?: return null
+        // "cloves of garlic", but "שיני שום"
+        val phrase = if (word.first() in 'א'..'ת') "$word $ingredient" else "$word of $ingredient"
+        return pantry.find(phrase)?.takeIf { it.name in things }?.gramsPerPiece
+    }
+
     companion object {
         /** Units that are only another word for "a piece". */
         private val PIECE_WORDS = Regex("(?i)pcs?|pieces?|units?|whole|items?|יחידות|יחידה|יח'?")
+
+        /** Words for a part, and the entries of the [Pantry] whose piece is just that part. */
+        private val PARTS = mapOf(
+            Regex("(?i)cloves?|שן|שיני|שיניים") to setOf("garlic"),
+            Regex("(?i)heads?|ראש|ראשי") to setOf("head of garlic", "cabbage", "cauliflower"),
+            Regex("(?i)stalks?|sticks?|ribs?|גבעול|גבעולי|גבעולים") to setOf("celery"),
+            Regex("(?i)slices?|strips?|פרוסה|פרוסת|פרוסות") to setOf("slice of bread", "bacon"),
+            Regex("(?i)leaf|leaves|עלה|עלי|עלים") to setOf("bay leaf", "basil leaf", "grape leaf"),
+        )
 
         private const val TBSP = 15.0
         private const val TSP = 5.0
