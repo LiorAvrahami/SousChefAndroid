@@ -1,6 +1,7 @@
 package com.lioravrahami.souschef.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,7 +52,7 @@ private fun ButtonRole.colors(): ButtonColors {
         ButtonRole.PRIMARY -> scheme.primary to scheme.onPrimary
         ButtonRole.QUIET -> scheme.surfaceContainerHighest to scheme.onSurface
         ButtonRole.EXPERIMENT -> scheme.tertiary to scheme.onTertiary
-        ButtonRole.TIMER -> accents.timer to accents.onTimer
+        ButtonRole.TIMER -> accents.alarm to accents.onAlarm
         ButtonRole.DANGER -> scheme.error to scheme.onError
     }
     return ButtonDefaults.buttonColors(containerColor = container, contentColor = content)
@@ -66,20 +67,22 @@ fun BigButton(
     role: ButtonRole = ButtonRole.PRIMARY,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    /** For several buttons side by side: less air inside. */
+    tight: Boolean = false,
 ) {
     Button(
         onClick = onClick,
         enabled = enabled,
         colors = role.colors(),
         shape = MaterialTheme.shapes.large,
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(horizontal = if (tight) 6.dp else 24.dp, vertical = 16.dp),
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 72.dp),
     ) { ButtonContent(text, icon, giant = false) }
 }
 
-/** The giant button of the cooking pages: hit it with an elbow. */
+/** The giant button of the cooking pages: hit it with an elbow. [detail] is a smaller second line. */
 @Composable
 fun GiantButton(
     text: String,
@@ -88,6 +91,7 @@ fun GiantButton(
     role: ButtonRole = ButtonRole.PRIMARY,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    detail: String? = null,
 ) {
     Button(
         onClick = onClick,
@@ -98,21 +102,24 @@ fun GiantButton(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 120.dp),
-    ) { ButtonContent(text, icon, giant = true) }
+    ) { ButtonContent(text, icon, giant = true, detail) }
 }
 
 @Composable
-private fun ButtonContent(text: String, icon: ImageVector?, giant: Boolean) {
+private fun ButtonContent(text: String, icon: ImageVector?, giant: Boolean, detail: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(if (giant) 44.dp else 30.dp))
             Spacer(Modifier.width(if (giant) 16.dp else 12.dp))
         }
-        Text(
-            text,
-            style = if (giant) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text,
+                style = if (giant) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+            )
+            if (detail != null) Text(detail, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+        }
     }
 }
 

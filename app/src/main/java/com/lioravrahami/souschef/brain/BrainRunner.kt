@@ -30,9 +30,16 @@ class BrainRunner(private val context: Context, private val laboratory: Laborato
     /** Runs one round (after a rating, an edit ...), then waits for the answer. */
     fun run(round: suspend Laboratory.() -> LabReport) {
         scope.launch {
-            guarded { laboratory.round() }
+            val report = guarded { laboratory.round() }
+            // No network in the kitchen: the comment is read as soon as there is one.
+            if (report?.aiProblem?.retryLater == true) BrainWorker.schedule(context)
             waitForAnswers()
         }
+    }
+
+    /** Takes back what a lab note says was changed. */
+    fun undo(recipeId: String, noteId: String) {
+        scope.launch { guarded { laboratory.undo(recipeId, noteId) } }
     }
 
     /** App start: fetch answers, ask about whatever was left unread. */

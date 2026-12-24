@@ -178,7 +178,7 @@ internal fun CookingSession(
     )
     val content = if (timeIsUp) SousTheme.accents.onAlarm else MaterialTheme.colorScheme.onBackground
     Surface(Modifier.fillMaxSize(), color = background, contentColor = content) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().pullDown { overview = true }) {
             TopStrip(
                 session, pager.currentPage, readAloud,
                 onOverview = { overview = true },
@@ -267,14 +267,23 @@ private fun ReadPagesAloud(page: CookPage?) {
     LaunchedEffect(page) { if (page != null) voice.say(Spoken.page(page)) else voice.hush() }
 }
 
-/** How far we are, the recipe's name, all steps, read aloud. Pull it down for the list of all steps. */
+/** Sliding a finger down anywhere (where nothing scrolls) calls [action]. */
+private fun Modifier.pullDown(action: () -> Unit) = pointerInput(Unit) {
+    var pulled = 0f
+    detectVerticalDragGestures(onDragStart = { pulled = 0f }) { _, amount ->
+        val before = pulled
+        pulled += amount
+        if (before < PULL.toPx() && pulled >= PULL.toPx()) action()
+    }
+}
+
+private val PULL = 90.dp
+
+/** How far we are, the recipe's name, all steps, read aloud. */
 @Composable
 private fun TopStrip(session: CookingState.Ready, current: Int, readAloud: Boolean, onOverview: () -> Unit, onReadAloud: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Column(
-        Modifier.pointerInput(Unit) { detectVerticalDragGestures { _, amount -> if (amount > 18f) onOverview() } }
-            .padding(horizontal = 12.dp),
-    ) {
+    Column(Modifier.padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 12.dp).height(10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             session.pages.forEachIndexed { i, page ->
                 val color = if (page is CookPage.Wait) SousTheme.accents.timer else scheme.primary
@@ -327,7 +336,7 @@ private fun TimerStrip(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(SousIcons.Timer, contentDescription = null, modifier = Modifier.size(30.dp))
+                    if (!face.done) Icon(SousIcons.Timer, contentDescription = null, modifier = Modifier.size(30.dp))
                     Text(
                         if (face.done) "$name is done!" else name,
                         style = if (face.done) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
@@ -340,7 +349,7 @@ private fun TimerStrip(
                             onClick = { onStop(timer) },
                             colors = ButtonDefaults.buttonColors(containerColor = accents.onAlarm, contentColor = accents.alarm),
                             shape = MaterialTheme.shapes.medium,
-                            contentPadding = PaddingValues(horizontal = 24.dp),
+                            contentPadding = PaddingValues(horizontal = 20.dp),
                             modifier = Modifier.heightIn(min = 68.dp),
                         ) { Text("STOP", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
                     } else {

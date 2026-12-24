@@ -119,7 +119,7 @@ class CookShotsTest(private val phone: String, private val qualifiers: String) {
         Shots.save(rule, "cook-3-two-amounts-$phone")
         rule.onNodeWithTag(TestTags.COOK_NEXT).performClick()
         Shots.save(rule, "cook-4-before-wait-$phone")
-        rule.onNodeWithText("Start 17:00").performClick()
+        rule.onNodeWithText("Start\n17:00").performClick()
         assertEquals(listOf("start wait-3-0 then Fluff it with a fork"), done)
         rule.onNodeWithText("17 min").assertIsDisplayed()
         Shots.save(rule, "cook-5-wait-resting-$phone")
@@ -130,7 +130,7 @@ class CookShotsTest(private val phone: String, private val qualifiers: String) {
         shoot("6-wait-running", session.copy(currentPage = 4), listOf(timer(11 * 60 + 38)))
         rule.onNodeWithText("11:38").assertIsDisplayed()
         rule.onNodeWithTag(TestTags.WAIT_SKIP).performClick()
-        rule.onNodeWithText("Stop the timer?").assertIsDisplayed()
+        rule.onNodeWithText("Done already?").assertIsDisplayed()
         assertEquals(emptyList<String>(), done)
         rule.onNodeWithText("Stop it").performClick()
         assertEquals(listOf("end wait-3-0"), done)
@@ -151,7 +151,7 @@ class CookShotsTest(private val phone: String, private val qualifiers: String) {
         rule.onNodeWithText("STOP").performClick()
         rule.onNodeWithText("Tomato soup: Simmer").performClick()
         assertEquals(listOf("stop Microwave", "open Tomato soup"), done)
-        rule.onAllNodesWithText("Finished").assertCountEquals(1)
+        rule.onAllNodesWithText("Done").assertCountEquals(1)
     }
 
     @Test
