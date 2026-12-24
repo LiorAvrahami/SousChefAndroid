@@ -124,8 +124,8 @@ class AlarmReliabilityTest {
             device.openNotification()
             device.wait(Until.hasObject(By.textContains("Notification is done!")), 5_000) == true
         }
-        assertTrue("the alarm is not among the notifications", isThere)
         screenshot("ringing_notification")
+        assertTrue("the alarm is not among the notifications", isThere)
         val stop = device.wait(Until.findObject(By.text("STOP")), 5_000)
         assertNotNull("it has no STOP button", stop)
         stop.click()

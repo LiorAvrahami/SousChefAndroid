@@ -43,9 +43,15 @@ class WalkThroughTest {
     private var pictures = 0
 
     private fun picture(name: String) {
-        rule.waitForIdle()
-        Thread.sleep(800) // for what Compose does not know about: the keyboard, the bars of the system
+        settle()
         TestSupport.screenshot("walk_%02d_%s".format(++pictures, name))
+    }
+
+    /** Also for what Compose does not know about: the database, the keyboard, the bars of the system. */
+    private fun settle() {
+        rule.waitForIdle()
+        Thread.sleep(800)
+        rule.waitForIdle()
     }
 
     private fun isThere(what: SemanticsMatcher) = rule.onAllNodes(what).fetchSemanticsNodes().isNotEmpty()
@@ -101,8 +107,10 @@ class WalkThroughTest {
         enter(TestTags.EDITOR_STEP)
         type(TestTags.EDITOR_STEP, "Break in 4 eggs 🥚 and cook for 6 min")
         picture("writing")
+        val saved = System.currentTimeMillis()
         pressTag(TestTags.EDITOR_SAVE)
-        rule.waitUntil(30_000) { !isThere(hasTestTag(TestTags.EDITOR_SAVE)) }
+        waitFor("I know how it tastes")
+        report("The page of the new recipe was there after ${System.currentTimeMillis() - saved} ms")
         picture("recipe_is_saved")
         Espresso.pressBack()
 
@@ -143,9 +151,10 @@ class WalkThroughTest {
         var hasRung = false
         repeat(40) {
             if (isThere(hasText("Enjoy your meal!"))) return@repeat
-            val short = hasText("0:08", substring = true)
-            if (!hasRung && isThere(short and hasTestTag(TestTags.COOK_NEXT))) {
-                pressTag(TestTags.COOK_NEXT)
+            val short = hasText("0:08", substring = true) and hasTestTag(TestTags.COOK_NEXT)
+            if (!hasRung && isThere(short)) {
+                press(short)
+                waitFor(hasTestTag(TestTags.COUNTDOWN))
                 picture("countdown")
                 TestSupport.waitFor(20_000, "the end of the short timer") { app.timers.timers.value.any { it.state == TimerState.RINGING } }
                 TestSupport.waitFor(5_000, "its sound") { TestSupport.anAlarmIsSounding() }
@@ -156,7 +165,7 @@ class WalkThroughTest {
             } else {
                 pressTag(TestTags.COOK_NEXT)
             }
-            rule.waitForIdle()
+            settle() // the page has turned
         }
         assertEquals("the short timer rang", true, hasRung)
         waitFor("Enjoy your meal!")

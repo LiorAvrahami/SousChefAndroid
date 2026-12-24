@@ -25,6 +25,8 @@ object TestSupport {
         repeat(4) {
             context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             if (happensWithin(10_000) { device.currentPackageName == context.packageName }) return
+            // "Pixel Launcher isn't responding": an emulator that has only just started is slow.
+            runCatching { device.findObject(By.text("Close app"))?.click() }
         }
         val there = device.findObjects(By.textContains("")).mapNotNull { runCatching { it.text }.getOrNull() }
         throw AssertionError("The app does not come to the front. There is ${device.currentPackageName}, showing $there")

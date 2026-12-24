@@ -52,7 +52,8 @@ jobs:
       - name: Build
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest \
+          # Newer than anything released, or the phone would refuse the update.
+          ./gradlew --no-daemon -PversionCode=1000 :app:assembleDebug :app:assembleDebugAndroidTest \
             :core-on-phone:lintDebug :core-on-phone:assembleDebugAndroidTest
           mkdir ui-test-apks
           cp app/build/outputs/apk/debug/app-debug.apk ui-test-apks/app.apk
