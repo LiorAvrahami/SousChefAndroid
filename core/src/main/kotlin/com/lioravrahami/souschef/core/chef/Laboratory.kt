@@ -290,13 +290,19 @@ class Laboratory(
     suspend fun importRecipe(text: String): PastedRecipe =
         SousChef.importedRecipe(askAndWait(ErrandPurpose.IMPORT, SousChef.importQuestion(text)))
 
-    /** Checks the connection; returns a friendly sentence from the AI. Throws [LlmException]. */
-    suspend fun sayHello(): String = SousChef.testMessage(askAndWait(ErrandPurpose.TEST, SousChef.testQuestion()))
+    /**
+     * Checks the connection; returns a friendly sentence from the AI. [onAsked] is called when the question has arrived and the
+     * answer is still on its way, with the page where the AI can be watched, if there is one. Throws [LlmException].
+     */
+    suspend fun sayHello(onAsked: (watchUrl: String?) -> Unit = {}): String =
+        SousChef.testMessage(askAndWait(ErrandPurpose.TEST, SousChef.testQuestion(), onAsked))
 
-    private suspend fun askAndWait(purpose: ErrandPurpose, question: LlmRequest): JsonObject {
+    private suspend fun askAndWait(purpose: ErrandPurpose, question: LlmRequest, onAsked: (watchUrl: String?) -> Unit = {}): JsonObject {
         val messenger = messenger() ?: throw LlmException("Connect Claude in the settings first.", LlmException.Kind.NOT_CONNECTED)
         val errand = Errand.create(purpose, now())
-        messenger.ask(errand, question).answer?.let { return it }
+        val asked = messenger.ask(errand, question)
+        asked.answer?.let { return it }
+        onAsked(asked.watchUrl)
         repeat((PATIENCE_MS / POLL_MS).toInt()) {
             delay(POLL_MS)
             val answer = try {

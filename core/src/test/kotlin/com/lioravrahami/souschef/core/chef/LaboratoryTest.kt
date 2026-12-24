@@ -235,7 +235,9 @@ class LaboratoryTest {
     @Test
     fun helloAndImport() = runTest {
         val chef = SlowChef().apply { answer = json("""{"message":"Hello cook!"}""") }
-        assertEquals("Hello cook!", laboratory(MapStore(), chef).sayHello())
+        val watch = mutableListOf<String?>()
+        assertEquals("Hello cook!", laboratory(MapStore(), chef).sayHello { watch += it })
+        assertEquals("told where to watch, once", listOf<String?>("https://claude.ai/code/session_1"), watch)
         chef.answer = json("""{"name":"Tea","steps":[{"kind":"do","text":"Boil 250[ml] water","seconds":0},{"kind":"wait","text":"Steep","seconds":180}],"notes":""}""")
         val tea = laboratory(MapStore(), chef).importRecipe("Boil water, steep 3 min")
         assertEquals("Tea", tea.name)
