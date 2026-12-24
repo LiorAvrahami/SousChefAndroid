@@ -39,7 +39,6 @@ import com.lioravrahami.souschef.data.settings.Choices
 import com.lioravrahami.souschef.show
 import com.lioravrahami.souschef.timer.TimerCheckItem
 import com.lioravrahami.souschef.timer.TimerRisk
-import com.lioravrahami.souschef.ui.settings.BrainActions
 import com.lioravrahami.souschef.ui.settings.BrainPage
 import com.lioravrahami.souschef.ui.settings.BrainPageView
 import com.lioravrahami.souschef.ui.settings.GuidePage
