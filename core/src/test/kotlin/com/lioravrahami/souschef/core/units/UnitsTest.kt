@@ -107,4 +107,17 @@ class UnitsTest {
         assertEquals("3 shakes", shakes.primary)
         assertNull(shakes.secondary)
     }
+
+    @Test
+    fun partsHaveAWeightWhereItIsKnown() {
+        val f = AmountFormatter()
+        assertEquals("3 cloves", f.view(3.0, "cloves", "garlic").primary)
+        assertEquals("12 g", f.view(3.0, "cloves", "garlic").secondary)
+        assertEquals("8 g", f.view(2.0, "שיני", "שום").secondary)
+        assertEquals("60 g", f.view(2.0, "slices", "bread").secondary)
+        assertEquals("80 g", f.view(2.0, "stalks", "celery").secondary)
+        assertEquals("900 g", f.view(1.0, "head", "cabbage").secondary)
+        assertNull("a slice of what size?", f.view(2.0, "slices", "onion").secondary)
+        assertNull(f.view(1.0, "can", "tomatoes").secondary)
+    }
 }
