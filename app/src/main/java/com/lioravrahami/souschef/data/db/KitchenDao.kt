@@ -3,6 +3,7 @@ package com.lioravrahami.souschef.data.db
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
+import com.lioravrahami.souschef.core.model.TrialExtra
 import kotlinx.coroutines.flow.Flow
 
 /** The few columns the recipe lists need. */
@@ -11,7 +12,11 @@ data class RatedRun(
     val mode: String,
     val overallScore: Double?,
     val cookedAt: Long,
-)
+    val extra: String,
+) {
+    /** False for a run that is ignored because something went wrong. */
+    fun counts(): Boolean = rowJson.decodeFromString<TrialExtra>(extra).trust > 0
+}
 
 @Dao
 interface KitchenDao {
@@ -73,7 +78,7 @@ interface KitchenDao {
     fun observeOpenTrials(): Flow<List<TrialRow>>
 
     @Query(
-        "SELECT recipeId, mode, overallScore, COALESCE(finishedAt, createdAt) AS cookedAt FROM trials " +
+        "SELECT recipeId, mode, overallScore, COALESCE(finishedAt, createdAt) AS cookedAt, extra FROM trials " +
             "WHERE status = 'DONE' ORDER BY cookedAt",
     )
     fun observeRatedRuns(): Flow<List<RatedRun>>

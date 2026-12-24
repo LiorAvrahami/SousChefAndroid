@@ -177,6 +177,12 @@ internal object WorkshopSamples {
         wishes = "Less salty if possible. Never change the amount of rice.", chefConnected = true, chefThinking = false,
         outlook = "I expect your recipe to score about 7.9 as it is, and about 8.4 with better amounts.",
         tweaks = listOf(waterTweak, timeTweak, soupTweak, riceTweak, saltTweak),
+        questions = listOf(
+            TasteQuestion("moisture", "Too dry", "Too wet", isOwn = false),
+            TasteQuestion("doneness", "Undercooked", "Burnt", isOwn = false),
+            TasteQuestion("salt", "Bland", "Too salty", isOwn = false),
+            TasteQuestion("too_sticky", "Grains too loose", "Too sticky", isOwn = true),
+        ),
     )
 
     // ---------------------------------------------------------------- the recipe

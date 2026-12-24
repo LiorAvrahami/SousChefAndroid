@@ -118,7 +118,11 @@ internal data class TweaksState(
     val outlook: String,
     /** One per amount of today's recipe. */
     val tweaks: List<Tweak>,
+    val questions: List<TasteQuestion> = emptyList(),
 )
+
+/** "Too dry or too wet?" [isOwn]: only this recipe has it, so the cook can take it away again. */
+internal data class TasteQuestion(val id: String, val low: String, val high: String, val isOwn: Boolean)
 
 internal data class Tweak(
     /** The amount as it is in today's recipe. */

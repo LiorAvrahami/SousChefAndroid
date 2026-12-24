@@ -67,6 +67,10 @@ internal interface TweaksActions {
     /** As far as experiments go when nobody has said anything. */
     fun usualLimits(tweak: Tweak)
     fun leaveToChef(tweak: Tweak)
+
+    /** One more question after every meal, with its two ends. */
+    fun ask(low: String, high: String)
+    fun stopAsking(question: TasteQuestion)
 }
 
 /** What experiments may change, how far, and what every amount does to the score. */
@@ -85,6 +89,7 @@ internal fun TweaksTab(state: TweaksState, formatter: AmountFormatter, actions: 
         ) { tweak ->
             TweakCard(tweak, state.chefConnected, actions, onLimit = { limiting = tweak.amount.knobId })
         }
+        if (state.questions.isNotEmpty()) item(key = "questions") { TasteQuestions(state.questions, actions::ask, actions::stopAsking) }
     }
 
     state.tweaks.firstOrNull { it.amount.knobId == limiting }?.let { tweak ->

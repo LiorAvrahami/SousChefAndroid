@@ -1,6 +1,7 @@
 package com.lioravrahami.souschef
 
 import android.content.Context
+import android.util.Log
 import com.lioravrahami.souschef.brain.BrainLine
 import com.lioravrahami.souschef.brain.BrainRunner
 import com.lioravrahami.souschef.brain.openRouterClient
@@ -19,6 +20,7 @@ import com.lioravrahami.souschef.data.settings.BrainKind
 import com.lioravrahami.souschef.session.CookingSessions
 import com.lioravrahami.souschef.timer.KitchenTimers
 import com.lioravrahami.souschef.timer.TimerHealth
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,7 +34,8 @@ import kotlinx.coroutines.flow.stateIn
  * started before the phone is unlocked, just to ring a timer. Then only [timers] may be touched.
  */
 class AppContainer(private val context: Context) {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Work that outlives a screen. When some of it fails (a full disk, say), that is no reason to crash next to a running timer. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> Log.e("SousChef", "Background work failed", e) })
 
     val timers by lazy { KitchenTimers(context) }
     val timerHealth by lazy { TimerHealth(context) }

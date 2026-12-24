@@ -43,6 +43,7 @@ fun RecipeScreen(
     onOpenRun: (trialId: String) -> Unit,
     onAddRun: () -> Unit,
     onConnectClaude: () -> Unit,
+    startWithTweaks: Boolean = false,
 ) {
     val vm: RecipeViewModel = viewModel(key = recipeId, factory = viewModelFactory { initializer { RecipeViewModel(app, recipeId) } })
     val state by vm.state.collectAsStateWithLifecycle()
@@ -63,6 +64,7 @@ fun RecipeScreen(
         is RecipeState.Ready -> RecipePages(
             state = s,
             formatter = formatter,
+            startWithTweaks = startWithTweaks,
             onBack = { go(onBack) },
             actions = object : RecipeActions {
                 override fun openRun(trialId: String) = go { onOpenRun(trialId) }
@@ -78,6 +80,8 @@ fun RecipeScreen(
                 override fun limitTweaks(tweak: Tweak, low: Double, high: Double) = vm.limitTweaks(tweak, low, high)
                 override fun usualLimits(tweak: Tweak) = vm.usualLimits(tweak)
                 override fun leaveToChef(tweak: Tweak) = vm.leaveToChef(tweak)
+                override fun ask(low: String, high: String) = vm.ask(low, high)
+                override fun stopAsking(question: TasteQuestion) = vm.stopAsking(question)
                 override fun edit(versionId: String?) = go { onEdit(versionId) }
                 override fun useVersion(versionId: String) = vm.useVersion(versionId)
                 override fun putAway(versionId: String, away: Boolean) = vm.putAway(versionId, away)
@@ -112,8 +116,14 @@ private enum class Page(val label: String, val icon: ImageVector) {
 /** The recipe's name, three big tabs and the chosen one of them. A recipe without steps has only the last one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun RecipePages(state: RecipeState.Ready, formatter: AmountFormatter, actions: RecipeActions, onBack: () -> Unit) {
-    var chosen by rememberSaveable { mutableStateOf(Page.EXPERIMENTS) }
+internal fun RecipePages(
+    state: RecipeState.Ready,
+    formatter: AmountFormatter,
+    actions: RecipeActions,
+    onBack: () -> Unit,
+    startWithTweaks: Boolean = false,
+) {
+    var chosen by rememberSaveable { mutableStateOf(if (startWithTweaks) Page.TWEAKS else Page.EXPERIMENTS) }
     val lists = Page.entries.map { rememberLazyListState() }
     val written = state.written.steps.isNotEmpty()
     SousScreen(state.name, onBack = onBack) { padding ->

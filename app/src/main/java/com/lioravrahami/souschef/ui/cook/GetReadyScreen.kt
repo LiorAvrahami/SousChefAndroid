@@ -75,6 +75,7 @@ fun GetReadyScreen(
     experiment: Boolean,
     onStarted: (trialId: String) -> Unit,
     onEditRecipe: (recipeId: String) -> Unit,
+    onTweaks: (recipeId: String) -> Unit,
     onAddRun: (recipeId: String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -111,7 +112,7 @@ fun GetReadyScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 ModeSwitch(s.wantsExperiment, vm::chooseMode)
-                if (s.wantsExperiment) ExperimentPart(s, vm::toggleChange, onAddRun = { onAddRun(recipeId) }, onTweaks = { onEditRecipe(recipeId) })
+                if (s.wantsExperiment) ExperimentPart(s, vm::toggleChange, onAddRun = { onAddRun(recipeId) }, onTweaks = { onTweaks(recipeId) })
                 if (s.hasWaits) TimerWarning(app)
                 BatchSize(s.scale, vm::chooseScale)
                 if (s.gather.isNotEmpty()) {

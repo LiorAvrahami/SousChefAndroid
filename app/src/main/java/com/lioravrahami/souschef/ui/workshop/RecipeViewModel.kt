@@ -60,6 +60,7 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
         val runs = describer.runs()
         val notebook = describer.notebook()
         val written = describer.written()
+        val questions = studied.details.run { axes.map { TasteQuestion(it.id, it.lowLabel, it.highLabel, isOwn = it in recipe.customAxes) } }
     }
 
     /** What the runs have taught about the recipe with this fingerprint. */
@@ -133,6 +134,7 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
             chefThinking = chef.thinking != null,
             outlook = outlook(learned?.insight, stored.runs.size),
             tweaks = stored.describer.tweaks(learned?.insight, thinking = learned?.basis != stored.basis),
+            questions = stored.questions,
         ),
         written = stored.written,
     )
@@ -207,6 +209,10 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
     fun usualLimits(tweak: Tweak) = change { it.limitTweaks(tweak.amount.knobId, null, null, "${tweak.name}: back to the usual range.", now()) }
 
     fun leaveToChef(tweak: Tweak) = change { it.leaveToChef(tweak.amount.knobId, tweak.name, now()) }
+
+    fun ask(low: String, high: String) = change { it.askAbout(low, high, now()) }
+
+    fun stopAsking(question: TasteQuestion) = change { it.stopAskingAbout(question.id, now()) }
 
     fun keepWishes(text: String) = change { if (it.recipe.wishes == text) it else it.copy(recipe = it.recipe.copy(wishes = text)) }
 

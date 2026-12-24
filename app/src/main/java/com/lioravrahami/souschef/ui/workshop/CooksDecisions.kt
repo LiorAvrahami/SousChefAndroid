@@ -4,6 +4,7 @@ import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.Knob
 import com.lioravrahami.souschef.core.model.LabChange
 import com.lioravrahami.souschef.core.model.LabNote
+import com.lioravrahami.souschef.core.model.RatingAxis
 import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.recipe.RecipeText
 
@@ -58,4 +59,30 @@ internal fun RecipeDetails.useVersion(versionId: String, now: Long): RecipeDetai
 internal fun RecipeDetails.putAway(versionId: String, away: Boolean): RecipeDetails {
     val version = version(versionId)?.takeIf { it.archived != away && it.id != current?.id } ?: return this
     return copy(versions = versions.map { if (it.id == version.id) it.copy(archived = away) else it })
+}
+
+/** From now on the cook is also asked, after every meal, whether there was too little ([low]) or too much ([high]) of something. */
+internal fun RecipeDetails.askAbout(low: String, high: String, now: Long): RecipeDetails {
+    val (less, more) = listOf(low, high).map { it.trim().replaceFirstChar(Char::uppercase) }
+    if (less.isEmpty() || more.isEmpty() || axes.any { it.lowLabel.equals(less, ignoreCase = true) && it.highLabel.equals(more, ignoreCase = true) }) return this
+    val name = more.lowercase().replace(Regex("""[^\p{L}\p{N}]+"""), "_").trim('_').ifEmpty { "taste" }
+    val id = (sequenceOf(name) + generateSequence(2) { it + 1 }.map { "${name}_$it" }).first { id -> axes.none { it.id == id } }
+    val axis = RatingAxis(id, less, more)
+    return copy(
+        recipe = recipe.copy(customAxes = recipe.customAxes + axis),
+        labNotes = labNotes + LabNote(
+            recipeId = recipe.id, createdAt = now, by = DecidedBy.COOK,
+            text = "After a meal I also ask: “$less” or “$more”?", change = LabChange.AxisAdded(axis),
+        ),
+    )
+}
+
+/** Answers given so far stay with their runs. The question counts as taken back, so Sous Chef does not bring it up again. */
+internal fun RecipeDetails.stopAskingAbout(axisId: String, now: Long): RecipeDetails {
+    val axis = recipe.customAxes.firstOrNull { it.id == axisId } ?: return this
+    return copy(
+        recipe = recipe.copy(customAxes = recipe.customAxes - axis),
+        labNotes = labNotes.map { if ((it.change as? LabChange.AxisAdded)?.axis?.id == axisId) it.copy(undone = true) else it } +
+            LabNote(recipeId = recipe.id, createdAt = now, by = DecidedBy.COOK, text = "I no longer ask: “${axis.lowLabel}” or “${axis.highLabel}”?"),
+    )
 }

@@ -1,5 +1,6 @@
 package com.lioravrahami.souschef.ui.workshop
 
+import com.lioravrahami.souschef.core.chef.AxisDecision
 import com.lioravrahami.souschef.core.chef.DecisionRules
 import com.lioravrahami.souschef.core.chef.Decisions
 import com.lioravrahami.souschef.core.chef.KnobDecision
@@ -8,6 +9,7 @@ import com.lioravrahami.souschef.core.model.Insight
 import com.lioravrahami.souschef.core.model.KnobInsight
 import com.lioravrahami.souschef.core.model.LabChange
 import com.lioravrahami.souschef.core.model.LabNote
+import com.lioravrahami.souschef.core.model.RatingAxis
 import com.lioravrahami.souschef.core.model.Recipe
 import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.RecipeVersion
@@ -59,6 +61,23 @@ class CooksDecisionsTest {
     private fun describe(d: RecipeDetails) = RecipeDescriber(d, AmountFormatter())
 
     private fun notes(d: RecipeDetails) = describe(d).notebook().filterIsInstance<NotebookEntry.Note>()
+
+    @Test
+    fun theCookMayAskTheirOwnQuestions() {
+        val asked = bread().askAbout("not sour enough ", " too sour", noon)
+        val axis = asked.recipe.customAxes.single()
+        assertEquals(RatingAxis("too_sour", "Not sour enough", "Too sour"), axis)
+        assertEquals("After a meal I also ask: “Not sour enough” or “Too sour”?", notes(asked).single().text)
+        assertSame("already asked", asked, asked.askAbout("Not sour enough", "too sour", noon))
+        assertSame("one end is no scale", asked, asked.askAbout("Pale", " ", noon))
+        assertEquals("too_sour_2", asked.askAbout("Too bitter", "Too sour", noon).recipe.customAxes.last().id)
+
+        val stopped = asked.stopAskingAbout("too_sour", noon + 1)
+        assertTrue(stopped.recipe.customAxes.isEmpty())
+        val suggestion = Decisions(newAxes = listOf(AxisDecision("too_sour", "Not sour enough", "Too sour", "You wrote about it")))
+        assertTrue("Sous Chef does not bring it up again", DecisionRules.apply(stopped, suggestion, emptySet(), noon + 2).details.recipe.customAxes.isEmpty())
+        assertSame("the app's own questions stay", stopped, stopped.stopAskingAbout("moisture", noon))
+    }
 
     @Test
     fun aSwitchedOffAmountIsTheCooksDecisionAndCanBeTakenBack() {

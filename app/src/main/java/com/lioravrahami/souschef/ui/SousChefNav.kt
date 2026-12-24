@@ -54,7 +54,7 @@ private object Routes {
     const val READY = "ready/{recipeId}?experiment={experiment}"
     const val SESSION = "session/{trialId}"
     const val RATE = "rate/{trialId}"
-    const val RECIPE = "recipe/{recipeId}"
+    const val RECIPE = "recipe/{recipeId}?tweaks={tweaks}"
     const val RUN = "run/{recipeId}?trialId={trialId}"
     const val EDITOR = "editor?recipeId={recipeId}&versionId={versionId}"
     const val SETTINGS = "settings"
@@ -65,7 +65,7 @@ private object Routes {
     fun ready(recipeId: String, experiment: Boolean) = "ready/$recipeId?experiment=$experiment"
     fun session(trialId: String) = "session/$trialId"
     fun rate(trialId: String) = "rate/$trialId"
-    fun recipe(recipeId: String) = "recipe/$recipeId"
+    fun recipe(recipeId: String, tweaks: Boolean = false) = "recipe/$recipeId?tweaks=$tweaks"
     fun run(recipeId: String, trialId: String? = null) = "run/$recipeId?trialId=${trialId.orEmpty()}"
     fun editor(recipeId: String? = null, versionId: String? = null) =
         "editor?recipeId=${recipeId.orEmpty()}&versionId=${versionId.orEmpty()}"
@@ -130,6 +130,7 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
                     experiment = entry.arguments?.getBoolean("experiment") ?: false,
                     onStarted = { replaceWith(Routes.session(it), leaving = Routes.READY) },
                     onEditRecipe = { go(Routes.recipe(it)) },
+                    onTweaks = { go(Routes.recipe(it, tweaks = true)) },
                     onAddRun = { go(Routes.run(it)) },
                     onBack = nav::popBackStack,
                 )
@@ -152,7 +153,7 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
                 )
             }
 
-            composable(Routes.RECIPE) { entry ->
+            composable(Routes.RECIPE, arguments = listOf(navArgument("tweaks") { type = NavType.BoolType; defaultValue = false })) { entry ->
                 val recipeId = entry.text("recipeId")
                 RecipeScreen(
                     app = app,
@@ -163,6 +164,7 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
                     onOpenRun = { trialId -> go(Routes.run(recipeId, trialId)) },
                     onAddRun = { go(Routes.run(recipeId)) },
                     onConnectClaude = { go(Routes.CLAUDE) },
+                    startWithTweaks = entry.arguments?.getBoolean("tweaks") ?: false,
                 )
             }
             composable(Routes.RUN, arguments = listOf(navArgument("trialId") { defaultValue = "" })) { entry ->

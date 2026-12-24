@@ -38,7 +38,7 @@ class RecipeRepository(private val db: AppDatabase) : LabStore {
             val byRecipe = runs.groupBy { it.recipeId }
             recipes.map { row ->
                 val done = byRecipe[row.id].orEmpty()
-                val scores = done.mapNotNull { it.overallScore }
+                val scores = done.filter { it.counts() }.mapNotNull { it.overallScore }
                 RecipeSummary(
                     recipe = row.toModel(),
                     runCount = done.size,

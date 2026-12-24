@@ -11,6 +11,7 @@ import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.LabNote
 import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.model.Trial
+import com.lioravrahami.souschef.core.model.TrialExtra
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.model.TrialStatus
 import com.lioravrahami.souschef.core.recipe.RecipeText
@@ -58,6 +59,11 @@ class RecipeRepositoryTest {
         assertEquals(8.5, summary.bestScore!!, 0.0)
         assertEquals(listOf(7.0, 8.5), summary.scores)
         assertEquals(20L, summary.lastCookedAt)
+        repository.saveTrial(run(recipe.id, version.id, 10.0, 15).copy(extra = TrialExtra(trust = 0.0)))
+        val withMishap = repository.summaries.first().single()
+        assertEquals("an ignored run was cooked, but its score counts nowhere", 3, withMishap.runCount)
+        assertEquals(8.5, withMishap.bestScore!!, 0.0)
+        assertEquals(listOf(7.0, 8.5), withMishap.scores)
         assertEquals(repository.details(recipe.id), repository.observe(recipe.id).first())
     }
 

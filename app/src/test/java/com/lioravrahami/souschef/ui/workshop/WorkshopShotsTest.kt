@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -64,6 +65,8 @@ class WorkshopShotsTest(private val phone: String, private val qualifiers: Strin
         override fun limitTweaks(tweak: Tweak, low: Double, high: Double) { done += "${tweak.name} $low..$high" }
         override fun usualLimits(tweak: Tweak) { done += "${tweak.name} as usual" }
         override fun leaveToChef(tweak: Tweak) { done += "${tweak.name} to chef" }
+        override fun ask(low: String, high: String) { done += "ask $low / $high" }
+        override fun stopAsking(question: TasteQuestion) { done += "stop asking ${question.id}" }
         override fun edit(versionId: String?) { done += "edit" }
         override fun useVersion(versionId: String) { done += "use $versionId" }
         override fun putAway(versionId: String, away: Boolean) { done += "$versionId away $away" }
@@ -194,6 +197,22 @@ class WorkshopShotsTest(private val phone: String, private val qualifiers: Strin
         save("15-tweaks-fixed")
         rule.onAllNodesWithText("Let Sous Chef decide").onLast().performClick()
         assertEquals(listOf("Rice to chef"), done)
+        done.clear()
+        scrollTo(hasText("Ask one more thing"))
+        save("24-questions")
+        rule.onNodeWithContentDescription("Stop asking: Grains too loose").performClick()
+        assertEquals(listOf("stop asking too_sticky"), done)
+    }
+
+    @Test
+    fun oneMoreQuestion() {
+        show { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { QuestionEditor({ low, high -> done += "ask $low / $high" }) } }
+        rule.onNodeWithText("Ask me that").assertIsNotEnabled()
+        rule.onNodeWithText("e.g. Not sweet enough").performTextInput("Not sour enough")
+        rule.onNodeWithText("e.g. Too sweet").performTextInput("Too sour")
+        save("25-one-more-question")
+        press("Ask me that")
+        assertEquals(listOf("ask Not sour enough / Too sour"), done)
     }
 
     @Test
