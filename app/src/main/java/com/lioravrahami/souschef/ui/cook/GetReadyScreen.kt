@@ -112,7 +112,7 @@ fun GetReadyScreen(
                 ModeSwitch(s.wantsExperiment, vm::chooseMode)
                 if (s.wantsExperiment) ExperimentPart(s, vm::toggleChange, onAddRun = { onAddRun(recipeId) }, onTweaks = { onTweaks(recipeId) })
                 if (s.hasWaits) TimerWarning(app)
-                BatchSize(s.scale, s.hasWaits, vm::chooseScale)
+                BatchSize(s.scale, s.hasWaits, isWasted = s.isExperiment && !s.teaches, vm::chooseScale)
                 if (s.gather.isNotEmpty()) {
                     Text("Get this ready", style = MaterialTheme.typography.headlineSmall)
                     s.gather.forEach { card -> GatherRow(card, card.name in s.ticked) { vm.tick(card.name) } }
@@ -179,14 +179,16 @@ private fun ExperimentPart(s: GetReadyState.Ready, onToggle: (Int) -> Unit, onAd
     }
 }
 
+/** [isWasted]: nothing can be learned from an experiment with a batch of this size. */
 @Composable
-private fun BatchSize(scale: Double, hasTimes: Boolean, onChoose: (Double) -> Unit) {
+private fun BatchSize(scale: Double, hasTimes: Boolean, isWasted: Boolean, onChoose: (Double) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("How much?", style = MaterialTheme.typography.headlineSmall)
         Segments(listOf(0.5, 1.0, 1.5, 2.0, 3.0), scale, onChoose, { "${AmountFormatter.number(it)}×" })
         if (hasTimes && scale != 1.0) {
             Text(
-                "The times stay those of one batch. " + if (scale > 1) "A bigger one often takes longer." else "A smaller one is often done sooner.",
+                "The times stay those of one batch. " + (if (scale > 1) "A bigger one often takes longer" else "A smaller one is often done sooner") +
+                    if (isWasted) ", so it won't tell me anything about the usual one." else ".",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
