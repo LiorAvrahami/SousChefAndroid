@@ -212,6 +212,39 @@ class BackupsTest {
         assertEquals(setOf("water", "rice", "oil"), rice.brain.knobs.mapTo(HashSet()) { it.id })
     }
 
+    /**
+     * The recipe of the older backup is here already when the newer one comes, and it stays as it is. But the notebook that comes with the
+     * newer one says "Your recipe now has water: 400 g -> 440 g", and that has to be true.
+     */
+    @Test
+    fun theNewerOfTwoBackupsBringsTheBetterAmounts() {
+        assertEquals(440.0, waterFromTwoBackups { _, _ -> }, 0.0)
+        assertEquals("the cook has taken it back before the newer one was made", 400.0, waterFromTwoBackups { laboratory, better -> laboratory.undo(better.recipeId, better.id) }, 0.0)
+    }
+
+    /** What a new phone knows after both backups. [meanwhile] is what the cook does on the old one with the note about the better amounts. */
+    private fun waterFromTwoBackups(meanwhile: suspend (Laboratory, LabNote) -> Unit): Double = runBlocking {
+        val old = kitchen()
+        val new = kitchen()
+        suspend fun handOver() {
+            backups(old).run { saveTo(Uri.fromFile(file)); result() }
+            withLaboratory(new).run { restoreFrom(Uri.fromFile(file)); result() }
+        }
+        val rice = old.create("Rice", listOf(Step.Text("Add 400[g] water to 200[g] rice"))).id
+        suspend fun dinner(day: Long, water: Double, score: Double) = old.saveTrial(
+            Trial(recipeId = rice, versionId = old.details(rice)!!.current!!.id, values = listOf(water, 200.0), status = TrialStatus.DONE, mode = TrialMode.EXPLORE, createdAt = day, finishedAt = day, overallScore = score),
+        )
+        dinner(1, 400.0, 6.0)
+        handOver()
+        dinner(2, 420.0, 7.5)
+        dinner(3, 440.0, 9.0)
+        val laboratory = Laboratory(old, { Lab() }, { null }, { Boldness.BALANCED })
+        laboratory.afterRun(rice)
+        meanwhile(laboratory, old.details(rice)!!.labNotes.single())
+        handOver()
+        RecipeText.values(new.details(rice)!!.current!!.steps).first()
+    }
+
     @Test
     fun strangeFilesGetAKindWord() {
         val backups = backups(kitchen())
