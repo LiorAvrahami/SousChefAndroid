@@ -80,6 +80,29 @@ android {
     }
 }
 
+/** Puts brain/TASK.md among the assets: the app hands exactly this text to the cook, who gives it to their own Claude. */
+abstract class BundleTaskText : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val text: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun bundle() {
+        text.get().asFile.copyTo(assets.file("TASK.md").get().asFile, overwrite = true)
+    }
+}
+
+val bundleTaskText = tasks.register<BundleTaskText>("bundleTaskText") {
+    text = rootProject.layout.projectDirectory.file("brain/TASK.md")
+}
+
+androidComponents {
+    onVariants { it.sources.assets?.addGeneratedSourceDirectory(bundleTaskText, BundleTaskText::assets) }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
