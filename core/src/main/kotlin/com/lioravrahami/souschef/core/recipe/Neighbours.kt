@@ -75,9 +75,10 @@ internal object Neighbours {
         return if (from.dimension == to.dimension) ratio in 0.8..1.25 else density in 0.08..2.5
     }
 
-    /** Weight beats volume: that is what the kitchen scale shows. */
+    /** Weight beats volume: that is what the kitchen scale shows. °C beats °F: "350°F (175°C)" is written for ovens that show °C. */
     private fun merge(last: FoundAmount, next: FoundAmount, between: String, end: Int): FoundAmount {
-        val better = if (last.measure?.dimension == Dimension.VOLUME && next.measure?.dimension == Dimension.MASS) next else last
+        val isWeightBehindVolume = last.measure?.dimension == Dimension.VOLUME && next.measure?.dimension == Dimension.MASS
+        val better = if (isWeightBehindVolume || next.measure == MeasureUnit.CELSIUS) next else last
         val thing = checkNotNull(AGAIN.matchEntire(between)).groupValues[1]
         return FoundAmount(last.start, end, better.value, better.number, better.unit, better.measure, last.tail + thing)
     }

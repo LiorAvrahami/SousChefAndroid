@@ -96,21 +96,45 @@ internal object Activities {
             ?: order.firstOrNull { isClearVerb(words, it) }?.let { plain(words[it]) }
             ?: place(order.map { words[it] })
 
-    /** An imperative: a plain verb where an order can start. "the brown rice" and "over medium heat" are none. */
+    /** An imperative of a verb that takes time. "the brown rice" and "over medium heat" are none. */
     fun isOrder(words: List<Word>, i: Int): Boolean {
         val word = words[i]
         // Hebrew has a form of its own for orders.
-        if (word.isHebrew) return word.stem in Words.LEADS || Words.verb(word) != null
-        if (word.key !in Words.LEADS && Words.verb(word) != word.key) return false
-        if (i == 0 || word.detached) return true
+        if (word.isHebrew) return (word.stem in Words.LEADS || Words.verb(word) != null) && !isSecondNoun(words, i)
+        return (word.key in Words.LEADS || Words.verb(word) == word.key) && canStartOrder(words, i)
+    }
+
+    /** Any imperative, also of what is done in a moment: "put", "take". */
+    fun startsJob(words: List<Word>, i: Int): Boolean =
+        isOrder(words, i) || words[i].stem in Words.ACTIONS && (words[i].isHebrew || canStartOrder(words, i))
+
+    /** At the beginning of a thought, or behind another order: "cover *and* bake". */
+    fun canStartOrder(words: List<Word>, i: Int): Boolean {
+        if (i == 0 || words[i].detached) return true
         val followsAnother = words[i - 1].key in Words.ADVERBS || words[i - 1].key in setOf("and", "then", "or")
         return followsAnother && !describesNext(words, i)
     }
 
+    /** "אבקת אפייה" is baking powder and "קמח תופח" is rising flour: behind a noun these are part of its name. */
+    private fun isSecondNoun(words: List<Word>, i: Int): Boolean {
+        val before = words.getOrNull(i - 1)?.takeIf { !words[i].detached && words[i].key in Words.NOUNS_TOO } ?: return false
+        val isOrder = before.stem in Words.LEADS || Words.verb(before) != null || Words.isAction(before)
+        return !isOrder && !before.isNumber && before.key !in Words.GLUE
+    }
+
     /** Any form of a verb that cannot be anything else, wherever it stands: "resting", "to cool". */
     private fun isClearVerb(words: List<Word>, i: Int): Boolean {
-        val isUnmistakable = words[i].key !in Words.NOUNS_TOO || words.getOrNull(i - 1)?.key == "to" && !describesNext(words, i)
+        val isUnmistakable = words[i].isHebrew || words[i].key !in Words.NOUNS_TOO ||
+            words.getOrNull(i - 1)?.key == "to" && !describesNext(words, i)
         return Words.verb(words[i]) != null && isUnmistakable && words.getOrNull(i + 1)?.key !in EQUIPMENT
+    }
+
+    private val CONDITIONS = setOf("until", "till", "when", "once", "while", "if", "עד", "כאשר", "אם")
+
+    /** Whether the word at [i] only tells how it is or how it should become: "until golden and crisp", "when the oil is hot". */
+    fun isCondition(words: List<Word>, i: Int): Boolean {
+        val start = (i downTo 0).firstOrNull { words[it].detached } ?: 0
+        return words.subList(start, i).any { it.key in CONDITIONS }
     }
 
     /** "brown sugar", "warm milk" */
@@ -121,7 +145,7 @@ internal object Activities {
 
     private fun plain(word: Word): Activity {
         val verb = Words.verb(word).orEmpty()
-        return Activity(shortName(verb), verb.capitalized(), kindOf(verb))
+        return Activity(shortName(verb), (if (word.isHebrew) word.stem else verb).capitalized(), kindOf(verb))
     }
 
     /** The order at [i] with its object: "Bake the cake", "Let the dough rise", "Set aside". */
@@ -144,7 +168,8 @@ internal object Activities {
         // "Leave the bread in the oven", "leave for 5 min", "continue for 5 min"
         val end = objectEnd(words, i)
         val place = place(words.drop(end + 1)) ?: if (words[i].key in Words.GOING_ON) UNKNOWN else RESTING
-        return if (end > i) Activity(place.name, phrase(words, i, end), place.kind) else place
+        val saysMore = end > i || place == RESTING && words[i].isHebrew
+        return if (saysMore) Activity(place.name, phrase(words, i, end), place.kind) else place
     }
 
     /** Last word of the object of the verb at [i]; [i] itself if there is none or it is too long for a label. */
@@ -179,20 +204,55 @@ internal object Activities {
         else -> Activity.Kind.WORKING
     }
 
-    private val SAYS_WHEN_BEFORE = Regex(
-        """(?i)(?<!\p{L})(?:every|each|after|last|final|within|per|כל|אחרי|לאחר|תוך)""" +
-            """(?:$GAP+(?:about|around|approximately|approx\.?|roughly|the|first|another))*$GAP*$""",
+    // ------------------------------------------------------------ how long or when
+
+    private const val ABOUT =
+        """(?:about|around|approximately|approx\.?|roughly|at$GAP+least|up$GAP+to|the|first|another|an?|additional|further)"""
+    private val SAYS_WHEN_IN_FRONT = Regex(
+        """(?i)(?<!\p{L})(?:every|each|after|last|final|within|per|until|till|at|כל|אחרי|לאחר|תוך)(?:$GAP+$ABOUT)*$GAP*$""",
     )
-    private val SAYS_WHEN_AFTER = Regex("""(?i)^$GAP*(?:before|later|earlier|ahead|ago|into|לפני)(?!\p{L})""")
+    private val SAYS_WHEN_BEHIND = Regex("""(?i)^$GAP*(?:later|earlier|ahead|ago|into)(?!\p{L})""")
+
+    /** "2 min less than the package says", "10 min longer than usual", "2 min short of al dente": nobody knows how long that is. */
+    private val IS_RELATIVE = Regex(
+        """(?i)^$GAP*(?:(?:longer|more|shorter)$GAP+than|less|fewer|shorter|short$GAP+of|shy$GAP+of|פחות|יותר$GAP+מ\p{L}*|""" +
+            """under$GAP+(?:the$GAP+)?(?:pack(?:et|age)?|box|recommended|suggested|stated|usual))(?!\p{L})""",
+    )
+    private val BEFORE = Regex("""(?i)^$GAP*(?:before|after|לפני|אחרי|לאחר)(?!\p{L})""")
+    private val BEFORE_THE_END = Regex(
+        """(?i)^$GAP*(?:before$GAP+(?:the$GAP+end|(?:it|they)(?:['’]s|['’]re|$GAP+is|$GAP+are)$GAP+(?:done|ready|finished|cooked))|""" +
+            """לפני$GAP+(?:ה?סוף|תום|ה?סיום))(?!\p{L})""",
+    )
+    private val SAYS_HOW_LONG = Regex("""(?i)(?:(?<!\p{L})(?:for|במשך|למשך)(?:$GAP+$ABOUT)*$GAP+(?:כ-?)?|(?<!\p{L})ל-?)$""")
 
     /**
-     * False for times that only say when something happens: "stir every 5 min", "after 5 min",
-     * "in the last 5 min", "5 min before the end".
+     * False for times that only say when something happens ("stir every 5 min", "after 5 min", "in the last 5 min", "add it 5 min
+     * before the end"), or how much longer something takes ("2 min less than the package says").
      */
     fun isDuration(text: StepText, span: IntRange): Boolean = isDuration(text.around(span))
 
-    private fun isDuration(around: Surroundings) =
-        !SAYS_WHEN_BEFORE.containsMatchIn(around.before) && !SAYS_WHEN_AFTER.containsMatchIn(around.after)
+    private fun isDuration(around: Surroundings): Boolean = when {
+        SAYS_WHEN_IN_FRONT.containsMatchIn(around.before) || IS_RELATIVE.containsMatchIn(around.after) -> false
+        SAYS_WHEN_BEHIND.containsMatchIn(around.after) -> false
+        !BEFORE.containsMatchIn(around.after) || SAYS_HOW_LONG.containsMatchIn(around.before) -> true
+        else -> !BEFORE_THE_END.containsMatchIn(around.after) && goesOn(Words.split(around.before))
+    }
+
+    /**
+     * "Chill 2 hours before serving" and "knead 5 min before shaping" are waits. "Add the herbs 5 min before serving" says when, and
+     * so does "toss the salad 5 min before serving".
+     */
+    private fun goesOn(words: List<Word>): Boolean {
+        val job = words.indices.lastOrNull { startsJob(words, it) || isClearVerb(words, it) || Words.isDoing(words[it]) }
+            ?: return place(words) != null
+        val rest = words.drop(job + 1)
+        return when {
+            words[job].stem in Words.PUTTING -> place(rest) != null
+            Words.verb(words[job]) == null -> words[job].stem in Words.LEADS
+            kindOf(Words.verb(words[job]).orEmpty()) == Activity.Kind.WORKING -> rest.all { it.key in Words.GLUE }
+            else -> true
+        }
+    }
 }
 
 internal fun String.capitalized(): String = replaceFirstChar { it.uppercase() }

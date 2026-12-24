@@ -65,6 +65,20 @@ class OddInputTest {
         }
     }
 
+    /** The lines of a pasted list are read once more to find out where their ingredients are used. */
+    @Test
+    fun listsOfAnythingHoldTheirPromises() = texts(seed = 6, count = 3000).chunked(6).forEach { chunk ->
+        val list = chunk.take(3).map { GetReady.PREFIX + ListedItem.bracket(it) }
+        val steps = (list + chunk.drop(3).map(RecipeText::bracket)).map { Step.Text(it) } + Step.Wait(chunk[4].take(20), 60)
+        val plan = CookPlanner.plan(steps, scale = 2.0)
+        assertEquals("unique keys in $chunk", plan.pages.size, plan.pages.map { it.key }.toSet().size)
+        assertTrue("labels in $chunk", plan.pages.filterIsInstance<CookPage.Wait>().all { it.label.isNotBlank() })
+        val cards = plan.pages.filterIsInstance<CookPage.Do>().flatMap { it.cards }
+        assertTrue("names in $chunk", (cards + plan.gather).all { it.name.isNotBlank() && it.view.written.isNotBlank() })
+        val shown = cards.mapNotNull { it.amountIndex }
+        assertEquals("no amount twice in $chunk", shown.toSet().size, shown.size)
+    }
+
     @Test
     fun editedRecipesStayConsistent() {
         val recipes = texts(seed = 4, count = 1500).chunked(5).map { chunk -> chunk.map { Step.Text(RecipeText.bracket(it)) } }

@@ -36,6 +36,28 @@ class BracketTest {
         "Juice of half a lemon" to "Juice of 0.5[] lemon",
         "Bake for half an hour" to "Bake for 0.5[hour]",
         "a dozen eggs" to "12[] eggs",
+        "Bake for twenty-five minutes" to "Bake for 25[minutes]",
+        "1 and three quarters cups flour" to "1.75[cups] flour",
+        "Fry for another minute" to "Fry for another 1[minute]",
+        "Add 8 c. chicken broth" to "Add 8[c] chicken broth",
+        "Add 2 large, ripe tomatoes, chopped" to "Add 2[] large, ripe tomatoes, chopped",
+        "Shape, 2 fresh ones, then an egg" to "Shape, 2 fresh ones, then 1[] egg",
+    )
+
+    /** "a" belongs to the part: half a cup is no whole one. */
+    @Test
+    fun partsOfOne() = check(
+        "Add 1/2 a cup of sugar" to "Add 1/2[cup] of sugar",
+        "Add ½ a teaspoon salt" to "Add 1/2[teaspoon] salt",
+        "Use 1/4 of a cup of oil" to "Use 1/4[cup] of oil",
+        "Rest for 3/4 of an hour" to "Rest for 3/4[hour]",
+        "Add 1/2 an onion, chopped" to "Add 1/2[] onion, chopped",
+        "Add 1/2 of an onion" to "Add 1/2[] onion",
+        "Add 1/2 a can of beans" to "Add 1/2[] can of beans",
+        "Add 2 thirds of a cup oil" to "Add 0.667[cup] oil",
+        "Add 1/2 a dozen eggs" to "Add 6[] eggs",
+        "Add 2 dozen eggs" to "Add 24[] eggs",
+        "Add 1/2 the butter" to "Add 1/2 the butter",
     )
 
     @Test
@@ -68,7 +90,11 @@ class BracketTest {
         "1 cup (about 120 g) flour, sifted" to "120[g] flour, sifted",
         "1 cup flour (120 g)" to "120[g] flour",
         "200 g / 7 oz butter" to "200[g] butter",
-        "Preheat to 350°F (180°C)" to "Preheat to 350[°F]",
+        // of two scales the one an oven in this kitchen shows
+        "Preheat to 350°F (180°C)" to "Preheat to 180[°C]",
+        "Preheat to 180°C (350°F)" to "Preheat to 180[°C]",
+        "Bake at 350°F/180°C for 30 mins" to "Bake at 180[°C] for 30[mins]",
+        "Bake at 350 degrees F (175 degrees C)" to "Bake at 175[°C]",
         "Heat oven to 180C/160C fan/gas 4" to "Heat oven to 180[°C]/160C fan/gas 4",
         "1 can (400 g) tomatoes" to "1 can (400[g]) tomatoes",
         "2 cans (400 g) tomatoes" to "2[] cans (400 g) tomatoes",
@@ -114,7 +140,50 @@ class BracketTest {
         "לאפות כחצי שעה" to "לאפות כ-0.5[שעה]",
         "2 כוסות מים וכפית מלח" to "2[כוסות] מים ו-1[כפית] מלח",
         "250 מ\"ל חלב" to "250[מ\"ל] חלב",
+        // parts of one, however they are written
+        "1 ו-1/2 כוסות סוכר" to "1 1/2[כוסות] סוכר",
+        "2 ו 1/4 כפיות מלח" to "2 1/4[כפיות] מלח",
+        "3 רבעי כוס סוכר" to "0.75[כוס] סוכר",
+        "שלושת רבעי כוס סוכר" to "0.75[כוס] סוכר",
+        "2 שליש כוס סוכר" to "0.667[כוס] סוכר",
+        "כוס ושלושת רבעי סוכר" to "1.75[כוס] סוכר",
+        "לבשל בין 20 ל-30 דקות" to "לבשל 25[דקות]",
+        "לבשל עשרים דקות" to "לבשל 20[דקות]",
+        // "one" stands behind its noun
+        "כוס אחת סוכר" to "1[כוס] סוכר",
+        "כוס אחת וחצי חלב" to "1.5[כוס] חלב",
+        "חצי בצל סגול, קצוץ" to "0.5[] בצל סגול, קצוץ",
+        "להוסיף ביצה אחת ובצל גדול אחד" to "להוסיף 1[] ביצה ו-1[] בצל גדול",
+        "מיץ מלימון אחד" to "מיץ מ-1[] לימון",
+        "לצלות 1 עוף שלם ו-4 חזות עוף" to "לצלות 1[] עוף שלם ו-4[] חזות עוף",
+        "ליטר חלב וקילו קמח" to "1[ליטר] חלב ו-1[קילו] קמח",
+        "קילו וחצי עגבניות" to "1.5[קילו] עגבניות",
+        // with sugar, but with a spoon
+        "לטרוף 2 ביצים עם כף סוכר" to "לטרוף 2[] ביצים עם 1[כף] סוכר",
     )
+
+    /** What is counted behind "in" and "into" may go in or come out. */
+    @Test
+    fun eggsGoInAndPiecesComeOut() {
+        check(
+            "Beat in 2 eggs" to "Beat in 2[] eggs",
+            "Whisk in 1 egg" to "Whisk in 1[] egg",
+            "Beat in an egg" to "Beat in 1[] egg",
+            "Fold in 3 egg whites" to "Fold in 3[] egg whites",
+            "Fold in 3 stiffly beaten egg whites" to "Fold in 3[] stiffly beaten egg whites",
+            "Stir in 1 can of chickpeas" to "Stir in 1[] can of chickpeas",
+            "Throw in 2 bay leaves" to "Throw in 2[] bay leaves",
+            "Stir in 2 handfuls of spinach" to "Stir in 2[handfuls] of spinach",
+            "Whisk the sugar into 3 eggs" to "Whisk the sugar into 3[] eggs",
+            "Cut the onions and stir in 2 eggs" to "Cut the onions and stir in 2[] eggs",
+            "טובלים ב-2 ביצים" to "טובלים ב-2[] ביצים",
+        )
+        checkUntouched(
+            "Cut in 4 pieces", "Cut the chicken in 8 pieces", "Bake in 2 batches", "Bake in 3 small tins", "Serve in 4 glasses",
+            "Divide in 6 buns", "Cut into 12 cookies", "Roll into 12 balls", "Fold in the flour in 3 parts",
+            "מחלקים את הבצק ל-4 חלקים ומשטחים", "לחלק לשלושה חלקים שווים", "חותכים ל-8 פרוסות", "פורסים ל-10 פרוסות", "מחלקים ל-6 פיתות",
+        )
+    }
 
     /** Android's regex engine must never be started inside an emoji, see `Bracketing`. */
     @Test
@@ -131,6 +200,7 @@ class BracketTest {
         "12/24/2023", "at 12:30", "\$5 cups", "Freeze at -18°C",
         "Add a pinch of salt", "Stir with a spoon", "Pour into a cup", "Brush with an egg wash", "Use a potato masher", "Add a second cup",
         "a few eggs", "Add half of the butter", "Cut in half", "Wait a second",
+        "לערבב עם כף ולהוסיף מלח", "בסיר של ליטר מים", "על כל ליטר מים", "להוסיף את הסוכר כף אחר כף",
         "לערבב עם כף עץ", "בגודל כף יד", "לשפוך לכוס", "לערבב כל שעה", "   ", "[]", "3[about 2 cups]",
     )
 }

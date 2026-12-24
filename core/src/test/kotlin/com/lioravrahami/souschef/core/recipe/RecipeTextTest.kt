@@ -85,6 +85,15 @@ class RecipeTextTest {
             "2[] cans of chopped tomatoes" to "cans of chopped tomatoes",
             "Add 100[g] of the flour" to "flour",
             "Mix 1[cup] each of flour and sugar" to "flour",
+            "500[g] spaghetti according to the package" to "spaghetti",
+            "800[g] canned crushed tomatoes" to "canned crushed tomatoes",
+            "1[] large chopped onion" to "large chopped onion",
+            "3[] stiffly beaten egg whites" to "egg whites",
+            "1.5[lb] boneless, skinless chicken breasts" to "boneless skinless chicken breasts",
+            "2[cups] flour, sifted" to "flour",
+            "200[ml] 3.5 per cent milk" to "milk",
+            "500[g] 5% fat minced beef" to "minced beef",
+            "Divide into 4 balls of 210[g] each, let rest" to "",
             // named before the amount
             "Water 1.75[cups]" to "water",
             "Brown sugar 100[g]" to "brown sugar",
@@ -102,6 +111,17 @@ class RecipeTextTest {
             "2[כוסות] קמח ו-1[כפית] מלח" to "קמח",
             "2[כוסות] מים וכפית מלח" to "מים",
             "3[כפות] של שמן זית" to "שמן זית",
+            // baking powder is no baking, and rising flour is flour
+            "1[כפית] אבקת אפייה" to "אבקת אפייה",
+            "2[כוסות] קמח תופח עם מלח" to "קמח תופח",
+            "2[כוסות] מים מביאים לרתיחה" to "מים",
+            "1[כוס] אחת סוכר" to "סוכר",
+            "0.25[כוס] בלילה לכל פנקייק" to "בלילה",
+            "2[כוסות] שעועית במים קרים" to "שעועית",
+            "4[] חזות עוף מהמקרר" to "חזות עוף",
+            // "of the" is glued to its noun
+            "1[כף] מהשמן" to "שמן",
+            "0.5[כוס] ממי הבישול" to "מי הבישול",
         )
         expected.forEach { (text, name) -> assertEquals(text, name, amounts(text).first().name) }
     }
@@ -129,6 +149,8 @@ class RecipeTextTest {
             "מחממים שמן ומטגנים את הבצל 10[דקות]" to "fry",
             "לאפות ב-180[מעלות]" to "oven",
             "במיקרוגל 3[דקות]" to "microwave",
+            "מערבבים קמח עם אבקת אפייה 2[דקות]" to "mix",
+            "זמן אפייה 20[דקות]" to "bake",
         )
         expected.forEach { (text, name) -> assertEquals(text, name, amounts(text).last().name) }
         assertEquals(listOf("simmer", "stir"), amounts("Simmer for 30[min], stirring every 5[min]").map { it.name })

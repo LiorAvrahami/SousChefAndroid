@@ -109,8 +109,9 @@ object RecipeText {
      * Turns a recipe pasted from anywhere (web page, chat, notes) into steps, without AI:
      * one step per line or per list item, bullets and numbering removed, units bracketed, a long
      * paragraph split into sentences, "Let it rest for 30 minutes" recognised as a wait. A first line
-     * that looks like a title becomes the name; an "Ingredients" list becomes one "Get ready" step per
-     * line, leaving out whatever the method measures itself. "Notes" and "Tips" go to [PastedRecipe.notes].
+     * that looks like a title becomes the name; the list of ingredients becomes one "Get ready" step per
+     * line, leaving out whatever the method measures itself ([CookPlanner] shows them where they are used).
+     * "Notes" and "Tips" go to [PastedRecipe.notes].
      */
     fun parsePasted(text: String): PastedRecipe = PastedText.read(text)
 }

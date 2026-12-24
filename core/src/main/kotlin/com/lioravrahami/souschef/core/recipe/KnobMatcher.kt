@@ -83,16 +83,11 @@ internal class KnobMatcher(
 
     /** "water" and "lukewarm water", "flour" and "קמח", but not "rice" and "rice vinegar". */
     private fun isSimilar(new: Spot, old: Spot): Boolean {
-        val a = Words.ingredient(new.label)
-        val b = Words.ingredient(old.label)
-        if (!new.isNamed || !old.isNamed || a.isEmpty() || b.isEmpty()) return false
-        val isSpecialCase = head(a) == head(b) && (a.containsAll(b) || b.containsAll(a))
+        if (!new.isNamed || !old.isNamed) return false
         val fact = pantry.find(new.amount.name)
-        return isSpecialCase || fact != null && fact.name == pantry.find(old.amount.name)?.name
+        return Words.isKind(Words.ingredient(new.label), Words.ingredient(old.label)) ||
+            fact != null && fact.name == pantry.find(old.amount.name)?.name
     }
-
-    /** The noun: at the end in English, at the beginning in Hebrew. */
-    private fun head(words: List<String>) = if (Quantities.isHebrew(words[0].first())) words.first() else words.last()
 
     /** "Add 200[g] butter" -> "Add 200[g] margarine": another ingredient in the same role. */
     private fun isRenamed(new: Spot, old: Spot): Boolean {

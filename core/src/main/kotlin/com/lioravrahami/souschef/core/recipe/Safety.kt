@@ -120,7 +120,7 @@ object Safety {
     }
 
     private fun isCooking(amount: Amount, text: StepText, before: String): Boolean {
-        if (amount.span != null && !Activities.isDuration(text, amount.span)) return false
+        if (amount.kind == AmountKind.TIME && amount.span != null && !Activities.isDuration(text, amount.span)) return false
         if (amount.kind == AmountKind.TEMPERATURE && amount.name in HOT_PLACES) return true
         return when (activityOf(amount, text, before).kind) {
             Activity.Kind.HEATING -> true

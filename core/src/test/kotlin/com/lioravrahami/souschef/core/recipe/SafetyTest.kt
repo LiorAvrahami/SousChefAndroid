@@ -35,6 +35,14 @@ class SafetyTest {
         expected.forEach { (text, why) -> assertEquals(text, why, reason(text)) }
     }
 
+    /** What comes after the chicken does not make it safe any sooner. */
+    @Test
+    fun beforeTheNextJobItIsCookedThroughAsWell() = listOf(
+        "Roast the chicken for 40[min] before adding the potatoes", "Simmer the chicken 45[min] before adding the noodles",
+        "Fry the burgers 5[min] on each side before adding the cheese", "מבשלים את העוף 45[דקות] לפני שמוסיפים את האורז",
+        "Heat the chicken to 74[°C] before serving",
+    ).forEach { assertEquals(it, 1, Safety.floors(version(it)).size) }
+
     @Test
     fun everythingElseMayBeTuned() = listOf(
         "Bake the bread for 40[min]", "Roast the eggplant for 30[min]", "Mix flour and 2[] eggs and bake for 30[min]",
@@ -44,7 +52,7 @@ class SafetyTest {
         // nothing is cooked
         "Marinate the chicken for 30[min]", "Rest the chicken for 10[min]", "Freeze the fish for 1[hour]",
         "Soak the kidney beans for 8[hours]", "Season the chicken with 1[tsp] salt", "להשרות את העוף 30[דקות]",
-        "Baste the chicken every 10[min]",
+        "Baste the chicken every 10[min]", "Take the chicken out of the fridge 1[hour] before roasting",
     ).forEach { assertNull(it, reason(it)) }
 
     @Test

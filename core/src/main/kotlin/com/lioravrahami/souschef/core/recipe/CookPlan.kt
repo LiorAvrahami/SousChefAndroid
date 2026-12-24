@@ -14,7 +14,7 @@ data class CookPlan(
 )
 
 sealed interface CookPage {
-    /** Stable identity of the page, e.g. "do-3", "wait-3-0". Timers are remembered by it. */
+    /** Stable identity of the page, e.g. "do-3", "wait-3-0", or "wait-3-0-2" for the other side. Timers are remembered by it. */
     val key: String
 
     /** Index of the recipe step the page comes from. */
@@ -29,7 +29,7 @@ sealed interface CookPage {
          * "Add 1.75[cups] of water and 1[tsp] salt" reads "Add water and salt".
          */
         val text: List<TextPiece>,
-        /** The amounts of this step, to be shown big, in grams and in cups. */
+        /** The amounts of this step and of what it names from the list of a pasted recipe, to be shown big, in grams and in cups. */
         val cards: List<AmountCard>,
     ) : CookPage {
         val plainText: String get() = text.joinToString("") { it.text }
@@ -42,7 +42,7 @@ sealed interface CookPage {
         /** "Microwave", "Let the dough rise"; never blank ("Wait" if nothing better is known). */
         val label: String,
         val seconds: Int,
-        /** The amount this wait is about (index into the values). */
+        /** The amount this wait is about (index into the values). The two sides of a steak share one. */
         val amountIndex: Int,
         /** The usual duration when this run deliberately differs from the recipe; else null. */
         val usualSeconds: Int? = null,
@@ -54,8 +54,9 @@ data class TextPiece(val text: String, val strong: Boolean = false, val changed:
 
 /** One ingredient amount, ready to display. */
 data class AmountCard(
-    /** Index into the values; null for a sum over several steps. */
+    /** Index into the values; null for a sum over several steps, for "the rest of the oil" and for "a pinch". */
     val amountIndex: Int?,
+    /** "flour"; from the list of a pasted recipe with what it says there: "onion, finely chopped". */
     val name: String,
     val view: AmountView,
     /** What it usually is, when this run deliberately differs from the recipe; else null. */

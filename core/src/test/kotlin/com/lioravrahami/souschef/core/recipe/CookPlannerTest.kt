@@ -47,6 +47,9 @@ class CookPlannerTest {
         Triple("Add a 250[g] aubergine", "Add an aubergine", listOf("aubergine 250 g")),
         Triple("Add an 8[oz] steak", "Add a steak", listOf("steak 8 oz")),
         Triple("להוסיף 2[כוסות] קמח ו-3[כפות] סוכר", "להוסיף קמח וסוכר", listOf("קמח 2 cups", "סוכר 3 tbsp")),
+        Triple("Beat in 2[] eggs", "Beat in eggs", listOf("eggs 2")),
+        Triple("Add the sugar to 4[] egg yolks", "Add the sugar to egg yolks", listOf("egg yolks 4")),
+        Triple("טובלים ב-2[] ביצים", "טובלים בביצים", listOf("ביצים 2")),
     )
 
     @Test
@@ -79,7 +82,58 @@ class CookPlannerTest {
         Triple("Microwave at 500[W] for 3[min]", "Microwave at 500 W for 3 min", emptyList()),
         Triple("Reduce the sauce to 200[ml]", "Reduce the sauce to 200 ml", emptyList()),
         Triple("Shape into balls (about 85[g] each)", "Shape into balls (about 85 g each)", emptyList()),
+        Triple("Divide in 6[] buns", "Divide in 6 buns", emptyList()),
+        // stored by an earlier version of the app
+        Triple("מחלקים את הבצק ל-4[חלקים] ומשטחים", "מחלקים את הבצק ל-4 חלקים ומשטחים", emptyList()),
     )
+
+    /** What one piece gets: as much as ever in a double batch, no card that says "do this once", nothing to get ready. */
+    @Test
+    fun whatEachPieceGetsStaysInTheSentence() = mapOf(
+        "Shape into 40[g] balls" to "Shape into 40 g balls",
+        "Roll into balls of about 40[g]" to "Roll into balls of about 40 g",
+        "Shape into patties, 100[g] each, and chill" to "Shape into patties, 100 g each, and chill",
+        "Drop 1[tbsp] of dough per cookie onto the tray" to "Drop 1 tbsp of dough per cookie onto the tray",
+        "Fill each pita with 2[tbsp] hummus" to "Fill each pita with 2 tbsp hummus",
+        "Put 1[tbsp] of filling in the center of each circle" to "Put 1 tbsp of filling in the center of each circle",
+        "Use 80[g] pasta per person" to "Use 80 g pasta per person",
+        "Add the sugar, 1[tbsp] at a time" to "Add the sugar, 1 tbsp at a time",
+        "Weigh out 50[g] pieces" to "Weigh out 50 g pieces",
+        "Add 1[] egg per 500[g] flour" to "Add 1 egg per 500 g flour",
+        "Put 1[tbsp] sauce and 30[g] cheese on each pizza" to "Put 1 tbsp sauce and 30 g cheese on each pizza",
+        "יוצרים כדורים של 40[גרם]" to "יוצרים כדורים של 40 g",
+        "ממלאים כל פיתה ב-2[כפות] חומוס" to "ממלאים כל פיתה ב-2 tbsp חומוס",
+        "שמים 1[כף] מלית במרכז כל עיגול" to "שמים 1 tbsp מלית במרכז כל עיגול",
+        "שמים 1[כף] רוטב ו-2[כפות] גבינה על כל פיצה" to "שמים 1 tbsp רוטב ו-2 tbsp גבינה על כל פיצה",
+    ).forEach { (text, sentence) ->
+        val plan = plan(Step.Text(text), scale = 2.0)
+        val page = plan.pages.single() as CookPage.Do
+        assertEquals(sentence, page.plainText)
+        assertEquals(text, emptyList<AmountCard>(), page.cards + plan.gather)
+    }
+
+    /** Poured again for every pancake, so the ladle needs a card, but the sentence says that it is not all. */
+    @Test
+    fun whatIsMeasuredForEachPieceHasACard() {
+        val page = page("Pour 1/4[cup] batter for each pancake", scale = 2.0)
+        assertEquals("Pour ¼ cup batter for each pancake", page.plainText)
+        assertEquals(listOf("batter ¼ cup"), page.cards.map { "${it.name} ${it.view.written}" })
+        assertEquals("¼ cup", page("יוצקים 0.25[כוס] בלילה לכל פנקייק", scale = 2.0).cards.single().view.written)
+    }
+
+    /** These only sound like it. */
+    @Test
+    fun whatIsForAllGrowsWithTheBatch() = mapOf(
+        "Mix 1[cup] each of flour and sugar" to "2 cups", "Add 1[tsp] of each spice" to "2 tsp",
+        "Add 3[] eggs, beating well after each" to "6",
+        "Fill each pita with hummus and drizzle with 1[cup] tahini" to "2 cups", "Add 200[g] meatballs" to "400 g",
+        "Coat each schnitzel in 2[] beaten eggs" to "4", "Add 3[] eggs, 1[tbsp] at a time" to "6",
+        "Add 3[] eggs one at a time" to "6", "Take 500[g] meatballs out of the freezer" to "1000 g",
+        "מוסיפים 3[] ביצים אחת אחרי השנייה" to "6",
+        "Cook 500[g] pasta with 1[tbsp] salt per litre of water" to "1000 g", "Knead 500[g] flour into a dough" to "1000 g",
+        "Add 200[ml] 3.5 per cent milk" to "400 ml",
+        "מוסיפים את כל הקמח ו-2[כפות] סוכר" to "¼ cup",
+    ).forEach { (text, amount) -> assertEquals(text, amount, page(text, scale = 2.0).cards.single().view.written) }
 
     @Test
     fun strayMarksInCopiedTextDoNoHarm() {
@@ -147,7 +201,79 @@ class CookPlannerTest {
     fun timesThatSayWhenStartNoTimer() = listOf(
         "Stir every 5[min]", "After 5[min] add the garlic", "After about 5[min], stir", "In the last 5[min] add the cheese",
         "Add the herbs 5[min] before the end", "Serve within 5[min]", "לערבב כל 5[דקות]", "Bake for 0[min]",
+        "Take the butter out of the fridge 1[hour] before baking", "Season the steak 40[min] before frying",
+        "5[min] before the end, add salt",
+        "Stir in the cream 5[min] before serving", "Drain the pasta 2[min] before it is done", "Add the peas 5[min] after the carrots",
+        "Start checking at 20[min]", "Boil until 2[min] before the time on the package",
+        "מוציאים את החמאה מהמקרר 1[שעה] לפני האפייה", "מוסיפים את השמנת 5[דקות] לפני הסוף",
     ).forEach { assertEquals(it, emptyList<Any>(), waits(Step.Text(it))) }
+
+    /** "Before" may also only say what comes next. */
+    @Test
+    fun aWaitBeforeSomethingElseIsAWait() = mapOf(
+        "Rest for 10[min] before slicing" to "Rest", "Chill 2[hours] before serving" to "Chill",
+        "Soak the beans 8[hours] before cooking" to "Soak the beans", "Bake for 20[min] before adding the cheese" to "Bake",
+        "Knead 10[min] before shaping" to "Knead", "Leave the cake for 15[min] before turning it out" to "Leave the cake",
+        "Put it in the fridge 1[hour] before rolling it out" to "Fridge", "Rest 10[min] after baking" to "Rest",
+        "מצננים 20[דקות] לפני שחותכים" to "מצננים", "מבשלים את העוף 45[דקות] לפני שמוסיפים אורז" to "מבשלים את העוף",
+    ).forEach { (text, label) -> assertEquals(text, label, waits(Step.Text(text)).single().first) }
+
+    /** How long is that? Only the package knows. */
+    @Test
+    fun aDifferenceIsNoWait() = listOf(
+        "Cook the pasta 2[min] less than the package says", "Cook the pasta for 1[min] less", "Boil it 10[min] longer than usual",
+        "Boil until it is 2[min] short of al dente", "Cook it 1[min] under the packet time", "מבשלים 2[דקות] פחות מהכתוב על האריזה",
+    ).forEach { assertEquals(it, emptyList<Any>(), waits(Step.Text(it))) }
+
+    /** The alarm of the wait before announces it. */
+    @Test
+    fun aLaterWaitSaysWhatToDoFirst() = mapOf(
+        "Bake at 250[°C] for 15[min] with the lid on, then lower to 200[°C], take the lid off and bake for another 30[min]" to
+            listOf("Bake", "Lower to 200 °C, take the lid off and bake"),
+        "Boil 6[] eggs for 7[min] and put them in cold water for 5[min]" to listOf("Boil eggs", "Put them in cold water"),
+        "Fry 1[] onion for 10[min], add 2[] cloves garlic and fry 1[min]" to listOf("Fry onion", "Add 2 cloves garlic and fry"),
+        "Cook 2[min] until bubbles form, flip and cook 1[min] more" to listOf("Cook", "Flip and cook"),
+        "Bake 10[min] until golden and crisp, then turn and bake 5[min]" to listOf("Bake", "Turn and bake"),
+        "Cook for 18[min]. Take it off the heat and let stand, covered, for 10[min]." to
+            listOf("Cook", "Take it off the heat and let stand, covered"),
+        // a verb nobody told the app about
+        "Let rise 1[hour], punch down and let rise 30[min]" to listOf("Let rise", "Punch down and let rise"),
+        // nothing to do, but something is different
+        "Bake 20[min] with the lid on, then 20[min] without the lid" to listOf("Bake", "Bake without the lid"),
+        "Bake covered for 30[min], then uncovered for another 15[min]" to listOf("Bake", "Bake uncovered"),
+        "Bake 10[min] at 250[°C] and 20[min] at 200[°C]" to listOf("Bake", "Bake at 200 °C"),
+        "Boil the potatoes for 20[min] and the beans for 5[min]" to listOf("Boil the potatoes", "Boil the beans"),
+        "Rest 10[min], 5[min] more" to listOf("Rest", "Rest"),
+        "לבשל את הביצים 7[דקות] ולהעביר למים קרים ל-5[דקות]" to listOf("לבשל את הביצים", "להעביר למים קרים"),
+        "לאפות 20[דקות], להסיר את המכסה ולאפות עוד 15[דקות]" to listOf("לאפות", "להסיר את המכסה ולאפות"),
+        "לאפות 10[דקות] ב-250[°C] ו-20[דקות] ב-200[°C]" to listOf("לאפות", "לאפות ב-200 °C"),
+    ).forEach { (text, labels) -> assertEquals(text, labels, waits(Step.Text(text)).map { it.first }) }
+
+    @Test
+    fun theLabelKnowsWhatIsDifferentThisTime() {
+        val text = Step.Text("Bake 15[min], then lower to 200[°C], add 100[g] cheese and bake 30[min]")
+        val waits = plan(text, values = listOf(15.0, 190.0, 120.0, 30.0), scale = 2.0).pages.filterIsInstance<CookPage.Wait>()
+        assertEquals("Lower to 190 °C, add 240 g cheese and bake", waits[1].label)
+    }
+
+    @Test
+    fun eachSideHasItsOwnTimer() {
+        val expected = mapOf(
+            "Fry the fish for 3[min] on each side" to listOf("Fry the fish, first side", "Now the other side"),
+            "Grill 4[min] per side until done" to listOf("Grill, first side", "Now the other side"),
+            "Sear each side for 2[min]" to listOf("Sear, first side", "Now the other side"),
+            "Fry 5[min], then brush with oil and fry 1[min] a side" to
+                listOf("Fry", "Brush with oil and fry, first side", "Now the other side"),
+            "Brown on all sides, 8[min]" to listOf("Brown"),
+            "לטגן כ-3[דקות] מכל צד" to listOf("לטגן, צד ראשון", "עכשיו הצד השני"),
+        )
+        expected.forEach { (text, labels) -> assertEquals(text, labels, waits(Step.Text(text)).map { it.first }) }
+
+        val (first, second) = plan(Step.Text("Fry 3[min] per side"), values = listOf(4.0)).pages.filterIsInstance<CookPage.Wait>()
+        assertEquals("one number of the recipe", listOf(0, 0), listOf(first.amountIndex, second.amountIndex))
+        assertEquals(listOf(240 to 180, 240 to 180), listOf(first, second).map { it.seconds to it.usualSeconds })
+        assertTrue("timers are remembered by the page", first.key != second.key)
+    }
 
     @Test
     fun everyDurationGetsItsTimer() = assertEquals(
@@ -194,6 +320,18 @@ class CookPlannerTest {
     @Test
     fun whatIsTakenFromSomethingIsNotCountedTwice() =
         assertEquals(listOf("flour 500 g"), gathered("Weigh 500[g] flour", "Add 100[g] of the flour", "Put 2[tbsp] of the mixture on a plate"))
+
+    /** Nobody finds these in a cupboard, unless somebody sells them. */
+    @Test
+    fun whatIsMadeOnTheWayIsNotToGetReady() {
+        listOf(
+            "Take 100[g] of dough", "Save 1[cup] of pasta water", "Add 2[tbsp] cooking liquid", "Spread 200[g] filling",
+            "Pour 1[cup] batter",
+            "לוקחים 100[גרם] בצק", "שומרים 1[כוס] מי פסטה", "מוסיפים 0.5[כוס] ממי הבישול",
+        ).forEach { assertEquals(it, emptyList<String>(), gathered(it)) }
+        assertEquals(listOf("can of cherry pie filling 1"), gathered("Open 1[] can of cherry pie filling"))
+        assertEquals(listOf("בצק עלים 500 g"), gathered("מרדדים 500[גרם] בצק עלים"))
+    }
 
     @Test
     fun sumsKnowWhatIsUsual() {
