@@ -9,9 +9,9 @@ import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.core.backup.BackupCodec
 import com.lioravrahami.souschef.core.chef.Errand
 import com.lioravrahami.souschef.core.chef.ErrandPurpose
+import com.lioravrahami.souschef.core.chef.LlmException
 import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.Insight
-import com.lioravrahami.souschef.core.model.PlanKind
 import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.data.settings.BrainKind
 import com.lioravrahami.souschef.data.settings.Choices
@@ -45,7 +45,6 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
         val claudeOfferHidden: Boolean,
         /** "Think again" was pressed, but the question is not on its way yet. */
         val asking: Boolean = false,
-        val problem: String? = null,
     )
 
     /** The part of the page that needs nothing but the stored recipe. */
@@ -76,10 +75,10 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
     /** The prepared experiment, or null while a new one is being worked out because something has changed. */
     private val plan: Flow<ExperimentPlan?> = studied
         .distinctUntilChangedBy { (recipe, basis) -> basis to recipe.brain.next }
-        .transformLatest { (recipe, basis) ->
-            val prepared = recipe.brain.next
-            if (prepared?.kind != PlanKind.REQUESTED && prepared?.basis != basis) emit(null)
-            emit(guarded { app.laboratory.nextExperiment(recipeId) })
+        .transformLatest { (recipe, _) ->
+            val prepared = app.laboratory.prepared(recipe)
+            emit(prepared)
+            if (prepared == null) emit(guarded { app.laboratory.nextExperiment(recipeId) })
         }
         .onStart { emit(null) }
 
@@ -94,7 +93,8 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
         }
         .onStart { emit(learned?.second) }
 
-    private val chef: Flow<ChefState> = combine(details, app.repository.openErrands, app.settings.choices, moment, ::describeChef)
+    private val chef: Flow<ChefState> =
+        combine(details, app.repository.openErrands, app.settings.choices, app.brain.problem, moment, ::describeChef)
 
     val state: StateFlow<RecipeState> = combine(
         combine(details, app.formatter) { recipe, formatter -> recipe?.let { Stored(RecipeDescriber(it, formatter), it) } },
@@ -116,7 +116,13 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
         written = stored.written,
     )
 
-    private fun describeChef(recipe: RecipeDetails?, errands: List<Errand>, choices: Choices, moment: Moment): ChefState {
+    private fun describeChef(
+        recipe: RecipeDetails?,
+        errands: List<Errand>,
+        choices: Choices,
+        problem: LlmException?,
+        moment: Moment,
+    ): ChefState {
         val errand = errands.lastOrNull { it.recipeId == recipeId && it.purpose == ErrandPurpose.ORGANIZE }
         return ChefState(
             connected = choices.brainConnected,
@@ -126,7 +132,7 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
                 moment.asking -> Thinking("Asking Sous Chef …", watchUrl = null)
                 else -> null
             },
-            problem = moment.problem,
+            problem = problem?.message,
         )
     }
 
@@ -191,10 +197,10 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
 
     fun thinkAgain() {
         if (moment.value.asking) return
-        moment.update { it.copy(asking = true, problem = null) }
+        moment.update { it.copy(asking = true) }
         app.brain.run {
             try {
-                thinkAgain(recipeId).also { report -> moment.update { it.copy(problem = report.aiProblem?.message) } }
+                thinkAgain(recipeId)
             } finally {
                 moment.update { it.copy(asking = false) }
             }

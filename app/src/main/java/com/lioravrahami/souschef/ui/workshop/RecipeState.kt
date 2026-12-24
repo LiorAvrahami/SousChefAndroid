@@ -1,13 +1,13 @@
 package com.lioravrahami.souschef.ui.workshop
 
 import com.lioravrahami.souschef.core.model.DecidedBy
-import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.KnobInsight
 import com.lioravrahami.souschef.core.recipe.Amount
 import com.lioravrahami.souschef.core.recipe.AmountCard
 import com.lioravrahami.souschef.core.recipe.Changes
 import com.lioravrahami.souschef.core.recipe.TextPiece
 import com.lioravrahami.souschef.core.units.AmountView
+import com.lioravrahami.souschef.ui.rate.NextExperiment
 
 /** The page of one recipe. */
 internal sealed interface RecipeState {
@@ -47,20 +47,13 @@ internal data class ScoredRun(
     val ignored: Boolean = false,
 )
 
-internal data class NextExperiment(
-    val plan: ExperimentPlan,
-    val changes: List<Changes.Change>,
-    /** Name of the version when it is not today's recipe that gets changed. */
-    val otherVersion: String?,
-)
-
 /** What the AI behind Sous Chef is up to. */
 internal data class ChefState(
     val connected: Boolean = false,
     /** Nobody reads the comments yet, and the cook has not waved the offer away. */
     val offerClaude: Boolean = false,
     val thinking: Thinking? = null,
-    /** Why it could not be asked just now, in words for the cook. */
+    /** Why it could not be asked the last time, in words for the cook. */
     val problem: String? = null,
 )
 

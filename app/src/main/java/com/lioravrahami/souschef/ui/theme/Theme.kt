@@ -151,11 +151,11 @@ private val SousShapes = Shapes(
     extraLarge = RoundedCornerShape(36.dp),
 )
 
-/** The app speaks English, so it runs from left to right, even on a phone set to Hebrew: mirrored, "440 g" would read "g 440". */
 @Composable
 fun SousChefTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalAccents provides if (darkTheme) DarkAccents else LightAccents,
+        // The app speaks English, also on a phone that speaks Hebrew. (A Hebrew recipe still runs from right to left by itself.)
         LocalLayoutDirection provides LayoutDirection.Ltr,
     ) {
         MaterialTheme(

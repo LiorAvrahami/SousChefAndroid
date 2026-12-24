@@ -44,6 +44,8 @@ import com.lioravrahami.souschef.ui.components.SectionTitle
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.styled
+import com.lioravrahami.souschef.ui.rate.isolated
+import com.lioravrahami.souschef.ui.rate.unbroken
 import com.lioravrahami.souschef.ui.theme.SousTheme
 
 /** Everything the cook can do on the tab "Recipe". */
@@ -106,7 +108,7 @@ internal fun WrittenTab(name: String, state: WrittenState, actions: WrittenActio
     if (askTrash) {
         ConfirmDialog(
             title = "Move to the trash?",
-            text = "“${isolated(name)}” and all its runs. You can bring them back in the settings.",
+            text = "“${name.isolated()}” and all its runs. You can bring them back in the settings.",
             confirm = "Move to trash",
             dismiss = "Keep it",
             danger = true,
@@ -158,8 +160,8 @@ private fun AmountLine(card: AmountCard) {
             append("${card.name}: ")
             // The amounts read from left to right, also behind a Hebrew name.
             append('\u2066')
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(glued(card.view.primary)) }
-            card.view.secondary?.let { append(" (${glued(it)})") }
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(card.view.primary.unbroken()) }
+            card.view.secondary?.let { append(" (${it.unbroken()})") }
             append('\u2069')
         },
         style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),

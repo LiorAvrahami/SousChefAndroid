@@ -34,6 +34,8 @@ import com.lioravrahami.souschef.ui.components.ScoreBadge
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.ago
+import com.lioravrahami.souschef.ui.rate.isolated
+import com.lioravrahami.souschef.ui.rate.unbroken
 
 /** One cooking: when, how good, what was different, what the cook said. Tap for everything else. */
 @Composable
@@ -68,7 +70,7 @@ private fun WhatWasDifferent(run: NotebookEntry.Run) {
     val style = MaterialTheme.typography.bodyMedium
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        run.version?.let { Text("Cooked as “${isolated(it)}”", style = style) }
+        run.version?.let { Text("Cooked as “${it.isolated()}”", style = style) }
         run.differences?.take(MOST_DIFFERENCES)?.forEach { Text(it.inWords(), style = style) }
         val more = (run.differences?.size ?: 0) - MOST_DIFFERENCES
         when {
@@ -83,10 +85,10 @@ private const val MOST_DIFFERENCES = 3
 
 /** "Water: 400 g instead of 440 g", which is what today's recipe says. */
 private fun Changes.Change.inWords() = buildAnnotatedString {
-    append(isolated(name.replaceFirstChar { it.uppercase() }))
+    append(name.replaceFirstChar { it.uppercase() }.isolated())
     append(": ")
-    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(glued(toText)) }
-    append(" instead of ${glued(fromText)}")
+    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(toText.unbroken()) }
+    append(" instead of ${fromText.unbroken()}")
 }
 
 @OptIn(ExperimentalLayoutApi::class)

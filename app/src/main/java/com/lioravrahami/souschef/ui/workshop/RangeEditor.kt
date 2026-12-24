@@ -1,20 +1,16 @@
 package com.lioravrahami.souschef.ui.workshop
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -25,8 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lioravrahami.souschef.core.model.AmountKind
@@ -35,6 +29,8 @@ import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.ui.components.BigButton
 import com.lioravrahami.souschef.ui.components.ButtonRole
+import com.lioravrahami.souschef.ui.rate.StepButton
+import com.lioravrahami.souschef.ui.rate.unbroken
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -136,25 +132,10 @@ private fun Stepper(
             Column(Modifier.weight(1f).heightIn(min = 76.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 Text(view.primary, style = type.headlineMedium, textAlign = TextAlign.Center)
                 view.secondary?.let {
-                    Text(glued(it), style = type.titleSmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                    Text(it.unbroken(), style = type.titleSmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
                 }
             }
             StepButton("+", "$title: more", enabled = more != value) { onChange(more) }
         }
-    }
-}
-
-@Composable
-private fun StepButton(sign: String, description: String, enabled: Boolean, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = MaterialTheme.shapes.large,
-        color = if (enabled) scheme.primaryContainer else scheme.surfaceContainerHigh,
-        contentColor = if (enabled) scheme.onPrimaryContainer else scheme.outline,
-        modifier = Modifier.size(84.dp, 76.dp).semantics { contentDescription = description },
-    ) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text(sign, style = MaterialTheme.typography.displaySmall) }
     }
 }

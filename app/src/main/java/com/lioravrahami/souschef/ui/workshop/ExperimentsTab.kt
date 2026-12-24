@@ -27,6 +27,8 @@ import com.lioravrahami.souschef.ui.components.SectionTitle
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.scoreText
+import com.lioravrahami.souschef.ui.rate.NextExperiment
+import com.lioravrahami.souschef.ui.rate.isolated
 
 /** Everything the cook can do on the tab "Experiments". */
 internal interface ExperimentsActions {
@@ -99,7 +101,7 @@ private fun NextCard(next: NextExperiment?, actions: ExperimentsActions, onTweak
             BigButton("Choose what may change", onTweaks, Modifier.padding(top = 8.dp), role = ButtonRole.QUIET)
         }
         PlanKind.EXPERIMENT, PlanKind.REQUESTED -> ExperimentCard("Next experiment", next.plan, next.changes) {
-            next.otherVersion?.let { Text("Another way to cook it: “${isolated(it)}”", style = MaterialTheme.typography.titleMedium) }
+            next.otherVersion?.let { Text("Another way to cook it: “${it.isolated()}”", style = MaterialTheme.typography.titleMedium) }
             next.plan.expected?.let { Text("I expect about ${scoreText(it)}", style = MaterialTheme.typography.titleMedium) }
             BigButton("Cook it", { actions.cook(experiment = true) }, Modifier.padding(top = 8.dp), ButtonRole.EXPERIMENT, SousIcons.Flask)
         }
@@ -116,7 +118,7 @@ private fun Chef(chef: ChefState, actions: ExperimentsActions) {
                 Text(chef.thinking.text, style = MaterialTheme.typography.titleMedium.balanced())
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Usually a minute or two.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text("This can take a few minutes.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 chef.thinking.watchUrl?.let { url -> QuietLink("Watch", { actions.watch(url) }) }
             }
         }

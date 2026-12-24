@@ -63,6 +63,7 @@ import com.lioravrahami.souschef.ui.components.ScoreBadge
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.scoreText
+import com.lioravrahami.souschef.ui.rate.shortDay
 import com.lioravrahami.souschef.ui.theme.SousTheme
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -271,7 +272,7 @@ private fun CacheDrawScope.dates(runs: List<ScoredRun>, frame: ChartFrame, measu
     val every = ceil(needed / (size.width / runs.size)).toInt().coerceAtLeast(1)
     val top = size.height - BottomRoom.toPx() + 20.dp.toPx()
     return (runs.lastIndex downTo 0 step every)
-        .map { it to dayAndMonth(runs[it].at) }
+        .map { it to runs[it].at.shortDay() }
         .distinctBy { (_, date) -> date }
         .map { (i, date) ->
             val label = measurer.measure(date, style)

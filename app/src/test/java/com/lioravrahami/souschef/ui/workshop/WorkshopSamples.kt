@@ -12,6 +12,7 @@ import com.lioravrahami.souschef.core.recipe.AmountCard
 import com.lioravrahami.souschef.core.recipe.Changes
 import com.lioravrahami.souschef.core.recipe.TextPiece
 import com.lioravrahami.souschef.core.units.AmountView
+import com.lioravrahami.souschef.ui.rate.NextExperiment
 import java.util.Random
 
 /** Recipes with a past, as a cook would have them after some months. */

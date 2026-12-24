@@ -55,6 +55,7 @@ import com.lioravrahami.souschef.ui.TestTags
 import com.lioravrahami.souschef.ui.components.SectionTitle
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousIcons
+import com.lioravrahami.souschef.ui.rate.unbroken
 
 /** Everything the cook can do on the tab "Tweaks". */
 internal interface TweaksActions {
@@ -164,8 +165,8 @@ private fun TweakCard(tweak: Tweak, chefConnected: Boolean, actions: TweaksActio
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(tweak.name, style = MaterialTheme.typography.titleLarge.balanced())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(glued(tweak.view.primary), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    tweak.view.secondary?.let { Text(glued(it), style = MaterialTheme.typography.titleMedium, color = scheme.primary) }
+                    Text(tweak.view.primary.unbroken(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    tweak.view.secondary?.let { Text(it.unbroken(), style = MaterialTheme.typography.titleMedium, color = scheme.primary) }
                 }
             }
             TweakSwitch(on, tweak.name) {

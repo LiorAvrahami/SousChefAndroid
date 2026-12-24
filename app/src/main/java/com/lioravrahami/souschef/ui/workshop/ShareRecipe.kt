@@ -15,7 +15,7 @@ import java.io.File
 /** Hands a recipe file to the app the cook picks, and only that one file. */
 class SharedRecipes : FileProvider() {
     companion object {
-        private const val FOLDER = "shared"
+        private const val FOLDER = "shared/recipe"
         private const val DAY_MS = 24L * 60 * 60 * 1000
 
         /** Writes [content] to a file named after the recipe. Older files go, but not those an e-mail may still be waiting to send. */

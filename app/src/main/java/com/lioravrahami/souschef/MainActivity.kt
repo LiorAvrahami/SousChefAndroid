@@ -29,6 +29,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = AppContainer.from(this)
         if (savedInstanceState == null) follow(intent)
+        // The database may take a moment; an alarm must not wait for it.
+        if (app.timers.timers.value.isNotEmpty()) showOverLockScreen(true)
 
         // While something is cooking the app may show over the lock screen: hands are busy, and a finished timer must
         // be visible at once. At any other time it stays behind the lock like every other app.

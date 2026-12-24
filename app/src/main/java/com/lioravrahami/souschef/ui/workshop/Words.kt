@@ -7,40 +7,26 @@ import com.lioravrahami.souschef.core.model.RatingAxis
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.recipe.Amount
 import com.lioravrahami.souschef.ui.components.scoreText
+import com.lioravrahami.souschef.ui.rate.isolated
+import com.lioravrahami.souschef.ui.rate.shortDay
+import com.lioravrahami.souschef.ui.rate.tasteWords
+import com.lioravrahami.souschef.ui.rate.unbroken
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
-/*
- * What the workshop says, in plain English. Names may be in any language: in the middle of a sentence they are isolated, or a
- * Hebrew name would pull the numbers around it to its other side.
- */
-
-internal fun isolated(name: String): String = if (name.any { it in RIGHT_TO_LEFT }) "\u2068$name\u2069" else name
-
-private val RIGHT_TO_LEFT = '\u0590'..'\u08FF'
-
-/** An amount that is not torn apart at the end of a line; only "1¾ cups + 1 tbsp" may break, before the plus. */
-internal fun glued(amount: String): String = amount.replace(' ', '\u00A0').replace("\u00A0+", " +")
-
-internal val Trial.cookedAt: Long get() = finishedAt ?: createdAt
+/* What the workshop says, in plain English. */
 
 /** Whether the cook or Sous Chef has said that this run does not count at all. */
 internal val Trial.isIgnored: Boolean get() = extra.trust <= 0.05
 
 /** "12 Oct", or "12 Oct 2025" when that was in another year. */
 internal fun day(millis: Long, today: LocalDate = LocalDate.now()): String =
-    dayAndMonth(millis) + millis.toLocalDate().let { if (it.year == today.year) "" else " ${it.year}" }
-
-/** "12 Oct" */
-internal fun dayAndMonth(millis: Long): String = millis.toLocalDate().format(DAY)
+    millis.shortDay() + millis.toLocalDate().let { if (it.year == today.year) "" else " ${it.year}" }
 
 internal fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
-
-private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
 /** "12 runs, 7 experiments" */
 internal fun history(runs: Int, experiments: Int): String {
@@ -57,13 +43,8 @@ internal fun history(runs: Int, experiments: Int): String {
 
 /** "A bit too dry", "Way too dry", "Very burnt"; null when it was just right. */
 internal fun RatingAxis.inWords(value: Double): String? {
-    if (abs(value) < 0.5) return null
-    val label = (if (value < 0) lowLabel else highLabel).replaceFirstChar { it.lowercase() }
-    return when {
-        abs(value) < 1.5 -> "A bit $label"
-        label.startsWith("too ") -> "Way $label"
-        else -> "Very $label"
-    }
+    val strength = abs(value).roundToInt()
+    return if (strength == 0) null else tasteWords(if (value < 0) lowLabel else highLabel, strength)
 }
 
 /** The answers about a run: what was off, one by one, then everything that was right in one go. */
@@ -125,19 +106,19 @@ internal fun Verdict.inWords(amount: Amount, peak: String): String = when (this)
     Verdict.UNKNOWN -> "No idea yet."
     Verdict.HARDLY_MATTERS -> "Hardly matters."
     Verdict.RIGHT -> "Seems right as it is."
-    Verdict.MORE -> "${amount.more()} would probably be better: about ${glued(peak)}."
-    Verdict.LESS -> "${amount.less()} would probably be better: about ${glued(peak)}."
+    Verdict.MORE -> "${amount.more()} would probably be better: about ${peak.unbroken()}."
+    Verdict.LESS -> "${amount.less()} would probably be better: about ${peak.unbroken()}."
 }
 
 private fun Amount.more(): String = when (kind) {
-    AmountKind.INGREDIENT -> "More ${isolated(name)}".trim()
+    AmountKind.INGREDIENT -> "More ${name.isolated()}".trim()
     AmountKind.TIME -> "Longer"
     AmountKind.TEMPERATURE -> "Hotter"
 }
 
 private fun Amount.less(): String = when (kind) {
     // Fewer eggs, but less salt.
-    AmountKind.INGREDIENT -> ((if (unit.isBlank() && name.endsWith('s')) "Fewer " else "Less ") + isolated(name)).trim()
+    AmountKind.INGREDIENT -> ((if (unit.isBlank() && name.endsWith('s')) "Fewer " else "Less ") + name.isolated()).trim()
     AmountKind.TIME -> "Shorter"
     AmountKind.TEMPERATURE -> "Cooler"
 }

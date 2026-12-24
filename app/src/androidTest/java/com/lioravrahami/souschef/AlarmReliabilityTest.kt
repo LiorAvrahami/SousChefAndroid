@@ -57,6 +57,8 @@ class AlarmReliabilityTest {
         assertTrue("not too early", SystemClock.elapsedRealtime() >= timer.endElapsed - 300)
         waitFor(5_000, "the sound of ${timer.label}") { anAlarmIsSounding() }
         val heardAfter = SystemClock.elapsedRealtime() - timer.endElapsed
+        // Ringing comes first, writing about it second.
+        waitFor(2_000, "a note about ${timer.label} in the diary") { timers.diary.value.any { it.label == timer.label } }
         val record = timers.diary.value.first { it.label == timer.label }
         assertTrue("on time, but was $record", record.lateMs <= ON_TIME_MS)
         assertTrue("heard after $heardAfter ms", heardAfter <= ON_TIME_MS + 2_000)

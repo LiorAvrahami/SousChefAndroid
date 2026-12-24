@@ -20,6 +20,9 @@ import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.recipe.Safety
 import com.lioravrahami.souschef.core.recipe.TextPiece
 import com.lioravrahami.souschef.core.units.AmountFormatter
+import com.lioravrahami.souschef.ui.rate.NextExperiment
+import com.lioravrahami.souschef.ui.rate.RunAmounts
+import com.lioravrahami.souschef.ui.rate.cookedAt
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -77,7 +80,7 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         val own = amounts.getValue(version.id)
         if (own.size != trial.values.size) return null
         val now = own.map { amount -> sameToday(amount)?.value ?: trial.values[amount.index] }
-        return changes.between(version.steps, now, trial.values).filter { abs(it.relative) > BARELY }.sortedByDescending { abs(it.relative) }
+        return changes.between(version.steps, now, trial.values).sortedByDescending { abs(it.relative) }
     }
 
     private fun sameToday(amount: Amount): Amount? = today.firstOrNull { it.knobId == amount.knobId && it.unit == amount.unit }
@@ -106,10 +109,7 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
     /** Whether the recipe still has the numbers that [change] brought. Other amounts may have moved on. */
     private fun stillHas(now: List<Amount>, change: LabChange.RecipeImproved): Boolean =
         now.size == change.before.size && now.size == change.after.size &&
-            now.all { change.before[it.index] == change.after[it.index] || same(it.value, change.after[it.index]) }
-
-    /** Numbers written into a recipe's text are rounded a little. */
-    private fun same(a: Double, b: Double) = abs(a - b) <= BARELY * max(abs(a), abs(b))
+            now.all { change.before[it.index] == change.after[it.index] || RunAmounts.same(it.value, change.after[it.index]) }
 
     // ---------------------------------------------------------------- Tweaks
 
@@ -216,9 +216,4 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
                 )
             }
         }
-
-    private companion object {
-        /** Half a percent more or less is rounding, not a change. */
-        const val BARELY = 0.005
-    }
 }
