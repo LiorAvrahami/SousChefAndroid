@@ -168,8 +168,8 @@ private class Description(parts: List<List<String>>) {
     /** Flour: the first part that names something. */
     val main: List<String> = nouns.firstOrNull().orEmpty()
 
-    /** Almond: the other parts, each of which may belong in front of [main]. */
-    val asides: List<List<String>> = nouns.drop(1)
+    /** Almond: the other parts, each of which may belong in front of [main], or all of them: "salt, kosher, Morton". */
+    val asides: List<List<String>> = nouns.drop(1).let { it + listOf(it.asReversed().flatten()) }
 }
 
 /** Turns the many ways to write an ingredient into one. */

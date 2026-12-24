@@ -24,6 +24,7 @@ internal object PantryTable {
 
     // King Arthur, but USDA for cornstarch (112 at King Arthur), masa, soy, chickpea, millet and arrowroot. Barley: 85 at King
     // Arthur, 148 at USDA. Sorghum: 138 / 121. Fresh crumbs: 84 / 45. Gluten-free blends: 120 to 156 by brand. Matzo meal: label.
+    // Potato flour: 184 / 160; in Israel and Britain the starch goes by that name.
     private const val FLOURS = """
 cup=120 : all-purpose flour|flour|ap flour|plain flour|white flour|wheat flour|=flower|all-purpose flower|קמח|קמח לבן|קמח חיטה
 cup=120 : bread flour|strong flour|high gluten flour|קמח לחם|קמח חלה
@@ -31,7 +32,7 @@ cup=120 : cake flour|קמח עוגות|קמח לעוגות
 cup=106 : pastry flour|קמח למאפים
 cup=113 : whole wheat flour|whole wheat flower|graham flour|atta flour|atta|קמח מלא|קמח חיטה מלאה
 cup=113 : self-rising flour|self-raising flour|קמח תופח
-cup=106 : rye flour|קמח שיפון
+cup=106 : rye flour|pumpernickel flour|קמח שיפון
 cup=99  : spelt flour|קמח כוסמין
 cup=120 : buckwheat flour|קמח כוסמת
 cup=113 : barley flour|קמח שעורה
@@ -49,13 +50,15 @@ cup=119 : millet flour|קמח דוחן
 cup=103 : amaranth flour|קמח אמרנט
 cup=88  : soy flour|soya flour|קמח סויה
 cup=140 : gluten-free flour|gluten-free flour blend|gluten-free flour mix|gluten-free all-purpose flour|קמח ללא גלוטן
+cup=120 : baking mix|bisquick|תערובת אפייה
 cup=144 : vital wheat gluten|wheat gluten|gluten|גלוטן|גלוטן חיטה
 cup=165 : semolina|semolina flour|farina|cream of wheat|סולת|קמח סולת
 cup=138 : cornmeal|קמח תירס
 cup=115 : masa harina|masa|מאסה הרינה / fine cornmeal|maize flour|קמח תירס דק
 cup=163 : polenta|coarse cornmeal|פולנטה / grits|corn grits|גריסי תירס
 cup=128 : cornstarch|corn flour|maizena|קורנפלור|עמילן תירס
-cup=152 : potato starch|potato flour|קמח תפוחי אדמה|עמילן תפוחי אדמה
+cup=152 : potato starch|קמח תפוחי אדמה|עמילן תפוחי אדמה
+cup=160 : potato flour|אבקת תפוחי אדמה
 cup=113 : tapioca starch|tapioca flour|cassava starch|קמח טפיוקה|עמילן טפיוקה
 cup=152 : tapioca pearls|tapioca|פניני טפיוקה|טפיוקה
 cup=128 : arrowroot|arrowroot powder|arrowroot starch|arrowroot flour|ארורוט|עמילן ארורוט
@@ -68,7 +71,8 @@ cup=85  : cookie crumbs|crushed cookies|פירורי עוגיות|עוגיות �
 cup=88  : cornflake crumbs|crushed cornflakes|פירורי קורנפלקס|קורנפלקס טחון|קורנפלקס מרוסק
 """
 
-    // USDA; oats King Arthur (USDA: 81). Steel-cut oats, orzo, freekeh, pearl couscous: labels. Dry pasta: 84 to 122 by shape.
+    // USDA; oats King Arthur (USDA: 81). Steel-cut oats, orzo, freekeh, pearl couscous: labels. Pasta shapes: USDA and labels
+    // (dry elbows 113 to 122, farfalle 56 to 85; cooked spaghetti 124 loose, 151 packed).
     private const val GRAINS = """
 cup=89  : rolled oats|oats|oatmeal|porridge oats|oat flakes|שיבולת שועל|קוואקר|פתיתי שיבולת שועל
 cup=234 : porridge|cooked oats|cooked oatmeal|דייסת שיבולת שועל|דייסת קוואקר
@@ -101,11 +105,18 @@ cup=200 : pearl barley|barley|גריסי פנינה|גריסים|שעורה
 cup=157 : cooked barley|cooked pearl barley|גריסים מבושלים|גריסי פנינה מבושלים
 cup=200 : millet|דוחן
 cup=174 : cooked millet|דוחן מבושל
-cup=185 : wheat berries|גרגירי חיטה|גרעיני חיטה|=חיטה / farro|פארו / spelt berries|גרגירי כוסמין|=כוסמין
+cup=185 : wheat berries|גרגירי חיטה|גרעיני חיטה|=חיטה / farro|פארו
+cup=174 : spelt berries|גרגירי כוסמין|=כוסמין
 cup=165 : freekeh|פריקה
 cup=193 : amaranth|אמרנט / teff|טף
-cup=100 : *pasta|*פסטה|*פסטת / macaroni|מקרוני / penne|פנה / fusilli|פוזילי / rigatoni|ריגטוני / farfalle|פרפלה / spaghetti|ספגטי / linguine|לינגוויני / fettuccine|פטוצ'יני
-cup=140 : *cooked pasta|*פסטה מבושלת / cooked macaroni|מקרוני מבושל / cooked penne|פנה מבושל / cooked fusilli|פוזילי מבושל / cooked spaghetti|ספגטי מבושל
+cup=100 : *pasta|*פסטה|*פסטת
+cup=115 : macaroni|elbow pasta|מקרוני
+cup=91  : spaghetti|ספגטי / linguine|לינגוויני / fettuccine|פטוצ'יני
+cup=85  : penne|פנה / fusilli|rotini|פוזילי
+cup=75  : farfalle|bow tie pasta|פרפלה / rigatoni|ריגטוני
+cup=120 : *cooked pasta|*פסטה מבושלת / cooked macaroni|מקרוני מבושל
+cup=124 : cooked spaghetti|ספגטי מבושל / cooked linguine|לינגוויני מבושל / cooked fettuccine|פטוצ'יני מבושל
+cup=107 : cooked penne|פנה מבושל / cooked fusilli|cooked rotini|פוזילי מבושל / cooked farfalle|פרפלה מבושל / cooked rigatoni|ריגטוני מבושל
 cup=180 : orzo|risoni|אורזו
 cup=38  : egg noodles|אטריות ביצים
 cup=160 : cooked noodles|cooked egg noodles|אטריות מבושלות
@@ -119,10 +130,12 @@ cup=198 : cooked lentils|drained lentils|עדשים מבושלות
 cup=200 : chickpeas|garbanzo beans|garbanzos|גרגירי חומוס|גרגרי חומוס|חומוס
 cup=164 : cooked chickpeas|drained chickpeas|soaked chickpeas|cooked garbanzo beans|גרגירי חומוס מבושלים|גרגרי חומוס מבושלים|חומוס מבושל|חומוס מושרה|גרגירי חומוס מושרים
 cup=246 : hummus|hummus spread|ממרח חומוס|סלט חומוס
-cup=190 : beans|שעועית / butter beans|lima beans|שעועית לימה
-cup=177 : cooked beans|drained beans|soaked beans|שעועית מבושלת|שעועית מושרית / cooked butter beans|cooked lima beans|שעועית לימה מבושלת
+cup=190 : beans|שעועית
+cup=178 : butter beans|lima beans|שעועית לימה
+cup=177 : cooked beans|drained beans|soaked beans|שעועית מבושלת|שעועית מושרית
+cup=188 : cooked butter beans|cooked lima beans|שעועית לימה מבושלת
 cup=254 : baked beans|שעועית אפויה|שעועית ברוטב
-cup=240 : refried beans|שעועית מטוגנת
+cup=240 : refried beans|שעועית מטוגנת / mashed beans|שעועית מעוכה / mashed chickpeas|גרגירי חומוס מעוכים|חומוס מעוך
 cup=207 : mung beans|מש|שעועית מש
 cup=186 : soybeans|soya beans|פולי סויה
 cup=155 : edamame|אדממה|פולי אדממה
@@ -131,6 +144,7 @@ cup=170 : cooked fava beans|cooked broad beans|פול מבושל
 cup=167 : black-eyed peas|black-eyed beans|cowpeas|לוביה
 cup=197 : split peas|dried peas|אפונה יבשה|אפונה שבורה
 cup=145 : peas|אפונה
+cup=160 : cooked peas|אפונה מבושלת
 cup=63  : snow peas|snap peas|sugar snap peas|sugar peas|mangetout|אפונת שלג|אפונת סוכר|אפונה סינית
 cup=104 : bean sprouts|mung bean sprouts|נבטים|נבטי שעועית|נבטי מש
 cup=250 : tofu|טופו
@@ -175,12 +189,12 @@ cup=256 : almond butter|nut butter|חמאת שקדים|ממרח שקדים|חמ�
 cup=240 : tahini|tahini paste|sesame paste|sesame butter|טחינה
 cup=300 : chocolate spread|hazelnut spread|chocolate hazelnut spread|nutella|ממרח שוקולד|ממרח אגוזי לוז|נוטלה
 cup=288 : cookie butter|biscoff spread|speculoos spread|lotus spread|ממרח לוטוס
-cup=312 : pistachio paste|pistachio butter|pistachio cream|ממרח פיסטוק|מחית פיסטוק|קרם פיסטוק
+cup=312 : pistachio paste|pistachio butter|pistachio cream|ממרח פיסטוק|מחית פיסטוק|קרם פיסטוק / praline paste|hazelnut paste|hazelnut praline paste|מחית אגוזי לוז|ממרח פרלינה
 cup=260 : almond paste|marzipan|מרציפן
 """
 
     // King Arthur for sugars, USDA for syrups. Date syrup, pomegranate molasses, sweeteners, sprinkles: labels.
-    // Simple syrup: density of equal parts. Dulce de leche: between 284 and 328.
+    // Simple syrup: density of equal parts. Caramel: 284 (candies) to 328 (sauce).
     private const val SWEET = """
 cup=198 : sugar|granulated sugar|white sugar|caster sugar|סוכר|סוכר לבן
 cup=213 : brown sugar|muscovado|muscovado sugar|סוכר חום
@@ -202,9 +216,12 @@ cup=293 : simple syrup|sugar syrup|סירופ סוכר|מי סוכר
 cup=300 : chocolate syrup|chocolate sauce|סירופ שוקולד|רוטב שוקולד
 cup=320 : *syrup|*סירופ
 cup=320 : *jam|*jelly|*marmalade|*preserves|*ריבה|*ריבת|*קונפיטורה|*קונפיטורת
-cup=305 : dulce de leche|ריבת חלב / caramel|caramel sauce|קרמל|רוטב קרמל
+cup=305 : dulce de leche|ריבת חלב / caramel|קרמל
+cup=328 : caramel sauce|butterscotch|butterscotch sauce|רוטב קרמל
+cup=156 : toffee bits|toffee|toffee chunks|caramel bits|שברי טופי|שברי קרמל|טופי
 cup=306 : condensed milk|חלב מרוכז
 cup=50 piece=7 : marshmallow|מרשמלו
+cup=123 : marshmallow fluff|marshmallow creme|marshmallow cream|marshmallow spread|ממרח מרשמלו
 cup=45  : mini marshmallows|miniature marshmallows|מיני מרשמלו|מרשמלו מיני
 tsp=4   : sprinkles|סוכריות צבעוניות
 cup=85  : cocoa powder|cocoa|cacao powder|cacao|קקאו|אבקת קקאו
@@ -227,8 +244,10 @@ cup=242 : half and half|light cream|coffee cream|שמנת לקפה|שמנת לב
 cup=230 : sour cream|smetana|שמנת חמוצה / creme fraiche|קרם פרש
 cup=120 : whipped cream|שמנת מוקצפת|קצפת
 cup=252 : evaporated milk|חלב מאודה
-cup=120 : milk powder|powdered milk|dry milk|אבקת חלב
+cup=120 : milk powder|powdered milk|dry milk|אבקת חלב / buttermilk powder|dry buttermilk|אבקת רוויון|אבקת חובצה
+cup=140 : malted milk powder|malt powder|אבקת לתת
 cup=240 : coconut milk|חלב קוקוס / coconut cream|קרם קוקוס|שמנת קוקוס
+cup=288 : condensed coconut milk|חלב קוקוס מרוכז
 cup=114 : coconut milk powder|אבקת חלב קוקוס|אבקת קוקוס
 cup=280 : custard|קסטרד / pastry cream|קרם פטיסייר
 cup=132 : *ice cream|gelato|*גלידה|*גלידת
@@ -303,7 +322,8 @@ tsp=3   : turmeric|turmeric powder|כורכום|אבקת כורכום
 tsp=2.6 : cinnamon|cinnamon powder|קינמון|אבקת קינמון
 tsp=1.8 : ground ginger|dried ginger|ginger powder|ג'ינג'ר טחון|ג'ינג'ר יבש|אבקת ג'ינג'ר
 tsp=1.8 : ground coriander|coriander|coriander seeds|coriander powder|כוסברה טחונה|זרעי כוסברה|גרעיני כוסברה
-tsp=2.2 : nutmeg|אגוז מוסקט|מוסקט / mace|מייס
+tsp=2.2 : nutmeg|אגוז מוסקט|מוסקט
+tsp=1.7 : mace|מייס
 tsp=2   : cardamom|cardamom powder|הל|אבקת הל
 tsp=2.1 : cloves|clove powder|ציפורן|מסמרי ציפורן
 tsp=1.9 : allspice|פלפל אנגלי
@@ -370,13 +390,15 @@ cup=236 : *wine|*יין / sherry|יין שרי / port|יין פורט / marsala|
 cup=288 : mirin|מירין
 cup=238 : *beer|lager|stout|*בירה
 cup=222 : vodka|וודקה / rum|רום / whiskey|bourbon|ויסקי / brandy|cognac|ברנדי|קוניאק / gin|ג'ין / tequila|טקילה / arak|ערק
-cup=255 : *liqueur|*ליקר / amaretto|אמרטו / triple sec|cointreau|קואנטרו / kahlua|קלואה / limoncello|לימונצ'לו
+cup=255 : *liqueur|*ליקר / amaretto|אמרטו / triple sec|cointreau|קואנטרו / limoncello|לימונצ'לו
+cup=278 : kahlua|coffee liqueur|קלואה|ליקר קפה
 cup=246 : cola|coke|coca cola|קולה|קוקה קולה / sprite|ספרייט / ginger ale|ג'ינג'ר אייל / lemonade|לימונדה
 cup=237 : brewed coffee|strong coffee|espresso|אספרסו|קפה פילטר
 tsp=1.5 : instant coffee|instant coffee granules|קפה נמס|נס קפה
 tbsp=7  : espresso powder|instant espresso powder|instant espresso|אבקת אספרסו
 tbsp=5  : ground coffee|coffee grounds|קפה טחון|קפה טורקי
 cup=85  : coffee beans|פולי קפה
+tsp=2   : matcha|matcha powder|מאצ'ה|אבקת מאצ'ה
 cup=237 : brewed tea|strong tea|hot tea|תה חזק|תה חם
 cup=246 : whey|מי גבינה
 cup=240 : aquafaba|אקוופאבה|מי חומוס
@@ -415,7 +437,7 @@ tsp=6   : yeast extract|marmite|מרמייט
 
     // USDA, raw and chopped unless the name says otherwise; medium-sized pieces, without peel where it is peeled off.
     // Garlic clove: 3 g there, usually 4 to 5. Sun-dried tomatoes: 54 dry, 110 in oil, 170 at King Arthur.
-    // Cooked vegetables: 124 to 185, whichever they are. No piece weight where sizes differ too much (cucumbers, sweet potatoes).
+    // Frozen mixed vegetables: as frozen peas and corn. No piece weight where sizes differ too much (cucumbers, sweet potatoes).
     private const val VEGETABLES = """
 cup=160 piece=110 : onion|בצל
 cup=115 piece=110 : sliced onion|בצל פרוס
@@ -432,15 +454,19 @@ cup=242 piece=123 : crushed tomatoes|canned tomatoes|stewed tomatoes|grated toma
 cup=110 : sun-dried tomatoes|sundried tomatoes|dried tomatoes|עגבניות מיובשות
 cup=128 piece=61 : carrot|גזר
 cup=110 piece=61 : grated carrot|גזר מגורד
+cup=156 piece=61 : cooked carrots|גזר מבושל
+cup=230 piece=61 : mashed carrot|cooked mashed carrot|גזר מעוך
 piece=10 : baby carrot|גזר גמדי
 cup=101 piece=40 : celery|celery stalk|celery stick|celery rib|סלרי|גבעול סלרי|גבעולי סלרי
+cup=150 piece=40 : cooked celery|סלרי מבושל
 cup=156 : celeriac|celery root|שורש סלרי|ראש סלרי
 cup=150 piece=180 : potato|תפוח אדמה|תפוחי אדמה
 cup=210 piece=180 : mashed potatoes|פירה|תפוחי אדמה מעוכים
 cup=150 : baby potatoes|new potatoes|small potatoes|תפוחי אדמה קטנים|תפוחי אדמה בייבי
 cup=70  : potato flakes|instant mashed potatoes|פתיתי תפוחי אדמה|אבקת פירה
 cup=133 : sweet potato|yam|בטטה
-cup=250 : mashed sweet potato|cooked sweet potato|מחית בטטה|פירה בטטה|בטטה מעוכה
+cup=200 : cooked sweet potato|בטטה מבושלת
+cup=250 : mashed sweet potato|cooked mashed sweet potato|מחית בטטה|פירה בטטה|בטטה מעוכה
 cup=119 : cucumber|מלפפון
 cup=149 piece=119 : bell pepper|sweet pepper|red pepper|green pepper|yellow pepper|orange pepper|orange bell pepper|capsicum|chopped pepper|roasted pepper|פלפל אדום|פלפל ירוק|פלפל צהוב|פלפל כתום|פלפל מתוק|פלפל קלוי|גמבה
 cup=92 piece=119 : sliced bell pepper|sliced pepper|sliced red pepper|sliced green pepper|פלפל אדום פרוס|פלפל ירוק פרוס
@@ -448,24 +474,33 @@ cup=150 : chili pepper|chili|hot pepper|serrano pepper|habanero pepper|poblano p
 cup=90 piece=14 : jalapeno|jalapeno pepper|jalapeno chili|jalapeno chili pepper|חלפיניו
 cup=37  : dried chili|צ'ילי יבש|פלפל חריף יבש
 cup=82 piece=450 : eggplant|aubergine|חציל
+cup=99 piece=450 : cooked eggplant|חציל מבושל
 cup=124 piece=196 : zucchini|courgette|קישוא|זוקיני
+cup=180 piece=196 : cooked zucchini|קישוא מבושל
 cup=116 : pumpkin|squash|דלעת|דלעת ערמונים
 cup=140 : butternut squash|=butternut|דלורית
+cup=205 : cooked squash|cooked butternut squash|דלורית מבושלת
 cup=245 : pumpkin puree|canned pumpkin|mashed pumpkin|מחית דלעת
 cup=89 piece=900 : cabbage|כרוב
 cup=70 piece=900 : shredded cabbage|sliced cabbage|כרוב מגורד|כרוב פרוס
+cup=150 piece=900 : cooked cabbage|כרוב מבושל
 cup=142 : sauerkraut|כרוב כבוש
 cup=150 : kimchi|קימצ'י
 cup=107 piece=588 : cauliflower|כרובית
+cup=124 piece=588 : cooked cauliflower|כרובית מבושלת
 cup=100 : cauliflower florets|פרחי כרובית
 cup=91  : broccoli|broccoli florets|ברוקולי|פרחי ברוקולי
+cup=156 : cooked broccoli|frozen broccoli|ברוקולי מבושל|ברוקולי קפוא
 cup=88 piece=19 : brussels sprouts|כרוב ניצנים
+cup=156 piece=19 : cooked brussels sprouts|כרוב ניצנים מבושל
 cup=30  : spinach|spinach leaves|תרד|עלי תרד
 cup=180 : cooked spinach|תרד מבושל
 cup=156 : frozen spinach|תרד קפוא
 cup=36  : swiss chard|chard|מנגולד|עלי מנגולד
+cup=175 : cooked chard|cooked swiss chard|מנגולד מבושל
 cup=50  : lettuce|romaine|salad greens|חסה|עלי חסה
 cup=70 piece=18 : mushroom|button mushroom|champignon|chestnut mushroom|פטריות|שמפיניון
+cup=156 piece=18 : cooked mushrooms|פטריות מבושלות
 cup=28  : dried mushrooms|פטריות מיובשות
 cup=86 piece=84 : portobello mushroom|portobello|פורטובלו
 cup=154 : corn|sweetcorn|corn kernels|תירס|גרעיני תירס|גרגירי תירס
@@ -473,14 +508,17 @@ cup=164 : canned corn|תירס משומר
 cup=256 : creamed corn|cream style corn|תירס מוקרם
 piece=100 : ear of corn|corn cob|קלח תירס|קלחי תירס
 cup=100 : green beans|string beans|french beans|runner beans|wax beans|haricots verts|שעועית ירוקה
+cup=124 : cooked green beans|שעועית ירוקה מבושלת
 cup=100 : okra|במיה
 cup=136 piece=82 : beet|beetroot|סלק
+cup=170 piece=82 : cooked beets|סלק מבושל
 cup=116 : radish|צנונית|צנוניות / daikon|צנון|דייקון
 cup=130 piece=122 : turnip|לפת
 cup=133 : parsnip|גזר לבן / parsley root|שורש פטרוזיליה
 cup=135 : kohlrabi|קולרבי
 cup=87 piece=234 : fennel|fennel bulb|שומר
 cup=134 piece=16 : asparagus|asparagus spear|אספרגוס
+cup=180 piece=16 : cooked asparagus|אספרגוס מבושל
 piece=128 : artichoke|ארטישוק
 cup=150 : jerusalem artichoke|sunchoke|ארטישוק ירושלמי
 cup=168 : artichoke hearts|artichoke bottoms|לבבות ארטישוק|תחתיות ארטישוק
@@ -492,9 +530,8 @@ cup=135 piece=4 : olive|זיתים
 tbsp=8.6 : capers|צלפים
 cup=150 : pickle|dill pickle|gherkin|pickled cucumber|מלפפון חמוץ|=חמוצים
 piece=4 : grape leaf|vine leaf|עלי גפן|עלה גפן
-cup=160 : cooked vegetables|mixed vegetables|frozen vegetables|ירקות מבושלים|ירקות מעורבים|ירקות קפואים / cooked mushrooms|פטריות מבושלות / cooked broccoli|frozen broccoli|ברוקולי מבושל|ברוקולי קפוא / cooked cabbage|כרוב מבושל / cooked cauliflower|כרובית מבושלת
-cup=160 : cooked carrots|גזר מבושל / cooked beets|סלק מבושל / cooked celery|סלרי מבושל / cooked okra|במיה מבושלת / cooked asparagus|אספרגוס מבושל / cooked brussels sprouts|כרוב ניצנים מבושל / cooked green beans|שעועית ירוקה מבושלת / cooked chard|cooked swiss chard|מנגולד מבושל
-cup=200 : cooked zucchini|קישוא מבושל / cooked squash|cooked butternut squash|דלורית מבושלת
+cup=135 : mixed vegetables|frozen vegetables|ירקות מעורבים|ירקות קפואים
+cup=160 : cooked vegetables|cooked mixed vegetables|cooked frozen vegetables|ירקות מבושלים / cooked okra|במיה מבושלת
 """
 
     // USDA. Lemon, orange and the like: without peel. Canned fruit: 250 with its syrup, 180 to 220 drained. Candied peel: 100
@@ -523,12 +560,14 @@ cup=165 : mango|מנגו
 cup=165 : pineapple|אננס
 cup=246 : crushed pineapple|אננס מרוסק|אננס כתוש
 cup=160 piece=12 : strawberry|תות|תות שדה|תותי שדה
+cup=232 piece=12 : mashed strawberries|crushed strawberries|תותים מעוכים|תותים מרוסקים
 cup=148 : blueberry|אוכמניות|אוכמנית
 cup=123 : raspberry|פטל
 cup=144 : blackberry|פטל שחור|אוסנה
 cup=142 : mixed berries|berries|פירות יער
 cup=155 : fruit|mixed fruit|פירות
 cup=154 piece=8 : cherry|דובדבן
+cup=200 piece=5 : candied cherries|maraschino cherries|glace cherries|דובדבנים מסוכרים|דובדבני קוקטייל
 cup=145 : dried cherries|דובדבנים מיובשים
 cup=100 : cranberry|חמוציות טריות|חמוציות קפואות
 cup=120 : dried cranberries|craisins|חמוציות|חמוציות מיובשות
