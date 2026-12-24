@@ -54,15 +54,18 @@ internal object Samples {
 
     val plan = ExperimentPlan("v", emptyList(), "You found it a bit dry, so let's see what a little more water does while the time stays the same.")
     val next = NextExperiment(plan, listOf(change("water", "440 g", "465 g")), otherVersion = null)
-    val nothingToTry = NextExperiment(plan.copy(why = "Every amount of this recipe is fixed, so there is nothing to try.", kind = PlanKind.NOTHING_TO_TRY), emptyList(), null)
+    val nothingToTry = NextExperiment(plan.copy(why = "Every amount of this recipe is fixed.", kind = PlanKind.NOTHING_TO_TRY), emptyList(), null)
     val improvement = Improvement("note", earlierRun = null, otherVersion = null, changes = listOf(water, microwave), undone = false)
+
+    private fun chef(id: String, text: String, change: LabChange? = null) = LabNote(id, "rice", "t", 1, DecidedBy.CHEF, text, change)
 
     val answered = ChefNews.Answered(
         listOf(
-            LabNote("m", "rice", "t", 1, DecidedBy.CHEF, "You called it “perfectly fluffy, only the top a bit dry”. The time seems right now, so I look at the water next."),
-            LabNote("k", "rice", "t", 2, DecidedBy.CHEF, "No more changes to: salt. You said it is just right.", LabChange.TrustChanged("t", 1.0, 0.0)),
+            chef("m", "You called it “perfectly fluffy, only the top a bit dry”. The time seems right now, so I look at the water next."),
+            chef("k", "No more changes to: salt. You said it is just right.", LabChange.TrustChanged("t", 1.0, 0.0)),
         ),
     )
 
-    val saved = RateResult("rice", "Microwaved Rice", 8.5, isExperiment = true, improvement = improvement, next = next, chef = ChefNews.Reading(true, "https://claude.ai/code/session_1"))
+    private val reading = ChefNews.Reading(hasComment = true, watchUrl = "https://claude.ai/code/session_1")
+    val saved = RateResult("rice", "Microwaved Rice", 8.5, isExperiment = true, improvement, next, reading)
 }

@@ -7,10 +7,10 @@ import com.lioravrahami.souschef.core.recipe.Amount
 import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.AmountView
-import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.serialization.Serializable
 
 /** What the cook says about one run: everything that can be changed on the form. */
 @Serializable
@@ -20,8 +20,10 @@ data class RunDraft(
     /** Taste scale id -> -2..2, only the answered ones: no answer is something else than "just right". */
     val axes: Map<String, Double> = emptyMap(),
     val comment: String = "",
-    /** What was really used, for a single batch like [Trial.values]. */
+    /** What was really used, for a single batch like [Trial.values] ... */
     val values: List<Double> = emptyList(),
+    /** ... of this version of the recipe. */
+    val versionId: String = "",
     val cookedAt: Long = 0,
     /** Whether experiments may learn from the run. */
     val counts: Boolean = true,
@@ -39,7 +41,7 @@ data class RunDraft(
 
     companion object {
         fun of(trial: Trial) =
-            RunDraft(trial.overallScore, trial.axes, trial.notes, trial.values, trial.cookedAt, counts = trial.extra.trust > 0)
+            RunDraft(trial.overallScore, trial.axes, trial.notes, trial.values, trial.versionId, trial.cookedAt, counts = trial.extra.trust > 0)
     }
 }
 
@@ -129,36 +131,44 @@ data class RunAmounts(
         val differs = !same(value, reference[i])
         val late = overrun[i]?.takeIf { !differs }
         val estimated = if (view.counted) view.gramsEstimated else view.cupsEstimated
+        // Two amounts can be too close for measuring cups. Then the plain numbers have to tell the difference.
+        val tooClose = differs && view.primary == view(amount, reference[i]).primary
+        fun text(value: Double) = if (tooClose) AmountFormatter.valueText(value * factor(amount), amount.unit) else view(amount, value).primary
         AmountRow(
             index = i,
             name = amount.name.ifBlank { amount.kind.nameless }.replaceFirstChar { it.uppercase() },
-            text = view.primary,
+            text = text(value),
             detail = view.secondary?.let { if (estimated) "≈ $it" else it },
-            insteadOf = if (differs) view(amount, reference[i]).primary else null,
+            insteadOf = if (differs) text(reference[i]) else null,
             stoppedLate = late?.let { AmountFormatter.duration(it / 60 * 60) },
             timed = late != null || differs && i in timed && same(value, opened[i]),
-            canBeLess = step(i, value, up = false) != null,
+            canBeLess = measurable(amount, value, up = false) != null,
         )
     }
 
     /**
-     * The next amount above or below [value] that a cook can measure. The amounts that were there before may lie between two
-     * steps and are never jumped over. Null when it cannot get any less.
+     * The next amount above or below [value], one that a cook can measure and that looks different from this one. The amounts
+     * that were there before may lie between two steps and are never jumped over. Null when it cannot get any less.
      */
     fun step(index: Int, value: Double, up: Boolean): Double? {
         val amount = amounts.getOrNull(index) ?: return null
+        fun text(value: Double) = view(amount, value).primary
+        val landmarks = listOf(reference[index], opened[index]).filter { !same(it, value) && it > value == up }.sortedBy { abs(it - value) }
+        return generateSequence(measurable(amount, value, up)) { measurable(amount, it, up) }
+            .take(LOOKALIKES)
+            .map { next -> landmarks.firstOrNull { next > it == up || text(it) == text(next) } ?: next }
+            .firstOrNull { text(it) != text(value) }
+    }
+
+    /** The next round amount for the whole batch, as the value of a single one. */
+    private fun measurable(amount: Amount, value: Double, up: Boolean): Double? {
         val factor = factor(amount)
         val now = value * factor
         // Right below a round amount (100 g, half a cup) the steps are finer than right above it.
         val size = Knobs.resolution(if (up) now else now * 0.999, amount.unit, amount.kind)
         val target = if (up) now + size * MORE_THAN_HALF else now - size * MORE_THAN_HALF
         if (target <= 0 && amount.kind != AmountKind.TEMPERATURE) return null
-        val next = Knobs.snap(target, amount.unit, amount.kind) / factor
-        if (if (up) next <= value else next >= value) return null
-        val between = if (up) value..next else next..value
-        return listOf(reference[index], opened[index])
-            .filter { it in between && !same(it, value) }
-            .minByOrNull { abs(it - value) } ?: next
+        return (Knobs.snap(target, amount.unit, amount.kind) / factor).takeIf { it != value && it > value == up }
     }
 
     private fun view(amount: Amount, value: Double): AmountView = formatter.view(value * factor(amount), amount.unit, amount.name)
@@ -176,6 +186,9 @@ data class RunAmounts(
     companion object {
         /** Added to an amount and rounded, this leads to the next step, whether or not the amount was a round one. */
         private const val MORE_THAN_HALF = 0.51
+
+        /** So many steps may look the same at most, because cups and spoons only come close to an amount. */
+        private const val LOOKALIKES = 8
 
         /** Whether two values are the same amount. Numbers written into a recipe are rounded to three decimals. */
         fun same(a: Double, b: Double): Boolean = abs(a - b) <= 1e-3 * max(1.0, abs(a))

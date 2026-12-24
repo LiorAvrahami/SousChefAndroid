@@ -81,7 +81,8 @@ class RunDraftTest {
         assertEquals("one other run is enough of a mark", null to 7.0, marks("now", 100, run("a", 1, 7.0), now))
         assertEquals(8.5 to 7.0, marks("now", 100, run("a", 1, 8.5), run("b", 2, 7.0), now))
         assertEquals("ignored runs are no measure", null to 7.0, marks("now", 100, run("a", 1, 7.0), run("burnt", 2, 1.0, trust = 0.0), now))
-        assertEquals("an old run is compared with the one before it, and with the best of all", 9.0 to 6.0, marks("b", 2, run("a", 1, 6.0), run("b", 2, 7.0), run("c", 3, 9.0)))
+        val three = arrayOf(run("a", 1, 6.0), run("b", 2, 7.0), run("c", 3, 9.0))
+        assertEquals("an old run is compared with the one before it, and with the best of all", 9.0 to 6.0, marks("b", 2, *three))
         assertEquals("the oldest one with the best", 9.0 to null, marks("a", 1, run("a", 1, 6.0), run("c", 3, 9.0)))
     }
 
@@ -103,6 +104,34 @@ class RunDraftTest {
         assertEquals(105.0, all.step(1, 100.0, up = true)!!, 1e-9)
         assertEquals("times", listOf(960.0, 870.0), listOf(all.step(3, 900.0, up = true)!!, all.step(3, 900.0, up = false)!!))
         assertEquals("temperatures", listOf(185.0, 175.0), listOf(all.step(4, 180.0, up = true)!!, all.step(4, 180.0, up = false)!!))
+    }
+
+    private val moonDust = RecipeText.amounts(listOf(Step.Text("Add 3[cups] of moon dust")))
+
+    @Test
+    fun everyTapShowsSomethingNew() {
+        // Without a known weight only cups are shown, and those are rounded to what fits together from a few of them.
+        val all = RunAmounts(moonDust, listOf(3.0), listOf(3.0), 1.0, AmountFormatter())
+        fun text(value: Double) = all.rows(listOf(value)).single().text
+        var amount = 3.0
+        val seen = mutableListOf(text(amount))
+        repeat(6) {
+            amount = all.step(0, amount, up = true)!!
+            seen += text(amount)
+        }
+        assertTrue("$seen", seen.all { "cup" in it })
+        assertEquals("no tap without a visible change: $seen", seen.size, seen.toSet().size)
+        repeat(12) { amount = all.step(0, amount, up = false)!! }
+        assertTrue(amount < 3)
+        repeat(20) { if (amount < 3) amount = all.step(0, amount, up = true)!! }
+        assertEquals("the way back leads through the amount of the recipe", 3.0, amount, 0.0)
+        assertNull(all.rows(listOf(amount)).single().remark)
+    }
+
+    @Test
+    fun amountsThatLookAlikeAreToldApartByNumbers() {
+        val row = RunAmounts.differences(moonDust, listOf(3.0625), 1.0, AmountFormatter()).single()
+        assertEquals("Moon dust: 3.06 cups instead of 3 cups", row.summary)
     }
 
     @Test
@@ -175,7 +204,7 @@ class RunDraftTest {
         val kept = open.withHalfFinished(draft)
         assertEquals(TrialStatus.IN_PROGRESS, kept.status)
         assertEquals("the plan is not forgotten", listOf(414.0, 900.0), kept.extra.planned)
-        assertEquals(draft.copy(cookedAt = open.createdAt), RunDraft.of(kept))
+        assertEquals(draft.copy(versionId = "v", cookedAt = open.createdAt), RunDraft.of(kept))
         assertEquals("the plan stays the plan", listOf(414.0, 900.0), kept.withHalfFinished(draft.copy(values = listOf(430.0, 900.0))).extra.planned)
         val rated = open.copy(status = TrialStatus.DONE, overallScore = 8.0)
         assertEquals("a rating is never overwritten by an earlier draft", rated, rated.withHalfFinished(draft))

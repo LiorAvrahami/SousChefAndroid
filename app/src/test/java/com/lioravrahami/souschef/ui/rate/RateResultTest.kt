@@ -31,7 +31,8 @@ class RateResultTest {
     private val before = Trial("old", "rice", "v", listOf(440.0, 900.0), TrialStatus.DONE, TrialMode.EXPLORE, 100, 200, overallScore = 9.0)
     private val rated = Trial("t", "rice", "v", listOf(420.0, 900.0), TrialStatus.DONE, TrialMode.EXPLORE, 800, 900, overallScore = 8.5, notes = "Lovely")
     private val connected = Choices(brain = BrainKind.CLAUDE, claude = ClaudeTaskLink("https://example.com/fire", "token"))
-    private val errand = Errand("1-x", "secret", ErrandPurpose.ORGANIZE, "rice", trialIds = listOf("t"), sentAt = 1100, watchUrl = "https://claude.ai/code/session_1")
+    private val errand =
+        Errand("1-x", "secret", ErrandPurpose.ORGANIZE, "rice", trialIds = listOf("t"), sentAt = 1100, watchUrl = "https://claude.ai/code/session_1")
 
     private fun result(
         trial: Trial = rated,
@@ -64,7 +65,9 @@ class RateResultTest {
 
     @Test
     fun aRatingCanShowThatAnotherRunWasTheBestOrThatAnotherWayIsBetter() {
-        assertEquals(200L, result(notes = listOf(improved("n", "old"))).improvement!!.earlierRun)
+        val otherAmounts = rated.copy(values = listOf(380.0, 900.0))
+        assertEquals(200L, result(otherAmounts, notes = listOf(improved("n", "old"))).improvement!!.earlierRun)
+        assertNull("the same amounts once more", result(notes = listOf(improved("n", "old"))).improvement!!.earlierRun)
         assertEquals("Soaked first", result(notes = listOf(improved("n", "t", version = "w"))).improvement!!.otherVersion)
     }
 
@@ -117,6 +120,7 @@ class RateResultTest {
         assertTrue("your rating as soon as" in words(LlmException.Kind.OFFLINE, trial = rated.copy(notes = "")))
         assertTrue("a little later" in words(LlmException.Kind.BAD_REPLY, "HTTP 400: schema"))
         assertEquals("what to do about it", "The task is paused.", words(LlmException.Kind.BAD_KEY, "The task is paused."))
-        assertEquals("an open question is more than an old problem", ChefNews.Reading(true, errand.watchUrl), result(errands = listOf(errand), problem = LlmException("", LlmException.Kind.BUSY)).chef)
+        val busy = LlmException("", LlmException.Kind.BUSY)
+        assertEquals("an open question is more than an old problem", ChefNews.Reading(true, errand.watchUrl), result(errands = listOf(errand), problem = busy).chef)
     }
 }

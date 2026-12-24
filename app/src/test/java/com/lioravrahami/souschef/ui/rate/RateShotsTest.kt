@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -25,8 +27,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
@@ -151,7 +151,8 @@ class RateShotsTest(private val phone: String, private val qualifiers: String, p
     @Test
     fun theRest() {
         rate(draft = answers.draft.copy(score = 7.0))
-        rule.onNodeWithTag(TestTags.RATE_COMMENT).performScrollTo().performTextInput("Perfectly fluffy, only the top was a bit dry. Next time I would cover the bowl and use a little less salt.")
+        rule.onNodeWithTag(TestTags.RATE_COMMENT).performScrollTo()
+            .performTextInput("Perfectly fluffy, only the top was a bit dry. Next time I would cover the bowl and use a little less salt.")
         rule.onNodeWithText("I did something differently").performScrollTo()
         shoot("4-comment")
         rule.onNodeWithText("Microwave: 19\u00A0min instead of 17\u00A0min").assertIsDisplayed()
@@ -214,7 +215,8 @@ class RateShotsTest(private val phone: String, private val qualifiers: String, p
 
     @Test
     fun inHebrewWithAScaleOfItsOwn() {
-        rate(Samples.challah, answers.draft.copy(score = 9.0, axes = mapOf("sweetness" to 1.0, "salt" to 0.0), comment = "יצא מעולה, הקרום פריך. הפנים קצת דחוס, אולי עוד קצת זמן התפחה"))
+        val comment = "יצא מעולה, הקרום פריך. הפנים קצת דחוס, אולי עוד קצת זמן התפחה"
+        rate(Samples.challah, answers.draft.copy(score = 9.0, axes = mapOf("sweetness" to 1.0, "salt" to 0.0), comment = comment))
         shoot("7-hebrew")
         rule.onNodeWithText("קצת מתוק מדי").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("I did something differently").performScrollTo()
@@ -267,7 +269,8 @@ class RateShotsTest(private val phone: String, private val qualifiers: String, p
 
     @Test
     fun withoutAConnection() {
-        result(Samples.saved.copy(improvement = null, chef = ChefNews.Unreachable("There is no connection right now. Sous Chef will look at your comment as soon as there is one.")))
+        val why = "There is no connection right now. Sous Chef will look at your comment as soon as there is one."
+        result(Samples.saved.copy(improvement = null, chef = ChefNews.Unreachable(why)))
         rule.onNodeWithText("See all experiments").performScrollTo()
         shoot("g-offline")
     }

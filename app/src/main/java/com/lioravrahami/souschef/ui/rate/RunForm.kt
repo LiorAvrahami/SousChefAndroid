@@ -76,9 +76,9 @@ import com.lioravrahami.souschef.ui.components.SectionTitle
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.theme.SousTheme
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** Everything the form shows besides the cook's own answers. */
 data class RunForm(

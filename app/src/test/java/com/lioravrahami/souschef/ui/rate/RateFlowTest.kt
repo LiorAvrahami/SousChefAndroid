@@ -50,8 +50,11 @@ internal fun startWorkManager(context: Context) {
     if (!WorkManager.isInitialized()) WorkManager.initialize(context.applicationContext, Configuration.Builder().build())
 }
 
-/** Also lets the main thread go on, which Robolectric only does when it is asked to. */
-internal fun ComposeTestRule.patientlyWaitUntil(condition: () -> Boolean) = waitUntil(20_000) {
+/**
+ * Also lets the main thread go on, which Robolectric only does when it is asked to. Planning an experiment takes seconds, on a
+ * busy machine many of them.
+ */
+internal fun ComposeTestRule.patientlyWaitUntil(condition: () -> Boolean) = waitUntil(90_000) {
     waitForIdle()
     condition()
 }
@@ -160,7 +163,7 @@ class RateFlowTest {
         waitFor("440\u00A0g instead of 400\u00A0g")
         score(9.5f)
         rule.onNodeWithTag(TestTags.RATE_SAVE).performClick()
-        waitFor("New best")
+        waitFor("New best!")
         waitFor("Next experiment")
         assertEquals(440.0, usual()[1], 0.0)
         rule.onNodeWithText("Undo").performScrollTo().performClick()

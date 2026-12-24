@@ -54,7 +54,7 @@ internal fun Trial.withHalfFinished(draft: RunDraft): Trial {
 
 /** The recipe with a cooking from memory. */
 internal fun RecipeDetails.withRemembered(draft: RunDraft): RecipeDetails {
-    val version = current ?: return this
+    val version = version(draft.versionId) ?: current ?: return this
     val usual = RecipeText.values(version.steps)
     return copy(
         trials = trials + Trial(

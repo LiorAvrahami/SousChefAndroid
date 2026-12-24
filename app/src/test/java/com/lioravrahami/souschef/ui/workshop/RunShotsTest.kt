@@ -25,6 +25,8 @@ import com.lioravrahami.souschef.ui.rate.RunFormActions
 import com.lioravrahami.souschef.ui.rate.Samples
 import com.lioravrahami.souschef.ui.rate.ScoreMark
 import com.lioravrahami.souschef.ui.rate.ScoreMarks
+import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -33,8 +35,6 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.LocalDate
-import java.time.ZoneId
 
 /** The page of a single run, looked at and pressed on phones of different size, by day and by night. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -116,7 +116,8 @@ class RunShotsTest(private val phone: String, private val qualifiers: String, pr
     @Test
     fun theRunThatIsTheRecipe() {
         draft = stored.copy(counts = false)
-        page(run.copy(stored = draft, place = RunPlace.IsRecipe("note"), doubt = "You forgot it in the microwave.", form = run.form.copy(changes = emptyList())))
+        val form = run.form.copy(changes = emptyList())
+        page(run.copy(form = form, stored = draft, place = RunPlace.IsRecipe("note"), doubt = "You forgot it in the microwave."))
         shoot("5-is-recipe-top")
         rule.onNodeWithText("Delete this run").performScrollTo()
         shoot("6-is-recipe")
@@ -127,7 +128,11 @@ class RunShotsTest(private val phone: String, private val qualifiers: String, pr
     @Test
     fun anEarlierCooking() {
         draft = RunDraft(values = List(5) { 1.0 }, cookedAt = System.currentTimeMillis())
-        page(run.copy(stored = draft, isNew = true, form = run.form.copy(isExperiment = false, changes = emptyList(), readAxes = emptyMap()), place = RunPlace.IsRecipe(null)))
+        val form = run.form.copy(
+            isExperiment = false, changes = emptyList(), readAxes = emptyMap(),
+            marks = ScoreMarks(ScoreMark("best so far", 8.5), ScoreMark("last time", 6.5)),
+        )
+        page(run.copy(stored = draft, isNew = true, form = form, place = RunPlace.IsRecipe(null)))
         shoot("7-memory")
         rule.onNodeWithTag(TestTags.RATE_SAVE).assertIsNotEnabled()
         rule.onAllNodesWithText("Delete this run").assertCountEquals(0)

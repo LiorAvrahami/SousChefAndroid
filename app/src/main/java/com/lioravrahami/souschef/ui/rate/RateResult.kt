@@ -89,9 +89,11 @@ private fun RecipeDetails.improvementSince(since: Long, trial: Trial, formatter:
     val note = labNotes.lastOrNull { it.change is LabChange.RecipeImproved && it.by != DecidedBy.COOK && it.createdAt >= since } ?: return null
     val change = note.change as LabChange.RecipeImproved
     val version = version(change.versionId) ?: return null
+    // The same amounts may have been cooked before; then this run has settled it, whichever of them the note mentions.
+    val isThisRun = note.trialId == trial.id || trial.versionId == version.id && RunAmounts.same(trial.values, change.after)
     return Improvement(
         noteId = note.id,
-        earlierRun = note.trialId.takeIf { it != trial.id }?.let { trial(it) }?.cookedAt,
+        earlierRun = if (isThisRun) null else trial(note.trialId)?.cookedAt,
         otherVersion = version.name.takeIf { change.previousVersionId != null },
         changes = Changes(formatter).between(version.steps, change.before, change.after),
         undone = note.undone,

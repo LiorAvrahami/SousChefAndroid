@@ -104,7 +104,7 @@ class RunViewModel(
         memory.setSavedStateProvider(UNSAVED) { bundleOf(UNSAVED to (answers.draft?.let { json.encodeToString(it) } ?: unsaved)) }
         viewModelScope.launch {
             val start = opened.await() ?: return@launch
-            val draft = unsaved?.let { json.decodeFromString<RunDraft>(it) }?.takeIf { it.values.size == start.values.size } ?: start
+            val draft = unsaved?.let { json.decodeFromString<RunDraft>(it) }?.takeIf { it.versionId == start.versionId } ?: start
             stored.value = if (trialId == null) start.copy(cookedAt = draft.cookedAt) else start
             answers.open(draft)
         }
@@ -112,13 +112,13 @@ class RunViewModel(
 
     private fun RecipeDetails.startingPoint(): RunDraft? =
         if (trialId != null) trial(trialId)?.let(RunDraft::of)
-        else current?.let { RunDraft(values = RecipeText.values(it.steps), cookedAt = System.currentTimeMillis()) }
+        else current?.let { RunDraft(values = RecipeText.values(it.steps), versionId = it.id, cookedAt = System.currentTimeMillis()) }
 
     private fun describe(details: RecipeDetails?, stored: RunDraft, values: List<Double>, formatter: AmountFormatter): RunState {
         if (details == null || details.recipe.deletedAt != null) return RunState.Gone
         val trial = details.trial(trialId)
-        if (trialId != null && trial == null) return RunState.Gone
-        val version = (if (trial == null) details.current else details.version(trial.versionId)) ?: return RunState.Gone
+        val version = details.version(stored.versionId)
+        if (version == null || trialId != null && trial == null) return RunState.Gone
 
         val written = RecipeText.amounts(version.steps)
         val fits = written.size == values.size && written.size == stored.values.size

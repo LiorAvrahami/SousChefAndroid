@@ -37,6 +37,10 @@ import com.lioravrahami.souschef.ui.rate.movedToDay
 import com.lioravrahami.souschef.ui.rate.patientlyWaitUntil
 import com.lioravrahami.souschef.ui.rate.pickerDay
 import com.lioravrahami.souschef.ui.rate.startWorkManager
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -47,10 +51,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
-import java.time.ZoneOffset
 
 /** The page of a single run with the real app behind it. */
 @RunWith(AndroidJUnit4::class)
@@ -111,6 +111,22 @@ class RunFlowTest {
         assertEquals(7.0, run.overallScore!!, 0.0)
         assertEquals("the recipe as it is", usual(), run.values)
         waitUntil { app.laboratory.prepared(details()) != null }
+    }
+
+    @Test
+    fun rememberedAmountsStayWithTheStepsTheyWereEnteredFor() {
+        val old = details().current!!
+        open(null)
+        score(7f)
+        // Meanwhile another way of cooking it, with as many amounts, becomes the recipe.
+        val other = old.copy(id = "other", name = "Salt first", steps = old.steps.reversed(), createdAt = old.createdAt + 1)
+        runBlocking { app.repository.update(recipe.id) { it.copy(versions = it.versions + other, recipe = it.recipe.copy(currentVersionId = other.id)) } }
+        rule.waitForIdle()
+        rule.onNodeWithTag(TestTags.RATE_SAVE).performClick()
+        waitUntil { left == 1 }
+        val run = details().trials.single()
+        assertEquals(old.id, run.versionId)
+        assertEquals(RecipeText.values(old.steps), run.values)
     }
 
     @Test
