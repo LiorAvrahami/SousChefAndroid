@@ -98,7 +98,7 @@ internal fun KnobCurve(curve: Picture.Curve, modifier: Modifier = Modifier) {
                 drawLine(colors.today, Offset(today, top), Offset(today, size.height), 1.5.dp.toPx(), pathEffect = dashes)
                 drawText(now, topLeft = Offset((today - now.size.width / 2f).coerceIn(left, size.width - now.size.width), 0f))
                 drawPath(line, colors.line, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                frame.dots.forEach { run(Offset(frame.x(it.amount), frame.y(it.score)), colors) }
+                frame.dots.forEach { dot(Offset(frame.x(it.amount), frame.y(it.score)), colors) }
             }
         },
     )
@@ -127,7 +127,7 @@ private fun curveColors(): CurveColors {
     )
 }
 
-private fun DrawScope.run(center: Offset, colors: CurveColors) {
+private fun DrawScope.dot(center: Offset, colors: CurveColors) {
     drawCircle(colors.card, 7.dp.toPx(), center)
     drawCircle(colors.run, 5.dp.toPx(), center)
 }
@@ -142,7 +142,7 @@ internal fun CurveLegend(modifier: Modifier = Modifier) {
             drawRect(colors.band, topLeft = Offset(0f, 4.dp.toPx()), size = Size(size.width, size.height - 8.dp.toPx()))
             drawLine(colors.line, Offset(0f, center.y), Offset(size.width, center.y), 3.dp.toPx())
         }
-        LegendItem("Your runs") { run(center, colors) }
+        LegendItem("Your runs") { dot(center, colors) }
         LegendItem("Probably best") { drawRoundRect(colors.sweetSpot, cornerRadius = CornerRadius(6.dp.toPx())) }
     }
 }
