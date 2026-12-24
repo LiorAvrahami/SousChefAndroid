@@ -159,7 +159,9 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         val remedies = worlds.remedies(board.usual.at, board.columns, most, REMEDIES, dice).map { board.closest(moved(board, it)) }
         val random = List(RANDOM_IDEAS) {
             val size = STEP_SIZES[dice.below(STEP_SIZES.size)]
-            val changing = (0 until free).sortedBy { dice.uniform() }.take(1 + dice.below(most)).toSet()
+            // One number for each, drawn before sorting: a number that changes from look to look cannot be sorted by.
+            val lot = DoubleArray(free) { dice.uniform() }
+            val changing = lot.indices.sortedBy { lot[it] }.take(1 + dice.below(most)).toSet()
             board.closest(DoubleArray(free) { i -> board.usual.at[board.columns[i]] + if (i in changing) size * dice.normal() else 0.0 })
         }
         val single = board.turnable.flatMap { amount -> board.steps(amount, 0.85).map { board.usual.with(amount, it, board) } }

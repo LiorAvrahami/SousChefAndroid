@@ -38,6 +38,8 @@ sealed interface CookingState {
         val pages: List<CookPage>,
         /** Pages whose wait is over. */
         val waited: Set<String>,
+        /** How long waits have taken so far, in seconds, by amount index. */
+        val timed: Map<Int, Int>,
         /** Where the cook was when the session was last seen; [pages].size is the "enjoy" page. */
         val currentPage: Int,
     ) : CookingState
@@ -62,6 +64,7 @@ class CookingViewModel(private val app: AppContainer, private val trialId: Strin
             isExperiment = trial.mode.isExperiment,
             pages = pages,
             waited = trial.extra.waited,
+            timed = trial.extra.timed,
             currentPage = trial.currentStep.coerceIn(0, pages.size),
         )
     }
@@ -74,10 +77,10 @@ class CookingViewModel(private val app: AppContainer, private val trialId: Strin
 
     fun turnTo(page: Int) = note { app.sessions.turnTo(trialId, page) }
 
-    /** [next] is what the cook does when the wait is over. */
-    fun startWait(page: CookPage.Wait, next: String) {
+    /** [next] is what the cook does when the wait is over. [more]: that many seconds in addition to a wait that was over. */
+    fun startWait(page: CookPage.Wait, next: String, more: Int?) {
         val name = (state.value as? CookingState.Ready)?.recipeName.orEmpty()
-        app.sessions.startWait(trialId, name, page, next)
+        app.sessions.startWait(trialId, name, page, next, more)
         note { app.sessions.forgetWait(trialId, page) }
     }
 

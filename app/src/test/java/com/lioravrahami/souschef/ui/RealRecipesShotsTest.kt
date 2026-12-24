@@ -57,7 +57,7 @@ class RealRecipesShotsTest(private val phone: String, private val qualifiers: St
 
     private val actions = object : CookingActions {
         override fun turnedTo(page: Int) = Unit
-        override fun startWait(page: CookPage.Wait, next: String) = Unit
+        override fun startWait(page: CookPage.Wait, next: String, more: Int?) = Unit
         override fun endWait(page: CookPage.Wait) = Unit
         override fun extend(timer: KitchenTimer, seconds: Int) = Unit
         override fun stop(timer: KitchenTimer) = Unit
@@ -88,7 +88,7 @@ class RealRecipesShotsTest(private val phone: String, private val qualifiers: St
     private fun shoot(name: String, pages: List<CookPage>, at: Int, timers: List<KitchenTimer> = emptyList(), experiment: Boolean = false) {
         shown = name to {
             CookingSession(
-                CookingState.Ready("Grandma's bread", experiment, pages, waited = emptySet(), currentPage = at),
+                CookingState.Ready("Grandma's bread", experiment, pages, waited = emptySet(), timed = emptyMap(), currentPage = at),
                 "t", timers, clock, readAloud = false, keepScreenOn = true, actions = actions,
             )
         }

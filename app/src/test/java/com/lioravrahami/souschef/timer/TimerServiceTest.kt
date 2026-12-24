@@ -42,7 +42,7 @@ class TimerServiceTest {
     @Before
     fun aWorkingPhone() {
         players = soundsCanBePlayed()
-        systemHearsAnAlarm(true)
+        systemHears(1)
     }
 
     @After
@@ -148,17 +148,41 @@ class TimerServiceTest {
 
     @Test
     fun anAlarmNobodyHearsIsRungByTheNotification() {
-        systemHearsAnAlarm(false) // for example because Android 17 has muted the app
+        systemHears(0) // for example because Android 17 has muted the app
         val timer = start(10)
         systemStartsService()
         pass(10)
         assertFalse("first it gets a chance", doneNotification(timer)!!.ringsByItself)
         pass(2)
-        assertTrue(doneNotification(timer)!!.ringsByItself)
+        letTheAlarmPlay()
 
-        systemHearsAnAlarm(true)
-        pass(62)
-        assertFalse("it is checked again every minute", doneNotification(timer)!!.ringsByItself)
+        // Now there is one alarm on this phone, and that is the notification. It must not take itself for the service.
+        systemHears(1)
+        fun aMinuteLater() {
+            pass(60)
+            timers.sync("backup") // the alarm that has a look every minute
+            pass(2)
+        }
+        repeat(5) {
+            aMinuteLater()
+            assertTrue("it rings until somebody comes", doneNotification(timer)!!.ringsByItself)
+        }
+        systemHears(2)
+        aMinuteLater()
+        assertFalse("the service can be heard after all", doneNotification(timer)!!.ringsByItself)
+    }
+
+    @Test
+    fun aTimerIsStartedWhileAnotherOneRings() {
+        val rice = start(10)
+        val service = systemStartsService()
+        pass(10)
+        assertEquals(TimerState.RINGING, now(rice).state)
+        start(480, "Eggs")
+        controller!!.startCommand(0, 2)
+        assertEquals("the system takes a notification away that the service lets go", TimerNotifications.idOf(rice.id), shadowOf(service).lastForegroundNotificationId)
+        assertNotNull(doneNotification(rice))
+        assertNotNull(countdownNotification())
     }
 
     @Test

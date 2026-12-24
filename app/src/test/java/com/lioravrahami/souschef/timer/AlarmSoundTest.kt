@@ -162,6 +162,46 @@ class AlarmSoundTest {
         assertEquals(1, alarmVolume())
     }
 
+    /** Android plays alarms to where a call is: into the ear. */
+    @Test
+    fun duringACallItIsLow() {
+        for (call in listOf(AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION)) {
+            audio.mode = call
+            setAlarmVolume(1)
+            ring()
+            letTheAlarmPlay(20_000)
+            val player = shadowOf(players.last())
+            assertEquals(0.125f, player.leftVolume, 0f)
+            assertEquals("not raised either", 1, alarmVolume())
+            assertTrue("but it buzzes", shadowOf(vibrator()).isVibrating)
+
+            audio.mode = AudioManager.MODE_NORMAL
+            letTheAlarmPlay(8_000)
+            assertEquals("the call is over", 1f, player.leftVolume, 0f)
+            assertEquals(5, alarmVolume())
+            sound.stop()
+            letTheAlarmPlay()
+            assertEquals(1, alarmVolume())
+        }
+    }
+
+    @Test
+    fun onlyItsOwnSoundCounts() {
+        systemHears(1)
+        assertFalse("another alarm rings", sound.isHeard())
+        ring()
+        assertTrue(sound.isHeard())
+        assertFalse("that one was a notification", sound.isHeard(others = 1))
+        systemHears(2)
+        assertTrue(sound.isHeard(others = 1))
+        systemHears(0)
+        assertFalse("muted by the phone", sound.isHeard())
+        sound.stop()
+        letTheAlarmPlay()
+        systemHears(1)
+        assertFalse(sound.isHeard())
+    }
+
     @Test
     fun aNormalAlarmVolumeIsNotTouched() {
         setAlarmVolume(3)

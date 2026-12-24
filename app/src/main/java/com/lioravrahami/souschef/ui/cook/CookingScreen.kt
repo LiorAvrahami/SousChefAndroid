@@ -67,6 +67,7 @@ import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.core.recipe.CookPage
 import com.lioravrahami.souschef.core.timer.KitchenTimer
 import com.lioravrahami.souschef.core.timer.TimerClock
+import com.lioravrahami.souschef.core.timer.TimerLogic
 import com.lioravrahami.souschef.core.timer.TimerState
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.ui.TestTags
@@ -108,7 +109,7 @@ fun CookingScreen(
             keepScreenOn = choices.keepScreenOn,
             actions = object : CookingActions {
                 override fun turnedTo(page: Int) = vm.turnTo(page)
-                override fun startWait(page: CookPage.Wait, next: String) = vm.startWait(page, next)
+                override fun startWait(page: CookPage.Wait, next: String, more: Int?) = vm.startWait(page, next, more)
                 override fun endWait(page: CookPage.Wait) = vm.endWait(page)
                 override fun extend(timer: KitchenTimer, seconds: Int) = vm.extend(timer.id, seconds)
                 override fun stop(timer: KitchenTimer) = vm.stopTimer(timer.id)
@@ -126,7 +127,9 @@ fun CookingScreen(
 /** Everything a cook can do on the cooking pages. */
 internal interface CookingActions {
     fun turnedTo(page: Int)
-    fun startWait(page: CookPage.Wait, next: String)
+
+    /** [more]: the wait was over, but the food is not done, so it gets these seconds in addition. */
+    fun startWait(page: CookPage.Wait, next: String, more: Int? = null)
 
     /** Stops the page's timer, finished or not. */
     fun endWait(page: CookPage.Wait)
@@ -230,8 +233,9 @@ internal fun CookingSession(
                         timer = timers.firstOrNull { it.isFor(trialId, page) },
                         clock = clock,
                         isOver = page.key in session.waited,
+                        more = TimerLogic.someMore(page.seconds, session.timed[page.amountIndex]),
                         then = pages.inFewWords(index + 1),
-                        onStart = { actions.startWait(page, pages.inFewWords(index + 1)) },
+                        onStart = { more -> actions.startWait(page, pages.inFewWords(index + 1), more) },
                         onExtend = actions::extend,
                         onEnd = {
                             actions.endWait(page)

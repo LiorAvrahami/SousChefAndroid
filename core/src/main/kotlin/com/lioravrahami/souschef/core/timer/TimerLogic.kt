@@ -23,6 +23,7 @@ object TimerLogic {
         next: String,
         seconds: Int,
         clock: TimerClock,
+        isMore: Boolean = false,
     ): KitchenTimer {
         val ms = seconds.coerceAtLeast(1) * 1000L
         return KitchenTimer(
@@ -37,6 +38,7 @@ object TimerLogic {
             endWall = clock.wall() + ms,
             endElapsed = clock.elapsed() + ms,
             bootCount = clock.bootCount(),
+            isMore = isMore,
         )
     }
 
@@ -57,12 +59,17 @@ object TimerLogic {
 
     fun isDue(timer: KitchenTimer, clock: TimerClock): Boolean = remainingMs(timer, clock) <= EARLY_TOLERANCE_MS
 
-    /** Adds [seconds] (may be negative; at least one second stays). A finished timer starts again with [seconds] from now. */
+    /**
+     * Adds [seconds] (may be negative; at least one second stays). A finished timer starts again with [seconds] from now. While
+     * it rang, the pot stayed on the stove, so that time belongs to the wait as well.
+     */
     fun extend(timer: KitchenTimer, seconds: Int, clock: TimerClock): KitchenTimer {
-        val before = if (timer.state == TimerState.RUNNING) remainingMs(timer, clock).coerceAtLeast(0) else 0L
+        val remaining = remainingMs(timer, clock)
+        val before = if (timer.state == TimerState.RUNNING) remaining.coerceAtLeast(0) else 0L
+        val overdue = if (timer.state == TimerState.RINGING) (-remaining).coerceAtLeast(0) else 0L
         val left = (before + seconds * 1000L).coerceAtLeast(1000L)
         return timer.copy(
-            totalMs = (timer.totalMs + left - before).coerceAtLeast(left),
+            totalMs = (timer.totalMs + overdue + left - before).coerceAtLeast(left),
             endWall = clock.wall() + left,
             endElapsed = clock.elapsed() + left,
             bootCount = clock.bootCount(),
@@ -70,6 +77,18 @@ object TimerLogic {
             rangWall = null,
         )
     }
+
+    /**
+     * What to offer when the food is not done although the wait is over: the rest if it was cut short after [waited] seconds,
+     * otherwise about a fifth of the [planned] time, in a round number.
+     */
+    fun someMore(planned: Int, waited: Int?): Int {
+        val rest = planned - (waited ?: planned)
+        if (rest >= SOME_MORE.first()) return rest
+        return SOME_MORE.lastOrNull { it <= planned / 4 } ?: SOME_MORE.first()
+    }
+
+    private val SOME_MORE = listOf(30, 60, 120, 180, 300, 600, 900, 1800, 3600)
 
     /** Re-anchors both end times to the current clocks: after a reboot, a changed wall clock or a time-zone jump. */
     fun reanchor(timer: KitchenTimer, clock: TimerClock): KitchenTimer {

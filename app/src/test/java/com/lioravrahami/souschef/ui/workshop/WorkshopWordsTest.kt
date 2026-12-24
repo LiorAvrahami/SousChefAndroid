@@ -6,6 +6,7 @@ import com.lioravrahami.souschef.core.model.DefaultAxes
 import com.lioravrahami.souschef.core.model.Estimate
 import com.lioravrahami.souschef.core.model.Insight
 import com.lioravrahami.souschef.core.model.KnobInsight
+import com.lioravrahami.souschef.core.model.RatingAxis
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.model.TrialExtra
 import com.lioravrahami.souschef.core.model.TrialMode
@@ -110,6 +111,18 @@ class WorkshopWordsTest {
         assertEquals(listOf(Taste("Way too dry"), Taste("A bit bland", readByChef = true), Taste("Just right: doneness")), said)
         assertEquals("Very burnt", DefaultAxes.all[1].inWords(2.0))
         assertEquals(emptyList<Taste>(), tastes(trial(), DefaultAxes.all))
+    }
+
+    /** "Just right: too sweet" would say the opposite of what was answered. */
+    @Test
+    fun theCooksOwnQuestionsAreNamedByWhatTheyAreAbout() {
+        fun justRight(low: String, high: String) =
+            tastes(trial(mapOf("q" to 0.0, "salt" to 0.0)), DefaultAxes.all + RatingAxis("q", low, high)).single().text
+        assertEquals("Just right: salt, sweet", justRight("Not sweet enough", "Too sweet"))
+        assertEquals("Just right: salt, garlic", justRight("Too little garlic", "Too much garlic"))
+        assertEquals("Just right: salt, spicy", justRight("Boring", "Way too spicy"))
+        assertEquals("Just right: salt, rubbery", justRight("Falls apart", "Rubbery"))
+        assertEquals("Just right: salt, מתוק", justRight("לא מתוק", "מתוק מדי"))
     }
 
     @Test

@@ -197,15 +197,16 @@ internal fun WaitPage(
     timer: KitchenTimer?,
     clock: TimerClock,
     isOver: Boolean,
+    more: Int,
     then: String,
-    onStart: () -> Unit,
+    onStart: (more: Int?) -> Unit,
     onExtend: (KitchenTimer, Int) -> Unit,
     onEnd: () -> Unit,
     onBack: (() -> Unit)?,
     onNext: () -> Unit,
 ) {
     if (timer == null) {
-        RestingWait(page, isOver, then, onStart, onBack, onNext)
+        RestingWait(page, isOver, more, then, onStart, onBack, onNext)
         return
     }
     val face = rememberTimerFace(timer, clock)
@@ -216,8 +217,17 @@ internal fun WaitPage(
     }
 }
 
+/** Not started yet, or over. [more]: the seconds to offer if the food is not done although the wait is over. */
 @Composable
-private fun RestingWait(page: CookPage.Wait, isOver: Boolean, then: String, onStart: () -> Unit, onBack: (() -> Unit)?, onNext: () -> Unit) {
+private fun RestingWait(
+    page: CookPage.Wait,
+    isOver: Boolean,
+    more: Int,
+    then: String,
+    onStart: (more: Int?) -> Unit,
+    onBack: (() -> Unit)?,
+    onNext: () -> Unit,
+) {
     Column(
         Modifier.fillMaxSize().padding(PagePadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -235,10 +245,16 @@ private fun RestingWait(page: CookPage.Wait, isOver: Boolean, then: String, onSt
         Then(then)
         PageButtons(onBack) {
             if (isOver) GiantButton("Next", onNext, it, icon = Icons.AutoMirrored.Filled.ArrowForward)
-            else StartButton(page.seconds, onStart, it, narrow = onBack != null)
+            else StartButton(page.seconds, { onStart(null) }, it, narrow = onBack != null)
         }
-        if (isOver) BigButton("Time it again", onStart, role = ButtonRole.QUIET)
-        else BigButton("Skip", onNext, Modifier.testTag(TestTags.WAIT_SKIP), role = ButtonRole.QUIET)
+        if (isOver) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Not done:\n+${AmountFormatter.duration(more)}", { onStart(more) }, Modifier.weight(1f), ButtonRole.QUIET, tight = true)
+                BigButton("Next batch:\n${AmountFormatter.duration(page.seconds)}", { onStart(null) }, Modifier.weight(1f), ButtonRole.QUIET, tight = true)
+            }
+        } else {
+            BigButton("Skip", onNext, Modifier.testTag(TestTags.WAIT_SKIP), role = ButtonRole.QUIET)
+        }
     }
 }
 

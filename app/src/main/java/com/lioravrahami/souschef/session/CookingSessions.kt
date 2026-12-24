@@ -59,9 +59,12 @@ class CookingSessions(
         repository.updateTrial(trialId) { it.copy(currentStep = page) }
     }
 
-    /** Starts the timer of a wait page. [next] is what the cook will do afterwards. */
-    fun startWait(trialId: String, recipeName: String, page: CookPage.Wait, next: String): KitchenTimer =
-        timers.start(trialId, page.key, recipeName, page.label, next, page.seconds)
+    /**
+     * Starts the timer of a wait page. [next] is what the cook will do afterwards. [more]: the wait was over, but the food was
+     * not done, so it gets these seconds in addition.
+     */
+    fun startWait(trialId: String, recipeName: String, page: CookPage.Wait, next: String, more: Int? = null): KitchenTimer =
+        timers.start(trialId, page.key, recipeName, page.label, next, more ?: page.seconds, isMore = more != null)
 
     /**
      * Ends a wait: silences the alarm (or cuts the wait short) and notes how long it really took, because the
@@ -86,7 +89,10 @@ class CookingSessions(
         if (page is CookPage.Wait) noteWait(trial.id, page, timer, stoppedAt)
     }
 
-    /** A wait can be timed more than once ("3 minutes on each side"): then the longest time counts, not the last one. */
+    /**
+     * A wait can be timed more than once. If the food was not done yet, the times add up. Otherwise it was the next batch of
+     * pancakes, and the longest time counts, not the last one.
+     */
     private suspend fun noteWait(trialId: String, page: CookPage.Wait, timer: KitchenTimer?, stoppedAt: Long) {
         repository.updateTrial(trialId) { old ->
             // Once the run is rated, what the cook said counts.
@@ -95,10 +101,11 @@ class CookingSessions(
             if (timer == null || page.amountIndex !in trial.values.indices || page.seconds <= 0) return@updateTrial trial
             val finished = timer.state != TimerState.RUNNING
             val total = (timer.totalMs / 1000).toInt()
-            val waited = if (finished) total else (total - (timer.endWall - stoppedAt) / 1000).toInt()
+            val ran = if (finished) total else (total - (timer.endWall - stoppedAt) / 1000).toInt()
             // Pressed "done" right after starting: the cook timed it some other way.
-            if (!finished && waited < maxOf(20, page.seconds / 10)) return@updateTrial trial
-            val longest = maxOf(waited, trial.extra.timed[page.amountIndex] ?: 0)
+            if (!finished && ran < maxOf(20, if (timer.isMore) 0 else page.seconds / 10)) return@updateTrial trial
+            val before = trial.extra.timed[page.amountIndex]
+            val longest = if (timer.isMore) ran + (before ?: page.seconds) else maxOf(ran, before ?: 0)
             val overrun = if (finished) ((stoppedAt - timer.endWall) / 1000).toInt() else 0
             val asPlanned = abs(longest - page.seconds) <= maxOf(15, page.seconds / 33)
             val planned = trial.plannedValues

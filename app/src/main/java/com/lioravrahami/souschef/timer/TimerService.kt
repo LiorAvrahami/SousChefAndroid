@@ -34,6 +34,9 @@ class TimerService : Service() {
 
     /** The notification this service holds on to; without one the system would not let it live. */
     private var anchor: Int? = null
+
+    /** Every start has to be answered by going to the foreground, also when it is there already. */
+    private var isAnswered = false
     private var lastStart = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -41,7 +44,7 @@ class TimerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStart = startId
         current = this
-        anchor = null // every start has to be answered by going to the foreground, also when it is there already
+        isAnswered = false
         refresh()
         // Sticky: if the system kills the app for its memory, it starts this service again, with a null intent.
         return if (current == this) START_STICKY else START_NOT_STICKY
@@ -87,8 +90,9 @@ class TimerService : Service() {
      * which then drops some.
      */
     private fun stayInForeground(all: List<KitchenTimer>): Boolean {
-        if (anchor in TimerNotifications.idsFor(all)) return true
-        val (id, notification) = timers.display().entries.firstOrNull()?.toPair()
+        if (isAnswered && anchor in TimerNotifications.idsFor(all)) return true
+        val shown = timers.display().entries
+        val (id, notification) = (shown.firstOrNull { it.key == anchor } ?: shown.firstOrNull())?.toPair()
             ?: (TimerNotifications.COUNTDOWN_ID to TimerNotifications.placeholder(this))
         val there = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -103,6 +107,7 @@ class TimerService : Service() {
             Log.w(TAG, "The timer service may not go to the foreground", e)
             false
         }
+        isAnswered = there
         if (there) anchor = id else timers.heard(false)
         return there
     }
@@ -126,7 +131,7 @@ class TimerService : Service() {
 
     /** Shortly after the noise started: is it really there, and is the screen on? If not, there are other ways. */
     private fun checkThatItIsNoticed() {
-        timers.heard(sound.isHeard())
+        timers.heard(sound.isHeard(others = timers.soundsOfNotifications))
         // Normally the notification has opened the alarm page by now. A phone that does not allow that still gets its screen lit.
         if (!power.isInteractive) {
             @Suppress("DEPRECATION")

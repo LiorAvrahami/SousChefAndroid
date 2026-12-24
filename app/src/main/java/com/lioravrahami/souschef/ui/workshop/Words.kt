@@ -1,6 +1,7 @@
 package com.lioravrahami.souschef.ui.workshop
 
 import com.lioravrahami.souschef.core.model.AmountKind
+import com.lioravrahami.souschef.core.model.DefaultAxes
 import com.lioravrahami.souschef.core.model.Insight
 import com.lioravrahami.souschef.core.model.KnobInsight
 import com.lioravrahami.souschef.core.model.RatingAxis
@@ -54,10 +55,18 @@ internal fun tastes(trial: Trial, axes: List<RatingAxis>): List<Taste> {
     return answers.mapNotNull { (_, words, read) -> words?.let { Taste(it, read) } } +
         listOfNotNull(
             right.takeIf { it.isNotEmpty() }?.let { all ->
-                Taste("Just right: " + all.joinToString(", ") { it.first.id.replace('_', ' ') }, readByChef = all.all { it.third })
+                Taste("Just right: " + all.joinToString(", ") { it.first.topic }, readByChef = all.all { it.third })
             },
         )
 }
+
+/** What a question is about: "moisture", or "sweet" for one that the cook has added and that goes up to "Too sweet". */
+private val RatingAxis.topic: String
+    get() = if (DefaultAxes.all.any { it.id == id }) id
+    else highLabel.trim().replace(TOO, "").replace(TOO_IN_HEBREW, "").replaceFirstChar(Char::lowercase).ifEmpty { highLabel }
+
+private val TOO = Regex("^(much |way )?(too|very)( much| many)? ", RegexOption.IGNORE_CASE)
+private val TOO_IN_HEBREW = Regex(" מדי$")
 
 /** Why a run does not fully count, null when it does. */
 internal fun doubt(trial: Trial): String? {

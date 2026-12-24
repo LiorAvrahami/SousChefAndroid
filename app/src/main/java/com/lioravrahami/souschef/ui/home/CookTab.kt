@@ -101,7 +101,12 @@ class CookTabViewModel(private val app: AppContainer) : ViewModel() {
         }
     }
 
+    private var hasAddedSamples = false
+
+    /** Once, however often it is tapped. */
     fun addSamples() {
+        if (hasAddedSamples) return
+        hasAddedSamples = true
         viewModelScope.launch {
             SampleRecipes.add(app.repository).forEach { recipe -> app.brain.run { afterEdit(recipe.id) } }
         }
@@ -157,7 +162,9 @@ fun CookTab(
                 if (all.size >= 8 || query.isNotEmpty()) {
                     item(key = "search") { Search(query) { query = it } }
                 }
-                items(all.matching(query), key = { it.recipe.id }) { summary ->
+                val found = all.matching(query)
+                if (found.isEmpty()) item(key = "nothing") { NothingFound() }
+                items(found, key = { it.recipe.id }) { summary ->
                     RecipeCard(
                         summary,
                         onCook = dropUnlessResumed { onCook(summary.recipe.id, false) },
@@ -181,6 +188,16 @@ fun CookTab(
             onDismiss = { skip = null },
         )
     }
+}
+
+@Composable
+internal fun NothingFound() {
+    Text(
+        "No recipe has that in its name.",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
 }
 
 internal fun List<RecipeSummary>.matching(query: String): List<RecipeSummary> {
