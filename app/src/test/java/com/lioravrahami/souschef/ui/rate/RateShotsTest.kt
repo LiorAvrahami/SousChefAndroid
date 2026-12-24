@@ -268,6 +268,14 @@ class RateShotsTest(private val phone: String, private val qualifiers: String, p
     }
 
     @Test
+    fun withoutAnAnswer() {
+        val why = "I have asked 3 times, but no answer came back. So I have stopped asking. You can ask again on the page of the recipe."
+        result(Samples.saved.copy(improvement = null, chef = ChefNews.Unreachable(why, "https://claude.ai/code/session_1")))
+        rule.onNodeWithText("See what Claude did").performScrollTo().assertIsDisplayed()
+        shoot("h-no-answer")
+    }
+
+    @Test
     fun withoutAConnection() {
         val why = "There is no connection right now. Sous Chef will look at your comment as soon as there is one."
         result(Samples.saved.copy(improvement = null, chef = ChefNews.Unreachable(why)))

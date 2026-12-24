@@ -44,6 +44,9 @@ data class Choices(
             BrainKind.OPENROUTER -> openRouterKey.isNotBlank()
             BrainKind.OFF -> false
         }
+
+    /** Without the key: safe for logs. */
+    override fun toString(): String = "Choices($brain, connected: $brainConnected, $openRouterModel, $boldness, $cupMl ml)"
 }
 
 /**

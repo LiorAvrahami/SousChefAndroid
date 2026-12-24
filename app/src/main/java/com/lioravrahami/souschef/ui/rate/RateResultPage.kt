@@ -143,6 +143,7 @@ private fun ChefCard(news: ChefNews, onUndo: (noteId: String) -> Unit) {
             is ChefNews.Unreachable -> {
                 CardTitle(SousIcons.Sparkle, "Sous Chef")
                 Plain(news.why)
+                news.watchUrl?.let { url -> Quiet("See what Claude did") { runCatching { browser.openUri(url) } } }
             }
             is ChefNews.Answered -> {
                 CardTitle(SousIcons.Sparkle, "Sous Chef")

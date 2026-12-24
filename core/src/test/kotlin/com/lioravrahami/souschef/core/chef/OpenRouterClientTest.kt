@@ -310,6 +310,13 @@ class OpenRouterClientTest {
     }
 
     @Test
+    fun anAnswerThatGotLostWasPaidFor() {
+        val e = failure { ask(ScriptedTransport({ throw AnswerLostException(SocketTimeoutException("timeout")) })) }
+        assertEquals(Kind.NO_ANSWER, e.kind)
+        assertTrue("so it is not asked for again at once", e.wasPaidFor && !e.retryLater)
+    }
+
+    @Test
     fun anUnusableKeyIsNoticedWithoutAskingAnyone() {
         val kinds = mapOf(
             "" to Kind.NOT_CONNECTED, " \n" to Kind.NOT_CONNECTED, "sk-or\u200B-abc" to Kind.BAD_KEY, "sk-or\u00A0abc" to Kind.BAD_KEY,

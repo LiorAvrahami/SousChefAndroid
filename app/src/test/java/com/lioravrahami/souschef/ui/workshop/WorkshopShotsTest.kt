@@ -173,6 +173,20 @@ class WorkshopShotsTest(private val phone: String, private val qualifiers: Strin
         assertEquals(listOf("open run1", "watch https://claude.ai/code/session_1"), done)
     }
 
+    /** Claude has started, but its answers do not come back. */
+    @Test
+    fun anAnswerThatNeverCame() {
+        val url = "https://claude.ai/code/session_1"
+        val why = "I have asked 3 times, but no answer came back. So I have stopped asking. Ask again with the button above, or look into the settings."
+        open(riceRecipe.copy(experiments = experiments.copy(chef = ChefState(true, problem = why, watchUrl = url, needsSettings = true))))
+        scrollTo(hasText("Ask Sous Chef to think again"))
+        rule.onNodeWithText("Open the settings").performScrollTo()
+        save("26-no-answer")
+        find("See what Claude did")
+        find("Open the settings")
+        assertEquals(listOf("watch $url", "connect"), done)
+    }
+
     @Test
     fun twoRunsAndNothingToTry() {
         open(riceRecipe.copy(experiments = experiments.copy(runs = WorkshopSamples.runs.drop(1).take(2), next = WorkshopSamples.nothingToTry)))

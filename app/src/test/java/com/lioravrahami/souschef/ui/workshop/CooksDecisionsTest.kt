@@ -127,6 +127,21 @@ class CooksDecisionsTest {
         assertSame(left, left.leaveToChef("water", "Water", noon + 4 * day))
     }
 
+    /** Another version may measure the same thing in cups, and the knob may still remember that. */
+    @Test
+    fun limitsAreKeptInTheUnitTheCookHasSeen() {
+        val inCups = bread().let { d ->
+            d.copy(recipe = d.recipe.copy(brain = d.brain.copy(knobs = d.brain.knobs.map { if (it.id == "water") it.copy(unit = "cups", min = 1.0, max = 2.0) else it })))
+        }
+        fun range(d: RecipeDetails) = describe(d).tweaks(insight = null, thinking = false).first { it.amount.knobId == "water" }.range
+        assertEquals("one to two cups", "240 g" to "480 g", range(inCups).run { lowText to highText })
+        val limited = inCups.limitTweaks("water", 300.0, 400.0, "Water: between 300 g and 400 g.", noon + day)
+        assertEquals("g", limited.knob("water")!!.unit)
+        assertEquals("300 g" to "400 g", range(limited).run { lowText to highText })
+        val undone = DecisionRules.undo(limited, limited.labNotes.single().id)
+        assertEquals("taken back with its unit", "240 g" to "480 g", range(undone).run { lowText to highText })
+    }
+
     @Test
     fun anotherVersionBecomesTheRecipeAndBack() {
         val before = bread().putAway("v2", away = true)

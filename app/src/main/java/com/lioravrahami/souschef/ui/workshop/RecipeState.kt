@@ -53,8 +53,12 @@ internal data class ChefState(
     /** Nobody reads the comments yet, and the cook has not waved the offer away. */
     val offerClaude: Boolean = false,
     val thinking: Thinking? = null,
-    /** Why it could not be asked the last time, in words for the cook. */
+    /** Why it could not be asked the last time, or what became of the question, in words for the cook. */
     val problem: String? = null,
+    /** Where one can see what it did instead of answering. */
+    val watchUrl: String? = null,
+    /** Something in the settings may have to be put right. */
+    val needsSettings: Boolean = false,
 )
 
 internal data class Thinking(

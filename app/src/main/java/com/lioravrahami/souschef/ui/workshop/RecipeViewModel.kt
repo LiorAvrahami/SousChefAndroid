@@ -7,15 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.core.backup.BackupCodec
-import com.lioravrahami.souschef.core.chef.Errand
-import com.lioravrahami.souschef.core.chef.ErrandPurpose
-import com.lioravrahami.souschef.core.chef.LlmException
 import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.Insight
 import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.units.AmountFormatter
-import com.lioravrahami.souschef.data.settings.BrainKind
-import com.lioravrahami.souschef.data.settings.Choices
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -116,7 +111,9 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
         .onStart { emit(latest) }
 
     private val chef: Flow<ChefState> =
-        combine(studied.map { it?.details }, app.repository.openErrands, app.settings.choices, app.brain.problem, moment, ::describeChef)
+        combine(studied.map { it?.details }, app.repository.allErrands, app.settings.choices, app.brain.problem, moment) { recipe, errands, choices, problem, moment ->
+            describeChef(recipe, errands.lastOrNull { it.recipeId == recipeId }, choices, problem, moment.asking, moment.claudeOfferHidden)
+        }
 
     val state: StateFlow<RecipeState> = combine(
         combine(studied, app.formatter) { studied, formatter -> studied?.let { Stored(it, formatter) } },
@@ -138,36 +135,6 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
         ),
         written = stored.written,
     )
-
-    private fun describeChef(
-        recipe: RecipeDetails?,
-        errands: List<Errand>,
-        choices: Choices,
-        problem: LlmException?,
-        moment: Moment,
-    ): ChefState {
-        val errand = errands.lastOrNull { it.recipeId == recipeId && it.purpose == ErrandPurpose.ORGANIZE }
-        return ChefState(
-            connected = choices.brainConnected,
-            offerClaude = !choices.brainConnected && choices.brain != BrainKind.OFF && !moment.claudeOfferHidden,
-            thinking = when {
-                errand != null -> Thinking(errand.inWords(recipe), errand.watchUrl)
-                moment.asking -> Thinking("Asking Sous Chef …", watchUrl = null)
-                else -> null
-            },
-            problem = problem?.message,
-        )
-    }
-
-    private fun Errand.inWords(recipe: RecipeDetails?): String {
-        val comments = trialIds.count { recipe?.trial(it)?.notes?.isNotBlank() == true }
-        return when {
-            comments == 1 -> "Sous Chef is reading your comment …"
-            comments > 1 -> "Sous Chef is reading your comments …"
-            trialIds.isNotEmpty() -> "Sous Chef is looking at your last run …"
-            else -> "Sous Chef is thinking about this recipe …"
-        }
-    }
 
     /** What cannot be worked out is left out; it must not take the rest of the page with it. */
     private suspend fun <T> guarded(block: suspend () -> T): T? = try {

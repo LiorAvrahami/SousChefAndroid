@@ -2,6 +2,8 @@ package com.lioravrahami.souschef.ui.workshop
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +42,8 @@ internal interface ExperimentsActions {
     fun undo(noteId: String)
     fun thinkAgain()
     fun watch(url: String)
+
+    /** Leads to the settings of Sous Chef's brain. */
     fun connectClaude()
 
     /** Does not want to be asked about Claude again. */
@@ -109,6 +113,7 @@ private fun NextCard(next: NextExperiment?, actions: ExperimentsActions, onTweak
 }
 
 /** What Sous Chef is doing, or how to get one. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Chef(chef: ChefState, actions: ExperimentsActions) {
     when {
@@ -125,6 +130,10 @@ private fun Chef(chef: ChefState, actions: ExperimentsActions) {
         chef.connected -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BigButton("Ask Sous Chef to think again", actions::thinkAgain, role = ButtonRole.QUIET, icon = SousIcons.Sparkle)
             chef.problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+            if (chef.watchUrl != null || chef.needsSettings) FlowRow {
+                chef.watchUrl?.let { url -> QuietLink("See what Claude did", { actions.watch(url) }) }
+                if (chef.needsSettings) QuietLink("Open the settings", actions::connectClaude)
+            }
         }
         chef.offerClaude -> SousCard(color = MaterialTheme.colorScheme.secondaryContainer) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

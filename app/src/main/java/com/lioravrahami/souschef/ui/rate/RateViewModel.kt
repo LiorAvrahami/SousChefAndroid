@@ -73,7 +73,7 @@ class RateViewModel(private val app: AppContainer, private val trialId: String, 
 
     val state: StateFlow<RateState> = flow {
         val (recipeId, start) = opened.await() ?: return@flow emit(RateState.Gone)
-        val line = combine(app.repository.openErrands, app.settings.choices, app.brain.problem, ::ChefLine)
+        val line = combine(app.repository.allErrands, app.settings.choices, app.brain.problem, ::ChefLine)
         emitAll(
             combine(app.repository.observe(recipeId), answers.values.filterNotNull(), app.formatter, line) { details, values, formatter, chef ->
                 describe(details, start, values, formatter, chef)

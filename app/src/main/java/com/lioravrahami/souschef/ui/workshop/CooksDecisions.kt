@@ -19,10 +19,12 @@ internal fun RecipeDetails.allowTweaks(knobId: String, on: Boolean, name: String
     return withKnob(old, old.byCook().copy(tuning = on), "$name: ${if (on) "may change again" else "stays as it is"}.", now)
 }
 
-/** Sets how far experiments may go with an amount, in its own unit; two nulls mean "as far as usual". */
+/** Sets how far experiments may go with an amount, in the unit of today's recipe; two nulls mean "as far as usual". */
 internal fun RecipeDetails.limitTweaks(knobId: String, low: Double?, high: Double?, inWords: String, now: Long): RecipeDetails {
-    val old = knob(knobId)?.takeIf { it.min != low || it.max != high } ?: return this
-    return withKnob(old, old.byCook().copy(min = low, max = high), inWords, now)
+    val old = knob(knobId) ?: return this
+    val unit = RecipeText.amounts(current?.steps.orEmpty()).firstOrNull { it.knobId == knobId }?.unit ?: old.unit
+    if (old.copy(unit = unit, min = low, max = high) == old) return this
+    return withKnob(old, old.byCook().copy(unit = unit, min = low, max = high), inWords, now)
 }
 
 /** The cook no longer minds: from now on Sous Chef may decide about this amount again. */

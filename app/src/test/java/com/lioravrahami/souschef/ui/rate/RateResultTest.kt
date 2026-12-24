@@ -3,6 +3,7 @@ package com.lioravrahami.souschef.ui.rate
 import com.lioravrahami.souschef.core.chef.ClaudeTaskLink
 import com.lioravrahami.souschef.core.chef.Errand
 import com.lioravrahami.souschef.core.chef.ErrandPurpose
+import com.lioravrahami.souschef.core.chef.ErrandState
 import com.lioravrahami.souschef.core.chef.LlmException
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.ExperimentPlan
@@ -110,6 +111,29 @@ class RateResultTest {
         val message = LabNote("b", "rice", "t", 2000, DecidedBy.CHEF, "The water seems right now.")
         assertEquals(ChefNews.Answered(listOf(message)), result(read, listOf(earlier, message, improved("n", "t", at = 2001))).chef)
         assertEquals("nothing to add", ChefNews.Answered(emptyList()), result(read, listOf(earlier)).chef)
+    }
+
+    @Test
+    fun theAppSaysWhatCouldNotBeDone() {
+        val read = rated.copy(extra = TrialExtra(readAt = 2000))
+        val refusal = LabNote("c", "rice", "t", 2000, DecidedBy.APP, "Sous Chef had an idea, but it changes the salt.")
+        assertEquals(ChefNews.Answered(listOf(refusal)), result(read, listOf(refusal, improved("n", "t", at = 2001))).chef)
+    }
+
+    @Test
+    fun aLostQuestionIsNotCalledRead() {
+        val lost = errand.copy(state = ErrandState.OVERDUE)
+        assertEquals(ChefNews.Unreachable("No answer has come back so far. I will ask once more later.", errand.watchUrl), result(errands = listOf(lost)).chef)
+        fun why(errand: Errand) = (result(errands = listOf(errand)).chef as ChefNews.Unreachable).why
+        assertEquals(
+            "I have asked 3 times, but no answer came back. So I have stopped asking. You can ask again on the page of the recipe.",
+            why(lost.copy(tries = 3)),
+        )
+        assertEquals(
+            "An answer arrived damaged. You can ask again on the page of the recipe.",
+            why(lost.copy(state = ErrandState.USELESS, trouble = "An answer arrived damaged.")),
+        )
+        assertEquals("it could not even leave", "Claude is having trouble.", why(lost.copy(tries = 0, trouble = "Claude is having trouble.")))
     }
 
     @Test

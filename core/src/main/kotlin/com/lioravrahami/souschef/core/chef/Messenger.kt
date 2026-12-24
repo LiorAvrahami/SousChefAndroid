@@ -1,5 +1,7 @@
 package com.lioravrahami.souschef.core.chef
 
+import com.lioravrahami.souschef.core.model.ExperimentPlan
+import com.lioravrahami.souschef.core.model.Matter
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import java.security.SecureRandom
@@ -15,6 +17,19 @@ enum class ErrandPurpose {
 
     /** "Are you there?" */
     TEST,
+}
+
+/** How far a question has come. */
+@Serializable
+enum class ErrandState {
+    /** The answer is on its way. */
+    OPEN,
+
+    /** No answer for so long that nobody waits for it any more; should it come all the same, it is welcome. Or it could not even leave. */
+    OVERDUE,
+
+    /** There was an answer, but it was of no use: damaged, cut off, refused. */
+    USELESS,
 }
 
 /**
@@ -35,7 +50,20 @@ data class Errand(
     val sentAt: Long,
     /** Page where the AI can be watched while it works, if there is one. */
     val watchUrl: String? = null,
+    /** What it is about; null when it is not about a recipe. */
+    val matter: Matter? = null,
+    /** Fingerprints of the steps of the other versions, which are shown along with the recipe. */
+    val seen: List<String> = emptyList(),
+    /** The next experiment as it was planned then; Sous Chef gives an opinion about it. */
+    val draft: ExperimentPlan? = null,
+    /** How often this [matter] has been asked about, this time included; 0 when the question could not even leave. */
+    val tries: Int = 1,
+    val state: ErrandState = ErrandState.OPEN,
+    /** What went wrong, in a sentence for the cook. Empty when there is just no answer. */
+    val trouble: String = "",
 ) {
+    val isOpen: Boolean get() = state == ErrandState.OPEN
+
     companion object {
         private val random = SecureRandom()
 
@@ -76,10 +104,16 @@ data class Asked(
 
 /** A way to reach the AI. */
 interface ChefMessenger {
-    /** Asks the question. Throws [LlmException]. */
+    /**
+     * Asks the question. Throws [LlmException]; the kinds BAD_REPLY and NO_ANSWER mean that the AI did take it, so it has cost something,
+     * and all others that nothing has happened.
+     */
     suspend fun ask(errand: Errand, request: LlmRequest): Asked
 
-    /** The answer to an earlier question, or null while there is none. Throws [LlmException] when it can never be read. */
+    /**
+     * The answer to an earlier question, or null after a look that found none. Throws [LlmException]: BAD_REPLY when there is one that can
+     * never be read, any other kind when it was not possible to look.
+     */
     suspend fun collect(errand: Errand): JsonObject?
 }
 

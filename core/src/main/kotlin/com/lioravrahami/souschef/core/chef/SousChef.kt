@@ -51,7 +51,7 @@ enum class Occasion {
  * cook's own Claude plan.
  */
 object SousChef {
-    /** The task's payload may hold 65 536 characters; instructions and schema need some of them. */
+    /** The task's payload may hold 65 536 characters, written as JSON; instructions and schema need some of them. */
     private const val MAX_QUESTION = 48_000
 
     // ---------------------------------------------------------------- the question about a recipe
@@ -59,7 +59,8 @@ object SousChef {
     /**
      * The question about a recipe: steps, knobs with ranges and who decided them, all runs with amounts, scores, answers and
      * comments (unread ones marked), what the optimizer has learned, its [draft] for the next experiment, earlier decisions
-     * including those the cook took back, and the cook's wishes. When it gets too long the oldest runs are left out first.
+     * including those the cook took back, and the cook's wishes. When it gets too long the oldest runs are left out first; whatever else has to
+     * go, the newest comments and the task itself stay.
      */
     fun question(
         details: RecipeDetails,
@@ -69,13 +70,13 @@ object SousChef {
         formatter: AmountFormatter = AmountFormatter(),
     ): LlmRequest {
         val writer = QuestionWriter(details, formatter)
-        var runs = details.doneTrials.size
-        var text = writer.write(occasion, insight, draft, runs)
-        while (text.length > MAX_QUESTION && runs > 5) {
-            runs = runs * 3 / 4
-            text = writer.write(occasion, insight, draft, runs)
+        var room = Room(runs = details.doneTrials.size)
+        var text = writer.write(occasion, insight, draft, room)
+        while (!text.fitsInto(MAX_QUESTION)) {
+            room = room.smaller() ?: break
+            text = writer.write(occasion, insight, draft, room)
         }
-        return LlmRequest(system = ORGANIZE, user = text.take(MAX_QUESTION), schemaName = "decisions", schema = DECISIONS_SCHEMA)
+        return LlmRequest(system = ORGANIZE, user = text.cutTo(MAX_QUESTION), schemaName = "decisions", schema = DECISIONS_SCHEMA)
     }
 
     private val ORGANIZE = """
@@ -92,8 +93,8 @@ object SousChef {
         - knobs: set tweak=false for something that is right ("the salt is perfect") or not worth a meal to explore (water that is poured away, oil for the pan, garnish). Set tweak=true when a comment or the numbers make a fixed knob interesting again. Two to five tweaked knobs at a time is a good number: fewer knobs means faster learning. One main ingredient stays fixed as the measure for all others, because twice of everything is the same dish. range: [min, max] in the knob's unit when the current range is too timid, too wild, or would ruin the dish; otherwise leave it empty. List only knobs you want to change.
         - links: which knob moves which scale, and how strongly, when the knob goes up by about a quarter (or 10 degrees): -2 strongly down … +2 strongly up. Give the obvious ones once; correct them when the runs disagree.
         - beliefs: a hunch about where a sweet spot lies when a comment or your experience suggests one ("could use more lemon"). Relative to the run it comes from.
-        - next_try: only if the cook asked for something specific next time. Then the exact values.
-        - new_version: only if the cook asks for another way of doing it, or if no amount can fix a repeated complaint (burnt outside but raw inside: lower heat and longer; soggy topping: add it later). Change as little as possible, keep all other steps word for word, write amounts as number[unit], never drop a knob fixed by the cook.
+        - next_try: only if the cook asked for something specific next time. Then the exact values in the knob's unit (2 hours are 7200 for a knob in s). Not for a knob fixed by the cook.
+        - new_version: only if the cook asks for another way of doing it, or if no amount can fix a repeated complaint (burnt outside but raw inside: lower heat and longer, or a cover where the heat must not go down; soggy topping: add it later). Change as little as possible, keep all other steps word for word, write amounts as number[unit]. Keep every knob fixed by the cook as it is, stay within ranges set by the cook, and keep every number marked "never below" in its step, at that value or above. The app refuses an idea that does not.
         - new_scales: only for something the comments keep mentioning and no scale covers (crust, sweetness, spiciness).
         - plan_review: judge the draft. ok=false only if it would be unsafe, clearly unpleasant, or impossible to cook as written; then give tighter limits for the knobs concerned. why: one or two sentences to the cook about what this experiment will show.
         - weights: typical grams per US cup (and per piece) for ingredients listed as "weight unknown"; 0 where it does not apply.
@@ -102,7 +103,7 @@ object SousChef {
 
         HOW TO WRITE
         - why and message are read by the cook on a phone: short, concrete, plain words, addressed as "you", quoting the cook where that is the reason. Use the language the cook writes in.
-        - message: one or two sentences about what you noticed and what you changed. No praise, no greetings. Empty if there is nothing to say.
+        - message: one or two sentences about what you noticed and what you changed. No praise, no greetings. Empty if there is nothing to say. The app checks every decision and leaves the message out when it had to refuse one, so a reason belongs into why.
     """.trimIndent()
 
     private val DECISIONS_SCHEMA: JsonObject = Schema.obj(
@@ -258,7 +259,7 @@ object SousChef {
     }
 
     private fun steps(o: JsonObject): List<Step> = o.objects("steps").mapNotNull { s ->
-        val text = s.text("text")
+        val text = s.text("text").replace(ENDLESS_WORD) { it.value.take(LONGEST_WORD) }
         val seconds = s.number("seconds")?.roundToInt() ?: 0
         when {
             s.text("kind") == "wait" && seconds > 0 -> Step.Wait(label = text, seconds = seconds)
@@ -266,6 +267,10 @@ object SousChef {
             else -> Step.Text(RecipeText.bracket(text))
         }
     }
+
+    /** No language has longer words, and looking for amounts in one of a thousand letters takes more memory than there is. */
+    private const val LONGEST_WORD = 200
+    private val ENDLESS_WORD = Regex("""\S{$LONGEST_WORD,}""")
 
     // ---------------------------------------------------------------- importing
 
@@ -336,28 +341,72 @@ internal class ShortIds(details: RecipeDetails) {
     }
 }
 
+/** How much a question may tell. */
+private data class Room(
+    val runs: Int,
+    /** The most characters any single text of the cook may take: the notes of a recipe can be a whole web page. */
+    val letters: Int = 2_000,
+    /** Whether there is room for the steps of versions that are not cooked now. */
+    val otherSteps: Boolean = true,
+) {
+    /** The next smaller room, or null. */
+    fun smaller(): Room? = when {
+        runs > 5 -> copy(runs = runs * 3 / 4)
+        otherSteps -> copy(otherSteps = false)
+        letters > 100 -> copy(letters = letters / 2)
+        else -> null
+    }
+}
+
+/** A question in two halves: [recipe] says what it is about, [news] what has happened since and what is to be done. */
+private class QuestionText(private val recipe: String, private val news: String) {
+    fun fitsInto(size: Int): Boolean = sizeOf(recipe + news) <= size
+
+    /** For recipes longer than anybody would cook: the end of the steps is missed less than the comment and the task. */
+    fun cutTo(size: Int): String {
+        var shown = recipe
+        while (shown.isNotEmpty() && sizeOf(shown + news) > size) shown = shown.take(shown.length * 9 / 10)
+        return shown + news
+    }
+
+    /** Every quotation mark counts twice. */
+    private fun sizeOf(text: String) = JsonPrimitive(text).toString().length
+}
+
 /** Puts a recipe and its history into words for the AI. */
 private class QuestionWriter(private val details: RecipeDetails, private val formatter: AmountFormatter) {
     private val ids = ShortIds(details)
     private val current = details.current
     private val amounts: List<Amount> = RecipeText.amounts(current?.steps.orEmpty())
+    private val floors: Map<Int, Double> = current?.let(Safety::floors).orEmpty()
     private val changes = Changes(formatter)
 
-    fun write(occasion: Occasion, insight: Insight?, draft: ExperimentPlan?, runs: Int): String = buildString {
-        appendLine("RECIPE: ${details.recipe.name.oneLine()}")
-        details.recipe.wishes.oneLine().ifNotEmpty { appendLine("The cook's wishes: $it") }
-        details.recipe.notes.oneLine().ifNotEmpty { appendLine("Notes: $it") }
-        appendLine()
-        appendLine("TASTE SCALES (id: -2 … +2)")
-        details.axes.forEach { appendLine("${it.id}: ${it.lowLabel} … ${it.highLabel}") }
-        appendLine()
-        knobs()
-        versions()
-        runs(runs)
-        learned(insight)
-        draft(draft)
-        earlier()
-        appendLine("YOUR TASK NOW")
+    /** Amounts whose weight Sous Chef should estimate. */
+    private val unweighed: Set<Int> = WeightEstimates(details, formatter).let { weights -> amounts.filter(weights::isWanted).mapTo(HashSet()) { it.index } }
+
+    fun write(occasion: Occasion, insight: Insight?, draft: ExperimentPlan?, room: Room) = QuestionText(
+        recipe = buildString {
+            appendLine("RECIPE: ${details.recipe.name.oneLine(LABEL)}")
+            details.recipe.wishes.oneLine(room.letters).ifNotEmpty { appendLine("The cook's wishes: $it") }
+            details.recipe.notes.oneLine(room.letters).ifNotEmpty { appendLine("Notes: $it") }
+            appendLine()
+            appendLine("TASTE SCALES (id: -2 … +2)")
+            details.axes.forEach { appendLine("${it.id}: ${it.lowLabel.oneLine(LABEL)} … ${it.highLabel.oneLine(LABEL)}") }
+            appendLine()
+            knobs()
+            versions(room)
+        },
+        news = buildString {
+            runs(room)
+            learned(insight)
+            draft(draft)
+            earlier()
+            appendLine("YOUR TASK NOW")
+            task(occasion, hasWish = draft?.kind == PlanKind.REQUESTED)
+        },
+    )
+
+    private fun StringBuilder.task(occasion: Occasion, hasWish: Boolean) {
         append(
             when (occasion) {
                 Occasion.NEW_RECIPE -> "This recipe is new or was rewritten. Decide which knobs are worth tweaking, give sensible ranges and the obvious links, and estimate unknown weights. Fix what is not worth a meal to explore."
@@ -365,9 +414,10 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
                 Occasion.ASKED -> "The cook asks you to think again about the whole recipe, its wishes and all runs."
             },
         )
-        if (details.brain.studied == null && occasion != Occasion.NEW_RECIPE) {
-            append(" You see this recipe for the first time: also give the obvious links and sensible ranges.")
+        if (occasion != Occasion.NEW_RECIPE && details.brain.studied != details.stepsFingerprint()) {
+            append(" You have not worked on these steps before: also give the obvious links and sensible ranges.")
         }
+        if (occasion == Occasion.ASKED && hasWish) append(" Repeat the wish for the next cooking in next_try if it still makes sense, else it is dropped.")
     }
 
     private fun StringBuilder.knobs() {
@@ -375,14 +425,14 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
         val values = amounts.associateBy { it.knobId }
         details.brain.knobs.filter { it.id in values }.forEach { knob ->
             val amount = values.getValue(knob.id)
-            val range = Knobs.range(knob, amount.value)
+            val range = Knobs.range(knob.measuredLike(amount, formatter.pantry), amount.value)
             val status = when {
                 !knob.tuning && knob.decidedBy == DecidedBy.COOK -> "fixed by the cook"
-                !knob.tuning -> "fixed" + knob.reason.oneLine().let { if (it.isEmpty()) "" else ": $it" }
+                !knob.tuning -> "fixed" + knob.reason.oneLine(REMARK).let { if (it.isEmpty()) "" else ": $it" }
                 knob.decidedBy == DecidedBy.COOK -> "tweaked, range set by the cook"
                 else -> "tweaked"
             }
-            val floor = current?.let { Safety.floors(it)[amount.index] }
+            val floor = floors[amount.index]
             append("${knob.id} | ${describe(knob, amount)} | ${RecipeText.writeNumber(amount.value)} ${unit(amount)}")
             weight(amount)?.let { append(" ($it)") }
             append(" | ${RecipeText.writeNumber(range.start)} … ${RecipeText.writeNumber(range.endInclusive)} ${unit(amount)} | $status")
@@ -399,52 +449,49 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
             AmountKind.TEMPERATURE -> "temperature"
             AmountKind.INGREDIENT -> "amount"
         }
-    }.oneLine()
+    }.oneLine(LABEL)
 
-    /** The weight in grams when the recipe does not already say it, or a remark that it is unknown. */
+    /** The weight in grams when the recipe does not already say it, or a remark that it is wanted. */
     private fun weight(amount: Amount): String? {
         if (amount.kind != AmountKind.INGREDIENT) return null
         val view = formatter.view(amount.value, amount.unit, amount.name)
-        return when {
-            view.grams == null -> "weight unknown"
-            view.gramsEstimated -> view.grams
-            else -> null
-        }
+        return if (view.gramsEstimated) view.grams else "weight unknown".takeIf { amount.index in unweighed }
     }
 
     private fun unit(amount: Amount) = amount.unit.ifBlank { "pieces" }
 
-    private fun StringBuilder.versions() {
+    private fun StringBuilder.versions(room: Room) {
         appendLine("VERSIONS")
         details.versions.filter { !it.archived || it.id == current?.id }.forEach { v ->
-            appendLine("${ids.of(v)} \"${v.name.oneLine()}\"" + (if (v.id == current?.id) " (the current recipe)" else ""))
-            v.note.oneLine().ifNotEmpty { appendLine("  why it exists: $it") }
+            appendLine("${ids.of(v)} \"${v.name.oneLine(LABEL)}\"" + (if (v.id == current?.id) " (the current recipe)" else ""))
+            v.note.oneLine(REMARK).ifNotEmpty { appendLine("  why it exists: $it") }
+            if (v.id != current?.id && !room.otherSteps) return@forEach
             val all = RecipeText.amounts(v.steps)
             v.steps.forEachIndexed { i, step ->
                 val knobs = all.filter { it.stepIndex == i }.joinToString(", ") { it.knobId }
                 val text = when (step) {
-                    is Step.Text -> step.text.oneLine()
-                    is Step.Wait -> "WAIT ${step.seconds}[s] ${step.label}".oneLine()
-                }
+                    is Step.Text -> step.text
+                    is Step.Wait -> "WAIT ${step.seconds}[s] ${step.label}"
+                }.oneLine(room.letters)
                 appendLine("  ${i + 1}. $text" + if (knobs.isEmpty()) "" else "   {$knobs}")
             }
         }
         appendLine()
     }
 
-    private fun StringBuilder.runs(count: Int) {
+    private fun StringBuilder.runs(room: Room) {
         val all = details.doneTrials
         if (all.isEmpty()) {
             appendLine("RUNS: none yet").appendLine()
             return
         }
-        val shown = all.takeLast(count)
+        val shown = all.takeLast(room.runs)
         appendLine("RUNS (oldest first" + (if (shown.size < all.size) ", the last ${shown.size} of ${all.size}" else "") + "; amounts compared with the current recipe)")
-        shown.forEach { appendLine(run(it)) }
+        shown.forEach { appendLine(run(it, room.letters)) }
         appendLine()
     }
 
-    private fun run(trial: Trial): String {
+    private fun run(trial: Trial, letters: Int): String {
         val parts = mutableListOf("${ids.of(trial)} ${date(trial.finishedAt ?: trial.createdAt)}")
         if (trial.extra.readAt == null) parts += "UNREAD"
         if (trial.versionId != current?.id) parts += "version ${ids.ofVersion(trial.versionId)}"
@@ -454,12 +501,12 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
         if (answers.isNotEmpty()) parts += "the cook answered " + answers.joinToString(", ")
         val read = details.axes.mapNotNull { axis -> trial.extra.readAxes[axis.id]?.takeIf { axis.id !in trial.axes }?.let { "${axis.id} ${signed(it)}" } }
         if (read.isNotEmpty()) parts += "you read " + read.joinToString(", ")
-        if (trial.extra.trust < 1) parts += "trust ${trial.extra.trust}: ${trial.extra.trustReason.oneLine()}"
+        if (trial.extra.trust < 1) parts += "trust ${trial.extra.trust}: ${trial.extra.trustReason.oneLine(REMARK)}"
         parts += difference(trial)
         trial.extra.overrun.forEach { (i, seconds) ->
             parts += "${name(trial, i)} was left ${AmountFormatter.duration(seconds)} after the alarm"
         }
-        parts += trial.notes.oneLine().let { if (it.isEmpty()) "no comment" else "comment: \"$it\"" }
+        parts += trial.notes.oneLine(letters).let { if (it.isEmpty()) "no comment" else "comment: \"$it\"" }
         return parts.joinToString(" | ")
     }
 
@@ -481,7 +528,7 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
                 else -> "${a.knobId} ${RecipeText.writeNumber(value)} ${unit(a)}"
             }
         }
-        return if (texts.isEmpty()) "amounts as in the current recipe" else "with " + texts.joinToString(", ") + ", the rest as now"
+        return if (texts.isEmpty()) "amounts as in the current recipe" else "with " + texts.joinToString(", ", limit = MOST_LISTED) + ", the rest as now"
     }
 
     private fun StringBuilder.learned(insight: Insight?) {
@@ -489,7 +536,7 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
         appendLine("WHAT THE OPTIMIZER HAS LEARNED (from ${insight.runsUsed} runs)")
         insight.now?.let { appendLine("the current recipe: about ${one(it.mean)} ± ${one(it.sd)}") }
         insight.possible?.let { appendLine("probably reachable: about ${one(it.mean)} ± ${one(it.sd)}") }
-        insight.knobs.sortedByDescending { it.importance }.forEach { k ->
+        insight.knobs.sortedByDescending { it.importance }.take(MOST_LISTED).forEach { k ->
             val amount = amounts.firstOrNull { it.knobId == k.knobId } ?: return@forEach
             appendLine(
                 "${k.knobId}: importance ${one(k.importance)}, sweet spot probably between " +
@@ -500,6 +547,7 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
     }
 
     private fun StringBuilder.draft(draft: ExperimentPlan?) {
+        if (draft?.kind == PlanKind.REQUESTED) return wish(draft)
         if (draft == null || draft.kind != PlanKind.EXPERIMENT) return
         val version = details.version(draft.versionId) ?: return
         appendLine("DRAFT OF THE NEXT EXPERIMENT" + if (version.id == current?.id) "" else " (version ${ids.of(version)})")
@@ -511,8 +559,16 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
         appendLine()
     }
 
+    private fun StringBuilder.wish(plan: ExperimentPlan) {
+        val today = WishRules(details, formatter.pantry).today(plan) ?: return
+        appendLine("THE COOK'S WISH FOR THE NEXT COOKING, not cooked yet")
+        changes.between(current?.steps.orEmpty(), null, today.values).forEach { appendLine("${it.amount.knobId}: ${it.fromText} → ${it.toText}") }
+        appendLine()
+    }
+
     private fun StringBuilder.earlier() {
-        val notes = details.labNotes.filter { it.change != null || it.by == DecidedBy.COOK }.takeLast(25)
+        // What was refused belongs here as well, or it would be proposed again and again.
+        val notes = details.labNotes.filter { it.change != null || it.by != DecidedBy.CHEF }.takeLast(25)
         if (notes.isEmpty()) return
         appendLine("EARLIER DECISIONS (oldest first)")
         notes.forEach { n ->
@@ -521,7 +577,7 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
                 DecidedBy.COOK -> "the cook"
                 DecidedBy.APP -> "the app"
             }
-            appendLine("${date(n.createdAt)} $who: ${n.text.oneLine()}" + if (n.undone) " [TAKEN BACK BY THE COOK]" else "")
+            appendLine("${date(n.createdAt)} $who: ${n.text.oneLine(REMARK)}" + if (n.undone) " [TAKEN BACK BY THE COOK]" else "")
         }
         appendLine()
     }
@@ -529,8 +585,21 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
     private fun one(value: Double) = RecipeText.writeNumber((value * 10).roundToInt() / 10.0)
     private fun signed(value: Double) = (if (value > 0) "+" else "") + RecipeText.writeNumber(value)
     private fun date(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate().toString()
-    private fun String.oneLine() = replace(Regex("""\s+"""), " ").trim()
+
+    /** On one line, and no longer than [most] characters. */
+    private fun String.oneLine(most: Int) = replace(SPACES, " ").trim().let { if (it.length > most) it.take(most - 1) + "…" else it }
     private inline fun String.ifNotEmpty(block: (String) -> Unit) { if (isNotEmpty()) block(this) }
+
+    private companion object {
+        val SPACES = Regex("""\s+""")
+
+        /** The longest name and the longest remark, in characters. */
+        const val LABEL = 100
+        const val REMARK = 300
+
+        /** More amounts than this do not differ in any real kitchen. */
+        const val MOST_LISTED = 40
+    }
 }
 
 /** The small part of JSON Schema that every provider supports in strict mode. */

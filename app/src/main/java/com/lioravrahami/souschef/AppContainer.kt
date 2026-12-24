@@ -52,23 +52,27 @@ class AppContainer(private val context: Context) {
 
     val lab: Lab get() = formatter.value.let { Lab(it.pantry, it) }
 
-    val laboratory by lazy {
-        Laboratory(repository, { lab }, ::messenger, boldness = { settings.now.boldness })
+    val laboratory: Laboratory by lazy {
+        Laboratory(
+            repository, { lab }, ::messenger, boldness = { settings.now.boldness },
+            // Other AIs answer on the spot; if one did not, the app was closed too early.
+            onSilence = { if (settings.now.brain == BrainKind.CLAUDE) brainLine.unanswered(it) },
+        )
     }
     val brain by lazy { BrainRunner(context, laboratory, scope) }
     val sessions by lazy { CookingSessions(repository, timers, onRated = { id -> brain.run { afterRun(id) } }) }
     val backups by lazy { Backups(context, repository, settings, scope) }
 
     /** Whether the connected AI answers. */
-    val brainLine by lazy {
-        BrainLine(settings, scope) { onAsked ->
+    val brainLine: BrainLine by lazy {
+        BrainLine(settings, scope, onNewLine = { laboratory.forgetQuestions() }) { onAsked ->
             val words = when (settings.now.brain) {
                 // "Anthropic: Claude Haiku 5.5"
                 BrainKind.OPENROUTER -> "${openRouter.test().substringAfter(": ")} answered."
                 else -> laboratory.sayHello(onAsked)
             }
-            // It works: time to read whatever was left unread.
-            brain.catchUp()
+            // It works: time to read whatever was left unread, and to ask again about what was lost.
+            brain.catchUp(afresh = true)
             words
         }
     }

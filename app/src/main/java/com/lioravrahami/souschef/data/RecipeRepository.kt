@@ -57,8 +57,11 @@ class RecipeRepository(private val db: AppDatabase) : LabStore {
 
     val ingredients: Flow<List<IngredientFact>> = dao.observeIngredients().map { rows -> rows.map { it.toModel() } }
 
+    /** Questions to Sous Chef without a (useful) answer: those that are on their way, and the last one about a recipe if it was lost. */
+    val allErrands: Flow<List<Errand>> = dao.observeErrands().map { rows -> rows.map { it.toModel() } }
+
     /** Questions Sous Chef is thinking about right now. */
-    val openErrands: Flow<List<Errand>> = dao.observeErrands().map { rows -> rows.map { it.toModel() } }
+    val openErrands: Flow<List<Errand>> = allErrands.map { errands -> errands.filter { it.isOpen } }
 
     fun observe(recipeId: String): Flow<RecipeDetails?> = combine(
         dao.observeRecipe(recipeId), dao.observeVersions(recipeId), dao.observeTrials(recipeId), dao.observeNotes(recipeId),
@@ -77,14 +80,16 @@ class RecipeRepository(private val db: AppDatabase) : LabStore {
 
     // ---------------------------------------------------------------- the laboratory's view
 
-    override suspend fun details(recipeId: String): RecipeDetails? {
-        val recipe = dao.recipe(recipeId) ?: return null
-        return RecipeDetails(
-            recipe.toModel(),
-            dao.versions(recipeId).map { it.toModel() },
-            dao.trials(recipeId).map { it.toModel() },
-            dao.notes(recipeId).map { it.toModel() },
-        )
+    /** The whole recipe at one moment, never half of a change. */
+    override suspend fun details(recipeId: String): RecipeDetails? = db.withTransaction {
+        dao.recipe(recipeId)?.let { recipe ->
+            RecipeDetails(
+                recipe.toModel(),
+                dao.versions(recipeId).map { it.toModel() },
+                dao.trials(recipeId).map { it.toModel() },
+                dao.notes(recipeId).map { it.toModel() },
+            )
+        }
     }
 
     override suspend fun unread(): List<String> = dao.allRecipes()
@@ -121,9 +126,18 @@ class RecipeRepository(private val db: AppDatabase) : LabStore {
         )
     }
 
+    override suspend fun forget(ingredient: String) = db.withTransaction {
+        if (dao.ingredients().any { it.name == ingredient && !it.measured }) dao.deleteIngredient(ingredient)
+    }
+
     override suspend fun errands(): List<Errand> = dao.errands().map { it.toModel() }
     override suspend fun saveErrand(errand: Errand) = dao.putErrand(errand.toRow())
     override suspend fun removeErrand(errandId: String) = dao.deleteErrand(errandId)
+
+    override suspend fun settle(errandId: String, recipeId: String, change: (RecipeDetails) -> RecipeDetails) = db.withTransaction {
+        update(recipeId, change)
+        removeErrand(errandId)
+    }
 
     // ---------------------------------------------------------------- recipes
 
@@ -160,6 +174,7 @@ class RecipeRepository(private val db: AppDatabase) : LabStore {
 
     /** Deletes a recipe for good, with everything that belongs to it. */
     suspend fun deleteForever(recipeId: String) = db.withTransaction {
+        errands().filter { it.recipeId == recipeId }.forEach { removeErrand(it.id) }
         dao.deleteNotes(recipeId)
         dao.deleteTrials(recipeId)
         dao.deleteVersions(recipeId)
@@ -187,8 +202,6 @@ class RecipeRepository(private val db: AppDatabase) : LabStore {
 
     suspend fun saveIngredient(fact: IngredientFact) =
         dao.putIngredients(listOf(fact.copy(name = fact.name.trim().lowercase()).toRow()))
-
-    suspend fun forgetIngredient(name: String) = dao.deleteIngredient(name)
 
     // ---------------------------------------------------------------- backup
 

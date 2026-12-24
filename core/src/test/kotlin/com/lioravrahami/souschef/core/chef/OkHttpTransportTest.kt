@@ -14,8 +14,10 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
@@ -56,6 +58,31 @@ class OkHttpTransportTest {
     fun brokenConnectionsAreExceptions() {
         val transport = transport { throw IOException("reset") }
         assertThrows(IOException::class.java) { runBlocking { transport.send(HttpCall("https://example.org", emptyMap())) } }
+    }
+
+    /** The connection breaks before or after a question has left. */
+    @Test
+    fun aQuestionThatHasLeftMayHaveArrived() {
+        fun lost(call: HttpCall, hasLeft: Boolean): Boolean {
+            val transport = transport { chain ->
+                if (hasLeft) chain.request().body?.writeTo(Buffer())
+                throw IOException("reset")
+            }
+            return runCatching { runBlocking { transport.send(call) } }.exceptionOrNull() is AnswerLostException
+        }
+        val question = HttpCall("https://example.org/chat", emptyMap(), "{}")
+        assertTrue(lost(question, hasLeft = true))
+        assertFalse("nobody has seen it", lost(question, hasLeft = false))
+        assertFalse("whoever only looks has nothing to lose", lost(HttpCall("https://example.org/models", emptyMap()), hasLeft = true))
+    }
+
+    /** By itself, the client sends a request once more when the connection breaks. A question would be paid for twice. */
+    @Test
+    fun aQuestionLeavesOnlyOnce() {
+        val seen = mutableListOf<Request>()
+        val transport = transport { chain -> seen += chain.request(); answer(chain.request(), 200, "") }
+        runBlocking { transport.send(HttpCall("https://example.org/chat", emptyMap(), "{}")) }
+        assertTrue(seen.single().body!!.isOneShot())
     }
 
     @Test
