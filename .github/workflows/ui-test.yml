@@ -1,7 +1,8 @@
-name: On-device timer tests
+name: On-device tests
 
-# Boots Android emulators and proves that timers ring there: with the screen off, in deep sleep with battery saver, after the
-# app was killed, swiped away or updated, with a changed clock and after a reboot (.github/scripts/run-ui-tests.sh).
+# Boots Android emulators, old and new, and proves that the app works there (.github/scripts/run-ui-tests.sh). Above all that
+# timers ring: with the screen off, in deep sleep with battery saver, after the app was killed, swiped away or updated, with a
+# changed clock and after a reboot.
 # It does not block the release build (build.yml). How late every alarm was is shown in the summary of the run; screenshots and
 # logs are attached to it as "ui-test-output".
 
@@ -9,6 +10,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      pictures-in-log:
+        description: Also write the screenshots into the log (for an AI that cannot download them)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -46,10 +52,12 @@ jobs:
       - name: Build
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest \
+            :core-on-phone:lintDebug :core-on-phone:assembleDebugAndroidTest
           mkdir ui-test-apks
           cp app/build/outputs/apk/debug/app-debug.apk ui-test-apks/app.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk ui-test-apks/app-test.apk
+          cp core-on-phone/build/outputs/apk/androidTest/debug/core-on-phone-debug-androidTest.apk ui-test-apks/core-test.apk
 
       - name: Hand the APKs to the emulators
         uses: actions/upload-artifact@v4
@@ -66,7 +74,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: [34, 35]
+        # From the oldest Android the app runs on (8) to the newest (17).
+        api-level: ["26", "31", "33", "34", "35", "36", "37.0"]
+        include:
+          - trials: "yes"
+          # These lack some of the commands that make life hard for the phone.
+          - api-level: "26"
+            trials: "no"
+          - api-level: "31"
+            trials: "no"
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -93,7 +109,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash .github/scripts/run-ui-tests.sh
+          script: TRIALS=${{ matrix.trials }} bash .github/scripts/run-ui-tests.sh
 
       - name: Upload screenshots, logs and measurements
         if: always()
@@ -103,3 +119,18 @@ jobs:
           path: ui-test-output/
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Write the screenshots into the log
+        if: always() && inputs.pictures-in-log
+        run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install --quiet pillow
+          /tmp/venv/bin/python - <<'EOF'
+          import base64, glob, io, os
+          from PIL import Image
+          for path in sorted(glob.glob("ui-test-output/screenshots/*.png")):
+              small = io.BytesIO()
+              picture = Image.open(path).convert("RGB")
+              picture.thumbnail((400, 900))
+              picture.save(small, "JPEG", quality=45)
+              print("PICTURE", os.path.basename(path)[:-4], base64.b64encode(small.getvalue()).decode())
+          EOF

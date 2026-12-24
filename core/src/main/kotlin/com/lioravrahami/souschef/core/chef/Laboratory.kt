@@ -102,9 +102,11 @@ class Laboratory(
     suspend fun nextExperiment(recipeId: String): ExperimentPlan? {
         val details = store.details(recipeId) ?: return null
         if (details.current?.steps.isNullOrEmpty()) return null
-        details.brain.next?.let { if (stillFits(it, details)) return it }
-        return plan(recipeId)
+        return prepared(details) ?: plan(recipeId)
     }
+
+    /** The next experiment if it is ready and still fits the recipe; never computes one. For screens that watch the recipe. */
+    fun prepared(details: RecipeDetails): ExperimentPlan? = details.brain.next?.takeIf { stillFits(it, details) }
 
     private fun stillFits(plan: ExperimentPlan, details: RecipeDetails): Boolean = when {
         details.version(plan.versionId)?.archived != false -> false

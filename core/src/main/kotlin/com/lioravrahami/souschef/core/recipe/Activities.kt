@@ -80,6 +80,10 @@ internal object Activities {
     /** The first kitchen equipment in [words]. */
     fun place(words: List<Word>): Activity? = words.firstNotNullOfOrNull { PLACES[it.key] }
 
+    /** The oven the last order of [words] is about, even if something else stands in it: "Preheat the oven with the pot in it". */
+    fun oven(words: List<Word>): Activity? =
+        place(words.drop(words.indices.lastOrNull { isOrder(words, it) } ?: 0).filter { PLACES[it.key]?.name == "oven" })
+
     private fun find(before: List<Word>, after: List<Word>): Activity? {
         // "For 10 min, stir" goes on behind the comma; in "Pasta 10 min, drain" that is the next job.
         val behind = if (before.all { it.key in Words.GLUE }) after else after.takeWhile { !it.detached }

@@ -24,13 +24,15 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         /** ... and each of them by at most this many notches. */
         val reach: Double,
         /** What it is worth to end an argument between the worlds, compared with an expected improvement of the recipe. */
-        val curiosity: Double = 1.0,
+        val curiosity: Double,
+        /** A change that nobody can taste is a wasted dinner: the least distance from the recipe, in notches. */
+        val noticeable: Double = 0.5,
     ) {
         companion object {
             fun of(boldness: Boldness) = when (boldness) {
-                Boldness.CAREFUL -> Manners(riskAllowed = 0.02, riskPrice = 1.0, appetite = 0.8, mostChanges = 3, reach = 0.8)
-                Boldness.BALANCED -> Manners(riskAllowed = 0.05, riskPrice = 0.3, appetite = 0.3, mostChanges = 4, reach = 1.5)
-                Boldness.BOLD -> Manners(riskAllowed = 0.15, riskPrice = 0.15, appetite = 0.05, mostChanges = 5, reach = 3.0)
+                Boldness.CAREFUL -> Manners(riskAllowed = 0.02, riskPrice = 1.0, appetite = 1.0, mostChanges = 3, reach = 0.8, curiosity = 0.3)
+                Boldness.BALANCED -> Manners(riskAllowed = 0.05, riskPrice = 0.3, appetite = 0.5, mostChanges = 4, reach = 1.5, curiosity = 0.5)
+                Boldness.BOLD -> Manners(riskAllowed = 0.15, riskPrice = 0.15, appetite = 0.05, mostChanges = 5, reach = 3.0, curiosity = 1.0)
             }
         }
     }
@@ -86,6 +88,8 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         }
 
         fun changes(idea: Idea): Int = turnable.count { idea.choiceOf(it) != start[it] }
+
+        fun isNoticeable(idea: Idea): Boolean = sqrt(columns.sumOf { (idea.at[it] - usual.at[it]) * (idea.at[it] - usual.at[it]) }) >= manners.noticeable
     }
 
     val boards: List<Board> = notebook.sheets.filter { !it.version.archived || it === notebook.current }.map(::Board)
@@ -144,8 +148,8 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         val ideas = boards.flatMap(::ideas).distinct()
         if (ideas.isEmpty()) return emptyList()
         // A closer look around the most promising ones, and whether they get by with fewer changes.
-        val finalists = judge(ideas).take(FINALISTS).map { it.idea }
-        return judge((finalists + finalists.flatMap(::variations)).distinct())
+        val finalists = judge(ideas, OUTCOMES).take(FINALISTS).map { it.idea }
+        return judge((finalists + finalists.flatMap(::variations)).distinct(), OUTCOMES_FOR_FINALISTS)
     }
 
     private fun ideas(board: Board): List<Idea> {
@@ -163,7 +167,9 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         val again = notebook.runs.filter { it.trial.versionId == board.sheet.version.id }.mapNotNull { run ->
             board.closest(DoubleArray(free) { run.at[board.columns[it]] }).takeIf { near(it.at, run.at) }
         }
-        return ((remedies + random + single).map(board::tame) + again).filter { board.changes(it) in 1..most }
+        val all = ((remedies + random + single).map(board::tame) + again).filter { board.changes(it) in 1..most }
+        // Narrow ranges may not allow for more than a small change.
+        return all.filter(board::isNoticeable).ifEmpty { all }
     }
 
     private fun near(a: DoubleArray, b: DoubleArray) = a.indices.all { abs(a[it] - b[it]) < 0.15 }
@@ -178,13 +184,13 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
                 now.with(amount, dial.closest(dial.notches[idea.choiceOf(amount)] + 0.35 * dice.normal()), board)
             }
         }
-        return (simpler + nudged.map(board::tame)).filter { board.changes(it) >= 1 }
+        return (simpler + nudged.map(board::tame)).filter { board.changes(it) >= 1 && (board.isNoticeable(it) || !board.isNoticeable(idea)) }
     }
 
     private class Verdict(val idea: Idea, val expected: Double, val spread: Double, val worth: Double)
 
-    /** Cooks all [ideas] in all worlds, the best one first. */
-    private fun judge(ideas: List<Idea>): List<Verdict> {
+    /** Cooks all [ideas] in all worlds, [outcomes] times each. The best one comes first. */
+    private fun judge(ideas: List<Idea>, outcomes: Int): List<Verdict> {
         // What could become the recipe one day: the ideas themselves, everything cooked so far, and what single worlds dream of.
         val dreams = boards.flatMap { board -> worlds.remedies(board.usual.at, board.columns, board.columns.size, REMEDIES, dice).map { board.closest(moved(board, it)) } }
         val usual = boards.firstOrNull { it.sheet === notebook.current } ?: boards.first()
@@ -207,7 +213,7 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         val spread = DoubleArray(positions.size) { sqrt(maxOf(0.0, square[it] - expected[it] * expected[it])) }
         val hopeful = ideas.indices.sortedByDescending { expected[it] + spread[it] - 2 * maxOf(0.0, risk[it] - 0.1) }.take(MOST_IDEAS)
         val goals = positions.indices.sortedByDescending { expected[it] + 0.5 * spread[it] }.take(MOST_GOALS)
-        val lesson = lessons(scores, hopeful, goals, ideas)
+        val lesson = lessons(scores, hopeful, goals, ideas, outcomes)
         val now = expected[ideas.size]
         return hopeful.mapIndexed { n, i ->
             val changes = boards.first { it.sheet === ideas[i].sheet }.changes(ideas[i])
@@ -220,7 +226,7 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
      * What each of the [hopeful] ideas would teach, in points: by how much the best recipe is expected to get better through
      * knowing the rating (the knowledge gradient), and by how much the worlds would argue less about which recipe is the best.
      */
-    private fun lessons(scores: Array<DoubleArray>, hopeful: List<Int>, goals: List<Int>, ideas: List<Idea>): DoubleArray {
+    private fun lessons(scores: Array<DoubleArray>, hopeful: List<Int>, goals: List<Int>, ideas: List<Idea>, outcomes: Int): DoubleArray {
         val chances = worlds.chances
         val size = chances.size
         val logChances = DoubleArray(size) { ln(chances[it] + 1e-300) }
@@ -257,23 +263,23 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         val mass = DoubleArray(asked.size)
         val (topNow, arguedNow) = outlook(chances, means, mass)
 
-        val truths = StorySampler.pick(chances, OUTCOMES, dice)
-        val luck = DoubleArray(OUTCOMES) { normalQuantile((it + 0.5) / OUTCOMES) }.also(::shuffle)
-        val moods = Array(worlds.scales) { DoubleArray(OUTCOMES) { (it + 0.5) / OUTCOMES }.also(::shuffle) }
+        val truths = StorySampler.pick(chances, outcomes, dice)
+        val luck = DoubleArray(outcomes) { normalQuantile((it + 0.5) / outcomes) }.also(::shuffle)
+        val moods = Array(worlds.scales) { DoubleArray(outcomes) { (it + 0.5) / outcomes }.also(::shuffle) }
         val places = Array(worlds.scales) { k ->
             val tastes = worlds.tastes(k, hopeful.map { ideas[it].at })
             Array(size) { w -> IntArray(hopeful.size) { Answers.placeOf(tastes[w][it]) } }
         }
         val answers = Array(worlds.scales) { k ->
             val tastes = worlds.tastes(k, hopeful.map { ideas[it].at })
-            Array(OUTCOMES) { o -> IntArray(hopeful.size) { Answers.simulate(tastes[truths[o]][it], moods[k][o]) } }
+            Array(outcomes) { o -> IntArray(hopeful.size) { Answers.simulate(tastes[truths[o]][it], moods[k][o]) } }
         }
         val logs = DoubleArray(size)
         return DoubleArray(hopeful.size) { h ->
             val idea = hopeful[h]
             var gained = 0.0
             var settled = 0.0
-            for (o in 0 until OUTCOMES) {
+            for (o in 0 until outcomes) {
                 val rating = scores[truths[o]][idea] + StoryModel.NOISE * luck[o]
                 for (w in 0 until size) {
                     val miss = (rating - scores[w][idea]) / StoryModel.NOISE
@@ -285,7 +291,7 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
                 gained += top - topNow
                 settled += arguedNow - argued
             }
-            (gained + manners.curiosity * settled) / OUTCOMES
+            (gained + manners.curiosity * settled) / outcomes
         }
     }
 
@@ -313,6 +319,7 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         private const val MOST_IDEAS = 120
         private const val MOST_GOALS = 160
         private const val OUTCOMES = 12
+        private const val OUTCOMES_FOR_FINALISTS = 40
         private const val CLIMBS = 12
         private const val ENOUGH = 1e-3
 

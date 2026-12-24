@@ -13,10 +13,14 @@ import androidx.work.WorkerParameters
 import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.core.chef.LabReport
 import com.lioravrahami.souschef.core.chef.Laboratory
+import com.lioravrahami.souschef.core.chef.LlmException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
@@ -26,11 +30,17 @@ import java.util.concurrent.TimeUnit
  */
 class BrainRunner(private val context: Context, private val laboratory: Laboratory, private val scope: CoroutineScope) {
     private var waiting: Job? = null
+    private val lastProblem = MutableStateFlow<LlmException?>(null)
+
+    /** Why Sous Chef could not be asked in the last round; null when nothing went wrong. */
+    val problem: StateFlow<LlmException?> = lastProblem.asStateFlow()
 
     /** Runs one round (after a rating, an edit ...), then waits for the answer. */
     fun run(round: suspend Laboratory.() -> LabReport) {
+        lastProblem.value = null
         scope.launch {
             val report = guarded { laboratory.round() }
+            lastProblem.value = report?.aiProblem
             // No network in the kitchen: the comment is read as soon as there is one.
             if (report?.aiProblem?.retryLater == true) BrainWorker.schedule(context)
             waitForAnswers()

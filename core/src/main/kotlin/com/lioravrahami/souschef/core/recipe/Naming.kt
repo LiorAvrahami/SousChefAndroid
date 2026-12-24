@@ -161,7 +161,7 @@ internal object Naming {
         val before = Words.split(around.before)
         val after = Words.split(around.after)
         val activity = Activities.at(text, span)
-        val place = Activities.place(before.asReversed() + after)
+        val place = Activities.oven(before) ?: Activities.place(before.asReversed() + after)
         return when {
             INSIDE.containsMatchIn(around.before) || INSIDE.containsMatchIn(around.after) -> "core"
             place != null -> place.name
