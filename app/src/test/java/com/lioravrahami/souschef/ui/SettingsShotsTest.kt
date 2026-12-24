@@ -62,6 +62,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.lang.reflect.Proxy
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -81,6 +82,7 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
         override fun bootCount() = 1
     }
     private val now = clock.now
+    private val today = LocalDate.of(2026, 12, 24)
     private val day = 24 * 3_600_000L
 
     private val done = mutableListOf<String>()
@@ -146,7 +148,7 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
         val actions = object : SettingsActions by notes {
             override fun change(choice: (Choices) -> Choices) { choices = choice(choices) }
         }
-        show { SettingsPage(state.copy(choices = choices), now, {}, actions) }
+        show { SettingsPage(state.copy(choices = choices), {}, actions, today) }
         return { choices }
     }
 
@@ -178,13 +180,13 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
     fun mainPageWhole() {
         // As it comes back from the phone's storage.
         val cup = 236.6f.toDouble()
-        shootWhole("04-main-whole", 2500) { SettingsPage(connected.copy(choices = connected.choices.copy(cupMl = cup)), now, {}, notes()) }
+        shootWhole("04-main-whole", 2500) { SettingsPage(connected.copy(choices = connected.choices.copy(cupMl = cup)), {}, notes(), today) }
     }
 
     @Test
     fun mainPageWantsSomething() {
         val problem = LineProblem(Kind.BAD_KEY, "The \"Sous Chef brain\" task is paused. Switch it on again at claude.ai/code/routines.")
-        show { SettingsPage(connected.copy(line = LineState(problem = problem), timerRisks = 1), now, {}, notes()) }
+        show { SettingsPage(connected.copy(line = LineState(problem = problem), timerRisks = 1), {}, notes(), today) }
         save("05-main-trouble")
         press("Put it right")
         assertEquals(listOf("openBrain"), done)
@@ -192,7 +194,7 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
 
     @Test
     fun mainPageHalfWay() {
-        show { SettingsPage(SettingsState(guideStep = 3), now, {}, notes()) }
+        show { SettingsPage(SettingsState(guideStep = 3), {}, notes(), today) }
         save("06-main-half-way")
         press("Go on")
         assertEquals(listOf("openBrain"), done)
@@ -200,7 +202,7 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
 
     @Test
     fun backupAtWork() {
-        show { SettingsPage(connected.copy(backup = BackupState.Busy(BackupTask.RESTORE)), now, {}, notes()) }
+        show { SettingsPage(connected.copy(backup = BackupState.Busy(BackupTask.RESTORE)), {}, notes(), today) }
         rule.onNodeWithText("Reading the file …").performScrollTo()
         rule.onNodeWithText("Save to a file").assertIsNotEnabled()
         save("07-backup-busy")
@@ -209,12 +211,12 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
     @Test
     fun backupResults() {
         val added = Added(recipes = 3, runs = 12, notes = 5, known = 2, trashInUse = true)
-        show { SettingsPage(connected.copy(backup = BackupState.Restored(added)), now, {}, notes()) }
+        show { SettingsPage(connected.copy(backup = BackupState.Restored(added)), {}, notes(), today) }
         saveDialog("08-restored")
         rule.onNodeWithText("OK").performClick()
         assertEquals(listOf("dismissBackup"), done)
         show {
-            SettingsPage(connected.copy(backup = BackupState.Failed(BackupTask.RESTORE, "This file is not a Sous Chef backup.")), now, {}, notes())
+            SettingsPage(connected.copy(backup = BackupState.Failed(BackupTask.RESTORE, "This file is not a Sous Chef backup.")), {}, notes(), today)
         }
         saveDialog("09-not-restored")
     }
@@ -223,7 +225,7 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
 
     private fun showBrain(page: BrainPage) {
         done.clear()
-        show { BrainPageView(page, now, notes()) }
+        show { BrainPageView(page, notes(), today) }
     }
 
     @Test
@@ -391,7 +393,7 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
 
     @Test
     fun openRouterWhole() = shootWhole("34-openrouter-whole", 2100) {
-        BrainPageView(BrainPage.OpenRouter(keyEnd = "a1b2", model = "openai/gpt-5.5", lastAnswer = now - day), now, notes())
+        BrainPageView(BrainPage.OpenRouter(keyEnd = "a1b2", model = "openai/gpt-5.5", lastAnswer = now - day), notes(), today)
     }
 
     // ---------------------------------------------------------------- the timer check
@@ -412,7 +414,7 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
         show(screen) {
             TimerCheckPage(
                 state, clock, onBack = {},
-                onFix = { done += "fix ${it.risk}" }, onTest = { done += "test" }, onStop = { done += "stop ${it.label}" },
+                onFix = { done += "fix ${it.risk}" }, onTest = { done += "test" }, onStop = { done += "stop ${it.label}" }, today = today,
             )
         }
     }
@@ -483,7 +485,7 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
     private fun showTrash(state: TrashState?) {
         done.clear()
         show {
-            TrashPage(state, now, onBack = {}, onRestore = { done += "restore ${it.id}" }, onDeleteForever = { all -> done += "delete ${all.map { it.id }}" })
+            TrashPage(state, {}, { done += "restore ${it.id}" }, { all -> done += "delete ${all.map { it.id }}" }, today)
         }
     }
 
@@ -510,7 +512,7 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
     @Test
     fun emptyingTheTrash() {
         shootWhole("55-trash-whole", 1500) {
-            TrashPage(TrashState(trash), now, onBack = {}, onRestore = {}, onDeleteForever = { all -> done += "delete ${all.map { it.id }}" })
+            TrashPage(TrashState(trash), {}, {}, { all -> done += "delete ${all.map { it.id }}" }, today)
         }
         rule.onNodeWithText("Empty the trash").performClick()
         saveDialog("56-trash-empty-dialog")
@@ -523,7 +525,7 @@ class SettingsShotsTest(private val phone: String, private val qualifiers: Strin
     fun largeText() {
         assumeTrue(phone == "small")
         RuntimeEnvironment.setFontScale(1.3f)
-        show { SettingsPage(SettingsState(timerRisks = 2, trashed = 0), now, {}, notes()) }
+        show { SettingsPage(SettingsState(timerRisks = 2, trashed = 0), {}, notes(), today) }
         save("60-large-main")
         press("Bold")
         press("30")

@@ -15,6 +15,6 @@
         android:pathData="M40,61 L68,61 L68,74 C68,76 66,78 64,78 L44,78 C42,78 40,76 40,74 Z" />
     <!-- band shading lines -->
     <path
-        android:fillColor="#FFE8D5C8"
+        android:fillColor="#FFD5D4F2"
         android:pathData="M47,61 L50,61 L50,78 L47,78 Z M58,61 L61,61 L61,78 L58,78 Z" />
 </vector>

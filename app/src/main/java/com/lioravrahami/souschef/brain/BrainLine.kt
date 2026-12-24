@@ -19,7 +19,7 @@ import kotlinx.serialization.json.JsonObject
 
 /** Why the AI did not answer. */
 data class LineProblem(
-    /** Null when it was nothing the AI's side has ever told us about. */
+    /** Null when something quite unexpected happened. */
     val kind: LlmException.Kind?,
     /** A sentence for the cook. */
     val message: String,

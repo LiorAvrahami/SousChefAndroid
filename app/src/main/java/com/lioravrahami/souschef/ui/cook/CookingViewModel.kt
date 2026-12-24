@@ -12,6 +12,7 @@ import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.session.RateReminder
 import com.lioravrahami.souschef.session.plannedValues
+import com.lioravrahami.souschef.ui.components.plain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
@@ -106,6 +107,6 @@ class CookingViewModel(private val app: AppContainer, private val trialId: Strin
 /** What the next page is about, in a few words: "Fluff it with a fork", "Bake, 25 min". */
 internal fun List<CookPage>.inFewWords(index: Int): String = when (val page = getOrNull(index)) {
     null -> "Enjoy!"
-    is CookPage.Do -> page.plainText.trim()
+    is CookPage.Do -> page.text.plain()
     is CookPage.Wait -> "${page.label}, ${AmountFormatter.duration(page.seconds)}"
 }

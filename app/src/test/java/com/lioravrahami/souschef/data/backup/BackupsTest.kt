@@ -31,6 +31,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -47,9 +48,11 @@ class BackupsTest {
     private val databases = mutableListOf<AppDatabase>()
     private val file = File(context.cacheDir, "backup.json")
 
+    @get:Rule
+    val keystore = FakeKeystore()
+
     @Before
     fun setUp() {
-        FakeKeystore.install()
         settings = AppSettings(context)
     }
 
@@ -177,7 +180,8 @@ class BackupsTest {
     fun sharingLendsOneFileToOneApp() = runBlocking {
         val repository = kitchen()
         repository.cooked("Shakshuka")
-        val leftover = File(context.cacheDir, "shared/souschef-backup-2020-01-01.json").apply { parentFile!!.mkdirs(); writeText("old") }
+        val leftover = File(context.cacheDir, "shared/backup/souschef-backup-2020-01-01.json").apply { parentFile!!.mkdirs(); writeText("old") }
+        val recipe = File(context.cacheDir, "shared/challah.json").apply { writeText("shared from somewhere else in the app") }
         val backups = backups(repository)
         backups.share()
         assertEquals("nothing to say: the share sheet speaks for itself", BackupState.Idle, backups.result())
@@ -193,8 +197,9 @@ class BackupsTest {
         assertEquals("content", uri.scheme)
         assertEquals("${context.packageName}.files", uri.authority)
         assertEquals(Backups.fileName(), uri.lastPathSegment)
-        assertTrue("Shakshuka" in File(context.cacheDir, "shared/${uri.lastPathSegment}").readText())
-        assertFalse("old files are cleared away", leftover.exists())
+        assertTrue("the other app can read it", "Shakshuka" in context.contentResolver.openInputStream(uri)!!.use { it.reader().readText() })
+        assertFalse("old backups are cleared away", leftover.exists())
+        assertTrue("and nothing else", recipe.exists())
     }
 
     @Test

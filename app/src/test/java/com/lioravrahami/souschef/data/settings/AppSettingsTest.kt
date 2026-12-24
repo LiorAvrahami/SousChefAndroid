@@ -9,7 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -22,8 +22,8 @@ class AppSettingsTest {
     private val address = "https://api.anthropic.com/v1/claude_code/routines/trig_01ABCDEFGHJKLMNOPQRSTUVW/fire"
     private val token = "sk-ant-oat01-abcdefghijklmnop_QRST-uv"
 
-    @Before
-    fun setUp() = FakeKeystore.install()
+    @get:Rule
+    val keystore = FakeKeystore()
 
     @Test
     fun theHalvesOfTheLinkSurviveARestartOneByOne() {

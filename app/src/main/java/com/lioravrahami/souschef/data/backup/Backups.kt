@@ -139,8 +139,8 @@ class Backups(
         }
     }
 
-    /** What was shared before has long been read. */
-    private fun emptySharedFolder() = File(context.cacheDir, "shared").apply {
+    /** A backup that was shared before has long been read. */
+    private fun emptySharedFolder() = File(context.cacheDir, "shared/backup").apply {
         deleteRecursively()
         mkdirs()
     }

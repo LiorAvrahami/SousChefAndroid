@@ -32,7 +32,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -60,9 +59,11 @@ import com.lioravrahami.souschef.ui.components.SectionTitle
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.SousScreen
+import com.lioravrahami.souschef.ui.components.ago
 import com.lioravrahami.souschef.ui.cook.tabular
 import com.lioravrahami.souschef.ui.theme.SousTheme
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 import java.util.Date
 
 /** Everything the cook can do on the pages about Sous Chef's brain. */
@@ -115,9 +116,9 @@ internal interface BrainActions {
 }
 
 @Composable
-internal fun BrainPageView(page: BrainPage, now: Long, actions: BrainActions) {
+internal fun BrainPageView(page: BrainPage, actions: BrainActions, today: LocalDate = LocalDate.now()) {
     if (page is BrainPage.Guide) {
-        key(page.page) { GuideView(page, actions) }
+        GuideView(page, actions)
         return
     }
     SousScreen("Sous Chef's brain", onBack = actions::back, bottomBar = { MainButton(page, actions) }) { padding ->
@@ -140,8 +141,8 @@ internal fun BrainPageView(page: BrainPage, now: Long, actions: BrainActions) {
                     is Hello.Answered -> Answered(hello.words, page.brain, page.unread)
                     is Hello.Failed -> Trouble(hello.problem, hello.watchUrl, page.brain, page.hint, actions)
                 }
-                is BrainPage.Connected -> Connected(page, now, actions)
-                is BrainPage.OpenRouter -> OpenRouter(page, now, actions)
+                is BrainPage.Connected -> Connected(page, today, actions)
+                is BrainPage.OpenRouter -> OpenRouter(page, today, actions)
                 is BrainPage.Off -> Off(page.guideStep, actions)
             }
         }
@@ -336,12 +337,12 @@ private fun ColumnScope.Trouble(problem: LineProblem, watchUrl: String?, brain: 
 // ---------------------------------------------------------------- connected
 
 @Composable
-private fun ColumnScope.Connected(page: BrainPage.Connected, now: Long, actions: BrainActions) {
+private fun ColumnScope.Connected(page: BrainPage.Connected, today: LocalDate, actions: BrainActions) {
     var askDisconnect by remember { mutableStateOf(false) }
     if (page.problem != null) {
         Trouble(page.problem, null, BrainKind.CLAUDE, page.hint, actions)
     } else {
-        SousCard { Works("Claude is connected", page.lastAnswer, now) }
+        SousCard { Works("Claude is connected", page.lastAnswer, today) }
     }
     SousCard {
         Text(
@@ -351,7 +352,8 @@ private fun ColumnScope.Connected(page: BrainPage.Connected, now: Long, actions:
         )
     }
     if (page.problem == null) {
-        BigButton("Test again", actions::sayHello, role = ButtonRole.QUIET)
+        if (page.lastAnswer == null) BigButton("Say hello", actions::sayHello, icon = SousIcons.Sparkle)
+        else BigButton("Test again", actions::sayHello, role = ButtonRole.QUIET)
         BigButton("My Claude tasks", actions::openTasks, role = ButtonRole.QUIET)
     }
     BigButton("Disconnect", { askDisconnect = true }, role = ButtonRole.QUIET)
@@ -373,14 +375,14 @@ private fun ColumnScope.Connected(page: BrainPage.Connected, now: Long, actions:
 }
 
 @Composable
-private fun Works(title: String, lastAnswer: Long?, now: Long) {
+private fun Works(title: String, lastAnswer: Long?, today: LocalDate) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         if (lastAnswer != null) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SousTheme.accents.good, modifier = Modifier.size(48.dp))
         else Icon(SousIcons.Sparkle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall)
     }
     Text(
-        if (lastAnswer != null) "Your comments are read after every meal. The last answer came ${momentInWords(lastAnswer, now)}."
+        if (lastAnswer != null) "Your comments are read after every meal. The last answer came ${momentInWords(lastAnswer, today)}."
         else "It has not been asked anything yet. The first question goes out when you rate a meal.",
         style = MaterialTheme.typography.bodyLarge,
     )
@@ -388,8 +390,8 @@ private fun Works(title: String, lastAnswer: Long?, now: Long) {
 
 /** "today at 19:42" */
 @Composable
-internal fun momentInWords(time: Long, now: Long): String =
-    dayInWords(time, now) + " at " + DateFormat.getTimeFormat(LocalContext.current).format(Date(time)).replace(' ', '\u00A0')
+internal fun momentInWords(time: Long, today: LocalDate): String =
+    ago(time, today) + " at " + DateFormat.getTimeFormat(LocalContext.current).format(Date(time)).replace(' ', '\u00A0')
 
 // ---------------------------------------------------------------- the other ways
 
@@ -397,12 +399,12 @@ private const val OPENROUTER_KEYS_URL = "https://openrouter.ai/keys"
 private const val OPENROUTER_CREDITS_URL = "https://openrouter.ai/credits"
 
 @Composable
-private fun ColumnScope.OpenRouter(page: BrainPage.OpenRouter, now: Long, actions: BrainActions) {
+private fun ColumnScope.OpenRouter(page: BrainPage.OpenRouter, today: LocalDate, actions: BrainActions) {
     val hasKey = page.keyEnd != null
     if (page.problem != null && hasKey) {
         Trouble(page.problem, null, BrainKind.OPENROUTER, null, actions)
     } else if (hasKey) {
-        SousCard { Works("OpenRouter is connected", page.lastAnswer, now) }
+        SousCard { Works("OpenRouter is connected", page.lastAnswer, today) }
     }
     if (page.keyEnd != null) {
         SousCard {

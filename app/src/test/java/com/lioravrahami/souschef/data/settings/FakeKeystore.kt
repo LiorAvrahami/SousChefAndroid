@@ -1,5 +1,6 @@
 package com.lioravrahami.souschef.data.settings
 
+import org.junit.rules.ExternalResource
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.Key
@@ -17,22 +18,27 @@ import javax.crypto.KeyGeneratorSpi
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 
-/** Stands in for the secure hardware of a phone, which tests do not have. It knows exactly one key; that is all the app needs. */
-object FakeKeystore {
-    private const val NAME = "AndroidKeyStore"
-
-    @Volatile
-    private var key: SecretKey? = null
-
-    /** While true the hardware refuses to work, as it does on some phones after a restore. */
-    @Volatile
-    var broken = false
-
-    fun install() {
+/**
+ * Stands in for the secure hardware of a phone, which tests do not have. It knows exactly one key; that is all the app needs.
+ * Use as a rule.
+ */
+class FakeKeystore : ExternalResource() {
+    override fun before() {
         broken = false
-        // A provider of an earlier test class belongs to another class loader and would keep its keys to itself.
-        Security.removeProvider(NAME)
         Security.addProvider(FakeProvider())
+    }
+
+    override fun after() = Security.removeProvider(NAME)
+
+    companion object {
+        private const val NAME = "AndroidKeyStore"
+
+        @Volatile
+        private var key: SecretKey? = null
+
+        /** While true the hardware refuses to work, as it does on some phones after a restore. */
+        @Volatile
+        var broken = false
     }
 
     @Suppress("DEPRECATION")

@@ -315,7 +315,6 @@ fun ClaudeScreen(app: AppContainer, onBack: () -> Unit) {
     BackHandler(onBack = goBack)
     BrainPageView(
         page = page,
-        now = System.currentTimeMillis(),
         actions = object : BrainActions {
             override fun back() = goBack()
             override fun connect() = vm.connect()

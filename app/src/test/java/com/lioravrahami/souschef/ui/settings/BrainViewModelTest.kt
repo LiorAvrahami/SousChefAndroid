@@ -28,6 +28,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -37,6 +38,9 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
 class BrainViewModelTest {
+    @get:Rule
+    val keystore = FakeKeystore()
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val address = "https://api.anthropic.com/v1/claude_code/routines/trig_01ABCDEFGHJKLMNOPQRSTUVW/fire"
     private val token = "sk-ant-oat01-abcdefghijklmnop_QRST-uv"
@@ -51,7 +55,6 @@ class BrainViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        FakeKeystore.install()
         startApp()
     }
 

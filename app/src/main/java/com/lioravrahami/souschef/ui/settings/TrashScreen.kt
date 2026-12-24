@@ -32,6 +32,7 @@ import com.lioravrahami.souschef.ui.components.Loading
 import com.lioravrahami.souschef.ui.components.MessagePage
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousScreen
+import com.lioravrahami.souschef.ui.components.ago
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 internal data class TrashedRecipe(val id: String, val name: String, val deletedAt: Long, val runs: Int)
 
@@ -79,16 +81,16 @@ internal class TrashViewModel(private val app: AppContainer) : ViewModel() {
 fun TrashScreen(app: AppContainer, onBack: () -> Unit) {
     val vm: TrashViewModel = viewModel(factory = viewModelFactory { initializer { TrashViewModel(app) } })
     val state by vm.state.collectAsStateWithLifecycle()
-    TrashPage(state, System.currentTimeMillis(), onBack, vm::restore, vm::deleteForever)
+    TrashPage(state, onBack, vm::restore, vm::deleteForever)
 }
 
 @Composable
 internal fun TrashPage(
     state: TrashState?,
-    now: Long,
     onBack: () -> Unit,
     onRestore: (TrashedRecipe) -> Unit,
     onDeleteForever: (List<TrashedRecipe>) -> Unit,
+    today: LocalDate = LocalDate.now(),
 ) {
     /** What the cook is being asked about. */
     var doomed by remember { mutableStateOf(emptyList<TrashedRecipe>()) }
@@ -107,7 +109,7 @@ internal fun TrashPage(
             ) {
                 if (state.restored != null) item(key = "restored") { Hint("${inQuotes(state.restored)} is back with your other recipes.", good = true) }
                 items(state.recipes, key = { it.id }) { recipe ->
-                    TrashCard(recipe, now, onRestore = { onRestore(recipe) }, onDelete = { doomed = listOf(recipe) })
+                    TrashCard(recipe, today, onRestore = { onRestore(recipe) }, onDelete = { doomed = listOf(recipe) })
                 }
                 if (state.recipes.size > 1) {
                     item(key = "all") { BigButton("Empty the trash", { doomed = state.recipes }, role = ButtonRole.DANGER) }
@@ -139,7 +141,7 @@ private fun List<TrashedRecipe>.lossInWords(): String {
 }
 
 @Composable
-private fun TrashCard(recipe: TrashedRecipe, now: Long, onRestore: () -> Unit, onDelete: () -> Unit) {
+private fun TrashCard(recipe: TrashedRecipe, today: LocalDate, onRestore: () -> Unit, onDelete: () -> Unit) {
     SousCard {
         Text(
             recipe.name,
@@ -148,7 +150,7 @@ private fun TrashCard(recipe: TrashedRecipe, now: Long, onRestore: () -> Unit, o
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            "Thrown away ${dayInWords(recipe.deletedAt, now)}" + if (recipe.runs > 0) " · ${counted(recipe.runs, "run")}" else "",
+            "Thrown away ${ago(recipe.deletedAt, today)}" + if (recipe.runs > 0) " · ${counted(recipe.runs, "run").replace(' ', '\u00A0')}" else "",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

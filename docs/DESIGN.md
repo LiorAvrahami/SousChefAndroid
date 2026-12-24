@@ -25,14 +25,31 @@ what must never change.
 The optimizer does the numbers, Claude does the understanding. After every rated run (`Laboratory`):
 
 1. If the run is believed to be better than the current recipe, its amounts become the recipe (undo in the notebook).
-2. The optimizer (`Lab`) plans the next experiment. Every evaluation is a real meal, so it treats evaluations as infinitely expensive
-   and computation as cheap: a fully Bayesian model, and the experiment with the highest long-term value that is still good to eat.
+2. The optimizer (`Lab`) plans the next experiment, see below.
 3. Claude gets one question: the recipe, all runs, the new comment, the draft of the next experiment. It answers with *decisions* only: how to read
    the comment, what to stop or start tweaking, how far a knob may go, which run to ignore, a structural idea.
 4. Every decision is checked in code (`DecisionRules`). What the cook decided is never changed. Food safety floors (`Safety`) cannot be loosened.
    Then the optimizer plans again within the new limits.
 
 Without a connected AI, step 3 is skipped and everything else still works. How Claude is connected: [brain/README.md](../brain/README.md).
+
+## The optimizer
+
+Every evaluation is a real dinner, so evaluations are treated as infinitely expensive and computation as cheap.
+
+- **Numbers.** Every knob is measured in *notches*, changes a cook clearly tastes: a quarter more or less, or 10 °C (`Dial`, `Notebook`). One main
+  ingredient stays fixed, because twice of everything is the same dish (`MainIngredient`).
+- **Worlds.** Everything the ratings could mean is kept as a few hundred complete explanations of the dish (`Worlds`). Most are *stories*: how each amount
+  moves each taste ("too dry", "too salty", and one taste nobody asks about) and what every fault costs (`Story`, sampled with sequential Monte Carlo and
+  Hamiltonian moves in `StorySampler`). Some are smooth *landscapes* that believe in no such story (`Terrain`, a Gaussian process). The runs decide how much
+  each kind counts. What every cook knows (`KitchenSense`) and what Claude says are soft evidence.
+- **The next experiment.** Every possible experiment is cooked in all worlds: which rating would come back, how much better would the best recipe be
+  then, and how good is the meal itself (`Planner`)? The most valuable one wins. It changes at most a few amounts, not too far, and never below a food-safety limit.
+- **The recipe** changes only when a run that was really cooked is believed to be better, with the noise of ratings taken into account, and never against
+  the cook's word.
+
+On simulated kitchens (`SimulatedKitchen`) it finds about three quarters of the possible improvement within ten experiments, and the experimental meals are on
+average better than the original recipe. The first version of this app found about a quarter, with meals that were worse.
 
 ## Timers
 

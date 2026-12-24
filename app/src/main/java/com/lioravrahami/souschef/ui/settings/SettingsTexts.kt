@@ -7,19 +7,16 @@ import com.lioravrahami.souschef.data.backup.Added
 import com.lioravrahami.souschef.data.backup.BackupState
 import com.lioravrahami.souschef.data.backup.BackupTask
 import com.lioravrahami.souschef.timer.TimerRisk
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /** "1 recipe", "3 recipes" */
 internal fun counted(count: Int, one: String): String = "$count $one" + if (count == 1) "" else "s"
 
-/** "a", "a and b", "a, b and c" */
-internal fun List<String>.inARow(): String =
-    if (size < 2) firstOrNull().orEmpty() else dropLast(1).joinToString(", ") + " and " + last()
+/** "3 recipes, 1 version and 12 runs"; what there is none of is left out, so it can be empty. */
+internal fun counted(vararg things: Pair<Int, String>): String {
+    val some = things.filter { (count, _) -> count > 0 }.map { (count, one) -> counted(count, one) }
+    return if (some.size < 2) some.firstOrNull().orEmpty() else some.dropLast(1).joinToString(", ") + " and " + some.last()
+}
 
 /** A recipe's name inside a sentence. Some are whole sentences themselves. */
 internal fun inQuotes(name: String): String = "“${if (name.length > 48) name.take(47).substringBeforeLast(' ') + "…" else name}”"
@@ -27,28 +24,17 @@ internal fun inQuotes(name: String): String = "“${if (name.length > 48) name.t
 /** Keeps a number and its unit on one line. */
 internal fun String.withUnitsAttached(): String = replace(Regex("""(\d) (?=(?:s|min|h)\b)"""), "$1\u00A0")
 
-/** "today", "yesterday", "3 days ago", "on 12 March", "on 12 March 2025". Always English, like the sentences around it. */
-internal fun dayInWords(time: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
-    val day = day(time, zone)
-    val today = day(now, zone)
-    val ago = ChronoUnit.DAYS.between(day, today)
-    return when {
-        ago <= 0 -> "today"
-        ago == 1L -> "yesterday"
-        ago < 7 -> "$ago days ago"
-        else -> "on " + day.format(DateTimeFormatter.ofPattern(if (day.year == today.year) "d MMMM" else "d MMMM yyyy", Locale.ENGLISH))
-    }
-}
-
-private fun day(time: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
-
 // ---------------------------------------------------------------- backup
 
 /** Title and text of what there is to say after a backup task; null when there is nothing. */
 internal val BackupState.message: Pair<String, String>?
     get() = when (this) {
         BackupState.Idle, is BackupState.Busy -> null
-        is BackupState.Saved -> "Saved" to "${counted(recipes, "recipe")} and ${counted(runs, "run")} are in the file. Keep it somewhere safe."
+        is BackupState.Saved -> "Saved" to when (recipes + runs) {
+            0 -> "There was nothing to save yet, so the file is empty."
+            1 -> "${counted(recipes to "recipe", runs to "run")} is in the file. Keep it somewhere safe."
+            else -> "${counted(recipes to "recipe", runs to "run")} are in the file. Keep it somewhere safe."
+        }
         is BackupState.Restored -> (if (added.isNothing) "Nothing new" else "Restored") to added.inWords()
         is BackupState.Failed -> when (task) {
             BackupTask.SAVE -> "Not saved"
@@ -60,11 +46,9 @@ internal val BackupState.message: Pair<String, String>?
 private val Added.isNothing: Boolean get() = recipes + runs + notes + versions + toTrash == 0
 
 internal fun Added.inWords(): String {
-    val new = listOf(recipes to "recipe", versions to "version", runs to "run", notes to "note")
-        .filter { (count, _) -> count > 0 }
-        .map { (count, name) -> counted(count, name) }
+    val new = counted(recipes to "recipe", versions to "version", runs to "run", notes to "note")
     return listOfNotNull(
-        "Added ${new.inARow()}.".takeIf { new.isNotEmpty() },
+        "Added $new.".takeIf { new.isNotEmpty() },
         "${counted(toTrash, "recipe")} went to the trash, as before.".takeIf { toTrash > 0 },
         when {
             known > 0 && isNothing -> "Everything in this file was here already."
@@ -92,7 +76,7 @@ internal val TimerRisk.title: String
 internal val TimerRisk.whenFine: String
     get() = when (this) {
         TimerRisk.NOTIFICATIONS -> "The alarm can be shown."
-        TimerRisk.EXACT_ALARMS -> "Timers may ring to the second."
+        TimerRisk.EXACT_ALARMS -> "Timers ring to the second."
         TimerRisk.FULL_SCREEN -> "The alarm lights up the screen."
         TimerRisk.BATTERY -> "The phone lets me stay awake."
         TimerRisk.VOLUME -> "Loud enough to be heard."

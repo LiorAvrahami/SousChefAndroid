@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +51,7 @@ import com.lioravrahami.souschef.ui.components.SectionTitle
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.SousScreen
+import com.lioravrahami.souschef.ui.components.ago
 import com.lioravrahami.souschef.ui.theme.SousTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,6 +60,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import java.time.LocalDate
 import kotlin.math.abs
 
 internal data class SettingsState(
@@ -65,7 +68,7 @@ internal data class SettingsState(
     val line: LineState = LineState(),
     /** The step the cook has reached in the guide to Claude, when it is not finished. */
     val guideStep: Int? = null,
-    /** How many things could silence an alarm; null while looking. */
+    /** How many things could get in the way of an alarm; null while looking. */
     val timerRisks: Int? = null,
     /** Recipes in the trash; null while looking. */
     val trashed: Int? = null,
@@ -125,7 +128,6 @@ fun SettingsScreen(app: AppContainer, onBack: () -> Unit, onClaude: () -> Unit, 
 
     SettingsPage(
         state = state,
-        now = System.currentTimeMillis(),
         onBack = onBack,
         actions = object : SettingsActions {
             override fun change(choice: (Choices) -> Choices) = app.settings.change(choice)
@@ -149,7 +151,7 @@ private fun <I> ManagedActivityResultLauncher<I, *>.launchOr(input: I, otherwise
 }
 
 @Composable
-internal fun SettingsPage(state: SettingsState, now: Long, onBack: () -> Unit, actions: SettingsActions) {
+internal fun SettingsPage(state: SettingsState, onBack: () -> Unit, actions: SettingsActions, today: LocalDate = LocalDate.now()) {
     SousScreen("Settings", onBack = onBack) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
@@ -164,7 +166,7 @@ internal fun SettingsPage(state: SettingsState, now: Long, onBack: () -> Unit, a
             WhileCookingCard(state.choices, actions::change)
             AlarmCard(state.choices.alarmMinutes) { choice -> actions.change { it.copy(alarmMinutes = choice) } }
             SectionTitle("Backup")
-            BackupCard(state.backup, state.lastSaved, now, actions)
+            BackupCard(state.backup, state.lastSaved, today, actions)
             LinkCard(Icons.Default.Delete, "Trash", trashInWords(state.trashed), actions::openTrash)
             Text(
                 "Sous Chef ${BuildConfig.VERSION_NAME}",
@@ -231,7 +233,7 @@ private fun TimerCard(risks: Int?, onOpen: () -> Unit) {
         null -> LinkCard(SousIcons.Timer, "Timer check", "Looking …", onOpen)
         0 -> LinkCard(SousIcons.Timer, "Timer check", "All set", onOpen) { AllFine() }
         else -> LinkCard(
-            SousIcons.Timer, "Timer check", "${counted(risks, "thing")} could silence an alarm", onOpen, color = SousTheme.accents.timerContainer,
+            SousIcons.Timer, "Timer check", "${counted(risks, "thing")} could get in the way", onOpen, color = SousTheme.accents.timerContainer,
         ) { Icon(Icons.Default.Warning, contentDescription = null, tint = SousTheme.accents.timer, modifier = Modifier.size(36.dp)) }
     }
 }
@@ -257,7 +259,7 @@ private fun BoldnessCard(chosen: Boldness, onChoose: (Boldness) -> Unit) {
 /** A card whose rows reach nearly to its edge. */
 @Composable
 internal fun ChoiceCard(content: @Composable () -> Unit) {
-    SousCard(padding = androidx.compose.foundation.layout.PaddingValues(8.dp)) {
+    SousCard(padding = PaddingValues(8.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
     }
 }
@@ -304,13 +306,13 @@ private fun AlarmCard(minutes: Int, onChoose: (Int) -> Unit) {
 }
 
 @Composable
-private fun BackupCard(state: BackupState, lastSaved: Long?, now: Long, actions: SettingsActions) {
+private fun BackupCard(state: BackupState, lastSaved: Long?, today: LocalDate, actions: SettingsActions) {
     val busy = state as? BackupState.Busy
     SousCard {
         Text("All recipes, runs and notes in one file. Good for a new phone.", style = MaterialTheme.typography.bodyLarge)
         Text(
             when (busy?.task) {
-                null -> if (lastSaved == null) "Never saved to a file so far." else "Last saved ${dayInWords(lastSaved, now)}."
+                null -> if (lastSaved == null) "Never saved to a file so far." else "Last saved ${ago(lastSaved, today)}."
                 BackupTask.RESTORE -> "Reading the file …"
                 else -> "Packing everything …"
             },

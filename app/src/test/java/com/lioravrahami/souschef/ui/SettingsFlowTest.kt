@@ -1,4 +1,4 @@
-package com.lioravrahami.souschef.ui.settings
+package com.lioravrahami.souschef.ui
 
 import android.app.Activity
 import android.app.Application
@@ -25,13 +25,16 @@ import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.data.settings.FakeKeystore
 import com.lioravrahami.souschef.show
+import com.lioravrahami.souschef.ui.settings.ClaudeScreen
+import com.lioravrahami.souschef.ui.settings.SettingsScreen
+import com.lioravrahami.souschef.ui.settings.TimerCheckScreen
+import com.lioravrahami.souschef.ui.settings.TrashScreen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,16 +45,16 @@ import java.io.File
 /** The real screens with the real app behind them. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = Shots.PHONE)
-class SettingsWiringTest {
-    @get:Rule
+class SettingsFlowTest {
+    @get:Rule(order = 0)
+    val keystore = FakeKeystore()
+
+    @get:Rule(order = 1)
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val app = AppContainer.from(context)
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
-
-    @Before
-    fun setUp() = FakeKeystore.install()
 
     /** Not faster than a person. */
     private fun press(text: String) {
@@ -116,7 +119,7 @@ class SettingsWiringTest {
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, request.action)
         val file = File(context.cacheDir, "chosen.json")
         answer(request, file)
-        waitFor("1 recipe and 0 runs are in the file")
+        waitFor("1 recipe is in the file")
         press("OK")
         rule.onNodeWithText("Last saved today.").assertExists()
 

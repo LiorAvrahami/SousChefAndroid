@@ -67,8 +67,10 @@ object DecisionRules {
         decisions.newAxes.forEach(work::newAxis)
         decisions.runs.forEach(work::reading)
         work.markRead(readTrialIds)
-        decisions.knobs.forEach(work::knob)
-        decisions.planReview.filter { !it.ok }.forEach(work::limits)
+        // Objections to the draft may repeat what was just decided about a knob; that makes one decision, not two.
+        val objections = decisions.planReview.filter { !it.ok }
+        decisions.knobs.forEach { d -> work.knob(d.narrowedTo(objections.flatMap { it.limits }.firstOrNull { it.knobId == d.knobId })) }
+        objections.map { it.copy(limits = it.limits.filter { l -> decisions.knobs.none { d -> d.knobId == l.knobId } }) }.forEach(work::limits)
         decisions.links.forEach(work::link)
         decisions.beliefs.forEach(work::belief)
         decisions.newVersion.firstOrNull()?.let(work::version)
@@ -76,6 +78,13 @@ object DecisionRules {
         work.message(decisions.message)
         work.markStudied()
         return Applied(work.details, work.rejected, decisions.weights.filter(::sane))
+    }
+
+    private fun KnobDecision.narrowedTo(limit: KnobLimit?): KnobDecision {
+        if (limit == null || !tuning) return this
+        val low = max(min ?: limit.min, limit.min)
+        val high = min(max ?: limit.max, limit.max)
+        return if (low < high) copy(min = low, max = high) else this
     }
 
     private fun sane(w: WeightEstimate): Boolean =
@@ -187,7 +196,7 @@ object DecisionRules {
 
         private fun store(old: Knob, new: Knob, amount: Amount?, why: String) {
             brain { b -> b.copy(knobs = b.knobs.map { if (it.id == old.id) new else it }) }
-            val name = old.name.ifBlank { old.id }.let { if (old.kind == AmountKind.INGREDIENT) it else "$it ${if (old.kind == AmountKind.TIME) "time" else "temperature"}" }
+            val name = old.name.ifBlank { old.id }
             val text = when {
                 old.tuning && !new.tuning -> "No more changes to: $name."
                 !old.tuning && new.tuning -> "Experimenting again with: $name."
@@ -330,8 +339,11 @@ object DecisionRules {
             )
             is LabChange.RecipeImproved -> {
                 val version = details.version(change.versionId) ?: return details
-                if (RecipeText.amounts(version.steps).size != change.before.size) return details
-                val old = version.copy(steps = RecipeText.withValues(version.steps, change.before))
+                val now = RecipeText.values(version.steps)
+                if (now.size != change.before.size || now.size != change.after.size) return details
+                // Only what this change has changed; later improvements of other amounts stay.
+                val values = now.mapIndexed { i, value -> if (change.before[i] == change.after[i]) value else change.before[i] }
+                val old = version.copy(steps = RecipeText.withValues(version.steps, values))
                 details.copy(
                     recipe = details.recipe.copy(currentVersionId = change.previousVersionId ?: details.recipe.currentVersionId),
                     versions = details.versions.map { if (it.id == old.id) old else it },

@@ -8,7 +8,8 @@ import com.lioravrahami.souschef.data.settings.AppSettings
 internal const val CLAUDE_TASKS_URL = "https://claude.ai/code/routines"
 
 /**
- * The pages of the guide to the cook's own Claude, one thing to do on each. The names of the buttons on claude.ai come from
+ * The pages of the guide to the cook's own Claude, one thing to do on each, in the order they come up. The names of the buttons
+ * on claude.ai come from
  * https://code.claude.com/docs/en/routines (December 2026).
  */
 internal enum class GuidePage(val step: Int) {
@@ -132,7 +133,7 @@ internal val GuidePage.words: GuideText
             listOf(
                 "*Trigger*: choose *API*.",
                 "*Repository*: choose *$REPOSITORY*.",
-                "*Advanced settings*, *Connectors*: remove them all. I need none.",
+                "*Connectors*, under *Advanced settings*: remove them all. I need none.",
             ),
         )
         GuidePage.TOKEN_OF_NEW -> GuideText(

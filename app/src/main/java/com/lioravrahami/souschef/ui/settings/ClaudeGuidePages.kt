@@ -1,5 +1,9 @@
 package com.lioravrahami.souschef.ui.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,20 +58,35 @@ import com.lioravrahami.souschef.ui.components.GiantButton
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.theme.SousTheme
 
-/** One page of the guide: like a cooking page, one thing to do and one obvious button. */
+/** The guide to the cook's own Claude. Its pages are like cooking pages: one thing to do, one obvious button, and they slide. */
 @Composable
 internal fun GuideView(guide: BrainPage.Guide, actions: BrainActions) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             GuideStrip(guide.page.step, onBack = actions::back, onLater = actions::later)
-            if (guide.page == GuidePage.HELLO) ReadyToCall(Modifier.weight(1f)) else ThingsToDo(guide, actions, Modifier.weight(1f))
-            Column(
-                Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                guide.hint?.let { Hint(it.on(guide.page), good = it == PasteHint.OTHER_HALF) }
-                GuideButtons(guide, actions)
-            }
+            AnimatedContent(
+                targetState = guide.page,
+                transitionSpec = {
+                    val way = if (targetState > initialState) 1 else -1
+                    slideInHorizontally { it * way } togetherWith slideOutHorizontally { -it * way }
+                },
+                label = "page",
+                modifier = Modifier.weight(1f),
+            ) { page -> OnePage(guide.copy(page = page), actions) }
+        }
+    }
+}
+
+@Composable
+private fun OnePage(guide: BrainPage.Guide, actions: BrainActions) {
+    Column(Modifier.fillMaxSize()) {
+        if (guide.page == GuidePage.HELLO) ReadyToCall(Modifier.weight(1f)) else ThingsToDo(guide, actions, Modifier.weight(1f))
+        Column(
+            Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            guide.hint?.let { Hint(it.on(guide.page), good = it == PasteHint.OTHER_HALF) }
+            GuideButtons(guide, actions)
         }
     }
 }

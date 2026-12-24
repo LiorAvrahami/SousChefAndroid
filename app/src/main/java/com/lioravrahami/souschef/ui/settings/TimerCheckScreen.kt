@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import java.time.LocalDate
 import kotlin.math.abs
 
 internal data class TimerCheckState(
@@ -152,6 +153,7 @@ internal fun TimerCheckPage(
     onFix: (TimerCheckItem) -> Unit,
     onTest: () -> Unit,
     onStop: (KitchenTimer) -> Unit,
+    today: LocalDate = LocalDate.now(),
 ) {
     SousScreen("Timer check", onBack = onBack) { padding ->
         Column(
@@ -164,7 +166,7 @@ internal fun TimerCheckPage(
             problems.forEach { ProblemCard(it, it.risk in state.lockedAway, onFix) }
             SelfTest(state, hasProblems = problems.isNotEmpty(), clock, onTest, onStop)
             if (fine.isNotEmpty()) FineCard(fine)
-            if (state.diary.isNotEmpty()) Diary(state.diary, now = clock.wall())
+            if (state.diary.isNotEmpty()) Diary(state.diary, today)
         }
     }
 }
@@ -186,7 +188,7 @@ private fun Verdict(known: Boolean, problems: Int) {
             when {
                 !known -> "Having a look …"
                 problems == 0 -> "All set. Nothing is in the way of an alarm."
-                else -> "${counted(problems, "thing")} could silence an alarm."
+                else -> "${counted(problems, "thing")} could get in the way of an alarm."
             },
             style = MaterialTheme.typography.headlineSmall,
         )
@@ -274,7 +276,7 @@ private fun SelfTest(state: TimerCheckState, hasProblems: Boolean, clock: TimerC
 }
 
 @Composable
-private fun Diary(diary: List<RingRecord>, now: Long) {
+private fun Diary(diary: List<RingRecord>, today: LocalDate) {
     SectionTitle("The last alarms")
     SousCard {
         TimerLogic.punctuality(diary)?.let { Text(it.withUnitsAttached(), style = MaterialTheme.typography.titleMedium) }
@@ -287,7 +289,7 @@ private fun Diary(diary: List<RingRecord>, now: Long) {
                 Column(Modifier.weight(1f)) {
                     Text(record.label, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        listOfNotNull(momentInWords(record.dueWall, now), record.circumstances).joinToString(", "),
+                        listOfNotNull(momentInWords(record.dueWall, today), record.circumstances).joinToString(", "),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

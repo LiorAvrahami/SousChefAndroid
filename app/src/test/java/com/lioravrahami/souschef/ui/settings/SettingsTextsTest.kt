@@ -6,25 +6,8 @@ import com.lioravrahami.souschef.data.backup.BackupState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.time.LocalDateTime
-import java.time.ZoneId
 
 class SettingsTextsTest {
-    private val zone = ZoneId.of("Asia/Jerusalem")
-    private fun at(year: Int, month: Int, day: Int, hour: Int, minute: Int = 0) =
-        LocalDateTime.of(year, month, day, hour, minute).atZone(zone).toInstant().toEpochMilli()
-
-    @Test
-    fun daysAreCountedByTheCalendar() {
-        val now = at(2026, 12, 24, 0, 10)
-        assertEquals("today", dayInWords(at(2026, 12, 24, 0, 5), now, zone))
-        assertEquals("ten minutes ago, but yesterday", "yesterday", dayInWords(at(2026, 12, 23, 23, 59), now, zone))
-        assertEquals("6 days ago", dayInWords(at(2026, 12, 18, 12), now, zone))
-        assertEquals("on 17 December", dayInWords(at(2026, 12, 17, 12), now, zone))
-        assertEquals("on 3 May 2025", dayInWords(at(2025, 5, 3, 12), now, zone))
-        assertEquals("a clock that was wrong", "today", dayInWords(at(2027, 1, 1, 0), now, zone))
-    }
-
     @Test
     fun aRestoreIsToldInNumbers() {
         assertEquals("Added 3 recipes, 12 runs and 5 notes.", Added(recipes = 3, runs = 12, notes = 5).inWords())
@@ -47,7 +30,9 @@ class SettingsTextsTest {
     fun onlyResultsAreWorthAWord() {
         assertNull(BackupState.Idle.message)
         assertEquals("Nothing new", BackupState.Restored(Added(known = 1)).message!!.first)
-        assertEquals("Saved" to "1 recipe and 0 runs are in the file. Keep it somewhere safe.", BackupState.Saved(1, 0).message)
+        assertEquals("Saved" to "1 recipe is in the file. Keep it somewhere safe.", BackupState.Saved(1, 0).message)
+        assertEquals("Saved" to "3 recipes and 45 runs are in the file. Keep it somewhere safe.", BackupState.Saved(3, 45).message)
+        assertEquals("Saved" to "There was nothing to save yet, so the file is empty.", BackupState.Saved(0, 0).message)
     }
 
     @Test
