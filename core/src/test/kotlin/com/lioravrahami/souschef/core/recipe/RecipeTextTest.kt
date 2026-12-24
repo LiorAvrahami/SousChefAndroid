@@ -119,6 +119,8 @@ class RecipeTextTest {
             "Heat the milk to 40[°C]" to "milk",
             "Preheat the oven to 200[°C]" to "oven",
             "Preheat the oven with a stone inside to 230[°C]" to "oven",
+            "Preheat the oven with the pot in it to 240[°C]" to "oven",
+            "Preheat the oven to 100[°C] and heat the oil in a pot to 180[°C]" to "pot",
             "Bake on the lower rack, reduce to 180[°C]" to "oven",
             "Roast until the inside reaches 74[°C]" to "core",
             "Fry at 170[°C]" to "fry",

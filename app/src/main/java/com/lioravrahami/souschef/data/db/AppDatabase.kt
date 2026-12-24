@@ -34,8 +34,8 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         const val NAME = "souschef.db"
 
-        fun build(context: Context): AppDatabase =
-            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
+        fun build(context: Context, name: String = NAME): AppDatabase =
+            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
                 // One single file, so that Android's backup always copies a consistent database.
                 .setJournalMode(JournalMode.TRUNCATE)
                 .build()
