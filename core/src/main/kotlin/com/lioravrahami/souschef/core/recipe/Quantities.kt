@@ -30,12 +30,8 @@ internal object Quantities {
     private val NUMBER = """(?:${Numbers.PATTERN}|(?:${WHOLES.keys.joinToString("|")})$WORD_END)"""
 
     /** The quantity that begins at [at], or null. */
-    fun at(line: String, at: Int): Quantity? {
-        val found = thirdsOrQuarters(line, at) ?: between(line, at) ?: numberOrRange(line, at) ?: half(line, at) ?: one(line, at)
-        // The Hebrew "and" is glued to a word, but a digit needs a hyphen: "וחצי" -> "ו-0.5"
-        val isGluedWord = at > 0 && isHebrew(line[at - 1]) && !line[at].isDigit()
-        return if (found != null && isGluedWord) Quantity(at, found.end, found.value, "-" + found.number, found.isVague) else found
-    }
+    fun at(line: String, at: Int): Quantity? =
+        thirdsOrQuarters(line, at) ?: between(line, at) ?: numberOrRange(line, at) ?: half(line, at) ?: one(line, at)
 
     fun isHebrew(char: Char): Boolean = char in '\u05D0'..'\u05EA'
 
@@ -85,7 +81,8 @@ internal object Quantities {
             // "1-1/2 cups", "1 and 1/2 cups"
             separator in setOf("-", "and", "&") && value % 1 == 0.0 && number(second) < 1 ->
                 (value + number(second)).let { Quantity(at, end, it, spelling("$first $second", it)) }
-            separator in setOf("and", "&") -> single
+            // "reduce from 200 to 180 °C" is no range
+            separator in setOf("and", "&") || number(second) < value -> single
             else -> Quantity(at, end, (value + number(second)) / 2)
         }
     }
@@ -103,12 +100,13 @@ internal object Quantities {
     private val ARTICLE = Regex("""(?i)an?(?=$GAP)""")
 
     /**
-     * Hebrew has no "a": "כפית מלח" is a teaspoon of salt, but "עם כף עץ" is with a wooden spoon.
-     * In front of it only a single vav (\u05D5, "and") may be glued.
+     * Hebrew has no "a": "כפית מלח" is a teaspoon of salt and "לשעה" is for an hour, but "עם כף עץ" is with a wooden
+     * spoon. Only "and" may be glued to a spoon; to a time also "for" and "about".
      */
     private val HEBREW_ONE = Regex(
-        """(?<!\p{L}\p{L})(?<![a-zA-Z\u05D0-\u05D4\u05D6-\u05EA"״-])(?<!(?:עם|בעזרת|באמצעות|כל)$GAP)""" +
-            """(?=(?:כוס|כף|כפית)$GAP+(?!עץ|מדידה|חד)\p{L}|(?:שעה|דקה)$WORD_END)""",
+        """(?<!\p{L}\p{L}|["״-]|(?:עם|בעזרת|באמצעות|כל)$GAP)""" +
+            """(?:(?<!\p{L})|(?<=ו))(?=(?:כוס|כף|כפית)$GAP+(?!עץ|מדידה|חד|יד)\p{L})|""" +
+            """(?<!\p{L}\p{L}|["״-]|כל$GAP)(?:(?<!\p{L})|(?<=[ולכ]))(?=(?:שעה|דקה)$WORD_END)""",
     )
 
     private fun one(line: String, at: Int): Quantity? {

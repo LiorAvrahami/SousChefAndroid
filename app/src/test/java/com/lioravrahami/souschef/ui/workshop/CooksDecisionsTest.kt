@@ -141,10 +141,10 @@ class CooksDecisionsTest {
 
     @Test
     fun improvementsAreTakenBackInReverseOrder() {
-        fun RecipeDetails.improve(water: Double, at: Long): RecipeDetails {
+        fun RecipeDetails.improve(index: Int, value: Double, at: Long): RecipeDetails {
             val version = current!!
             val before = RecipeText.values(version.steps)
-            val after = before.toMutableList().also { it[1] = water }
+            val after = before.toMutableList().also { it[index] = value }
             val note = LabNote(
                 recipeId = "bread", createdAt = at, by = DecidedBy.APP, text = "New best.", change = LabChange.RecipeImproved(version.id, before, after),
             )
@@ -153,14 +153,16 @@ class CooksDecisionsTest {
                 labNotes = labNotes + note,
             )
         }
-        val better = bread().improve(370.0, noon + day).improve(390.0, noon + 2 * day)
-        assertEquals(listOf(true, false), notes(better).map { it.canUndo })
-        val back = DecisionRules.undo(better, notes(better).first().noteId)
-        assertEquals("now the one before can be taken back", listOf(false, true), notes(back).map { it.canUndo })
+        val water = 1
+        val salt = 2
+        val better = bread().improve(water, 370.0, noon + day).improve(water, 390.0, noon + 2 * day).improve(salt, 11.0, noon + 3 * day)
+        assertEquals("water was changed twice, so the last time comes first", listOf(true, true, false), notes(better).map { it.canUndo })
+        val back = DecisionRules.undo(better, notes(better)[1].noteId)
+        assertEquals("now the one before can be taken back", listOf(true, false, true), notes(back).map { it.canUndo })
         val written = describe(better).written()
         assertEquals("350 g", written.original!![0].amounts[1].view.primary)
         assertEquals("390 g", written.steps[0].amounts[1].view.primary)
-        val first = DecisionRules.undo(back, notes(back).last().noteId)
+        val first = notes(back).filter { it.canUndo }.fold(back) { d, note -> DecisionRules.undo(d, note.noteId) }
         assertNull("nothing to compare when all is as it was", describe(first).written().original)
     }
 
@@ -173,6 +175,31 @@ class CooksDecisionsTest {
         assertEquals(listOf("v1", "v2"), written.versions.map { it.id })
         assertEquals(2 to 7.0, written.versions[0].runs to written.versions[0].best)
         assertEquals("a single version needs no list", emptyList<Any>(), describe(bread().let { it.copy(versions = it.versions.take(1)) }).written().versions)
+    }
+
+    @Test
+    fun theEndsOfARangeMoveInMeasurableSteps() {
+        val (flour, water, salt) = RecipeText.amounts(bread().current!!.steps)
+        val steps = RangeSteps(water)
+        assertEquals("a twentieth of 350 g, rounded", 285.0, steps.low(300.0, up = false), 0.0)
+        assertEquals(320.0, steps.low(300.0, up = true), 0.0)
+        assertEquals("today's amount stays inside", 350.0, steps.low(345.0, up = true), 0.0)
+        assertEquals(350.0, steps.high(355.0, up = false), 0.0)
+        assertEquals("not further than a fifth ...", 70.0, generateSequence(300.0) { steps.low(it, up = false) }.take(50).last(), 0.0)
+        assertEquals("... or five times", 1750.0, generateSequence(400.0) { steps.high(it, up = true) }.take(200).last(), 0.0)
+        assertEquals("small amounts get small steps", 9.5, RangeSteps(salt).low(10.0, up = false), 0.0)
+        assertEquals("never below what is safe", 400.0, RangeSteps(flour, floor = 400.0).low(405.0, up = false), 0.0)
+    }
+
+    @Test
+    fun whatIsCookedForSafetyIsNotCookedShorter() {
+        val (recipe, versions) = Knobs.sync(
+            Recipe(id = "chicken", name = "Chicken", createdAt = noon),
+            listOf(RecipeVersion(id = "v", recipeId = "chicken", name = "Original", steps = listOf(Step.Text("Roast the chicken at 200[°C] for 40[min]")))),
+        )
+        val time = describe(RecipeDetails(recipe, versions, emptyList())).tweaks(null).first { it.amount.unit == "min" }
+        assertEquals("the usual range would begin at 24 min", "40 min", time.range.lowText)
+        assertTrue(time.range.floorReason!!.isNotBlank())
     }
 
     @Test

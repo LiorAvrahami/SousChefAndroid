@@ -11,6 +11,7 @@ import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.optimizer.Lab
+import com.lioravrahami.souschef.core.optimizer.MainIngredient
 import com.lioravrahami.souschef.core.recipe.Changes
 import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.PastedRecipe
@@ -115,7 +116,7 @@ class Laboratory(
 
     /** Computes and stores the next experiment, unless the cook has asked for a certain one that was not cooked yet. */
     private suspend fun plan(recipeId: String): ExperimentPlan? {
-        val details = store.details(recipeId) ?: return null
+        val details = store.update(recipeId) { MainIngredient.hold(it, lab().formatter.pantry) } ?: return null
         if (details.current?.steps.isNullOrEmpty()) return null
         details.brain.next?.let { if (it.kind == PlanKind.REQUESTED && stillFits(it, details)) return it }
         val daring = boldness()

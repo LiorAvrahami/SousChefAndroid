@@ -94,8 +94,7 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
     private fun isInForce(change: LabChange): Boolean = when (change) {
         is LabChange.KnobChanged -> details.knob(change.after.id)?.sameLimits(change.after) == true
         is LabChange.RecipeImproved ->
-            amounts[change.versionId]?.map { it.value }?.let { sameNumbers(it, change.after) } == true &&
-                (change.previousVersionId == null || current?.id == change.versionId)
+            amounts[change.versionId]?.let { stillHas(it, change) } == true && (change.previousVersionId == null || current?.id == change.versionId)
         is LabChange.TrustChanged -> details.trial(change.trialId)?.extra?.trust == change.after
         is LabChange.VersionAdded -> details.version(change.versionId)?.archived == false
         is LabChange.AxisAdded -> change.axis in details.recipe.customAxes
@@ -103,9 +102,13 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
 
     private fun Knob.sameLimits(other: Knob) = tuning == other.tuning && min == other.min && max == other.max
 
+    /** Whether the recipe still has the numbers that [change] brought. Other amounts may have moved on. */
+    private fun stillHas(now: List<Amount>, change: LabChange.RecipeImproved): Boolean =
+        now.size == change.before.size && now.size == change.after.size &&
+            now.all { change.before[it.index] == change.after[it.index] || same(it.value, change.after[it.index]) }
+
     /** Numbers written into a recipe's text are rounded a little. */
-    private fun sameNumbers(a: List<Double>, b: List<Double>) =
-        a.size == b.size && a.zip(b).all { (x, y) -> abs(x - y) <= BARELY * max(abs(x), abs(y)) }
+    private fun same(a: Double, b: Double) = abs(a - b) <= BARELY * max(abs(a), abs(b))
 
     // ---------------------------------------------------------------- Tweaks
 

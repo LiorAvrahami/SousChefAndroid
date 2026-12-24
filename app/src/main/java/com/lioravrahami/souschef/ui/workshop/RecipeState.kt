@@ -137,7 +137,7 @@ internal data class Tweak(
     val tuning: Boolean,
     val range: TweakRange,
     val decidedBy: DecidedBy,
-    /** Why Sous Chef has decided so; may be blank. */
+    /** Why it was decided so; may be blank. */
     val reason: String,
     /** The curve in one plain sentence. */
     val story: String,

@@ -41,7 +41,7 @@ import com.lioravrahami.souschef.ui.components.ScoreBadge
 import com.lioravrahami.souschef.ui.components.SectionTitle
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousIcons
-import com.lioravrahami.souschef.ui.cook.styled
+import com.lioravrahami.souschef.ui.components.styled
 import com.lioravrahami.souschef.ui.theme.SousTheme
 
 /** Everything the cook can do on the tab "Recipe". */

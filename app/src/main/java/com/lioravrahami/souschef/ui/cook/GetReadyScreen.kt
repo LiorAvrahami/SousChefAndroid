@@ -238,7 +238,8 @@ private fun TimerWarning(app: AppContainer) {
     val context = LocalContext.current
     var problems by remember { mutableStateOf(emptyList<TimerCheckItem>()) }
     LifecycleResumeEffect(Unit) {
-        problems = app.timerHealth.problems()
+        // The strongest alarms ring in spite of battery saving, so that hint may be put off. (It stays in the timer check.)
+        problems = app.timerHealth.problems().filter { it.risk != TimerRisk.BATTERY || app.settings.memo(BATTERY_HINT_PUT_OFF) == null }
         onPauseOrDispose {}
     }
     if (problems.isEmpty()) return
@@ -253,8 +254,20 @@ private fun TimerWarning(app: AppContainer) {
                 BigButton("Fix it", { runCatching { context.startActivity(fix.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }, role = ButtonRole.TIMER)
             }
         }
+        if (problems.all { it.risk == TimerRisk.BATTERY }) {
+            BigButton(
+                "Not now",
+                onClick = {
+                    app.settings.memo(BATTERY_HINT_PUT_OFF, "yes")
+                    problems = emptyList()
+                },
+                role = ButtonRole.QUIET,
+            )
+        }
     }
 }
+
+private const val BATTERY_HINT_PUT_OFF = "battery_hint_put_off"
 
 /** What is wrong, in one sentence. */
 val TimerRisk.inWords: String

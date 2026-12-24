@@ -44,21 +44,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lioravrahami.souschef.core.recipe.AmountCard
 import com.lioravrahami.souschef.core.recipe.CookPage
-import com.lioravrahami.souschef.core.recipe.TextPiece
 import com.lioravrahami.souschef.core.timer.KitchenTimer
 import com.lioravrahami.souschef.core.timer.TimerClock
 import com.lioravrahami.souschef.core.timer.TimerState
@@ -73,6 +67,7 @@ import com.lioravrahami.souschef.ui.components.GiantButton
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.TimerFace
 import com.lioravrahami.souschef.ui.components.rememberTimerFace
+import com.lioravrahami.souschef.ui.components.styled
 import com.lioravrahami.souschef.ui.theme.SousTheme
 import java.util.Date
 
@@ -131,24 +126,6 @@ private fun Instruction(page: CookPage.Do, modifier: Modifier) {
                 Text(text, style = style.copy(fontSize = 30.sp, lineHeight = 38.sp, textDirection = TextDirection.Content))
                 page.cards.forEach { AmountCardView(it, large = false) }
             }
-        }
-    }
-}
-
-/** Numbers jump out; numbers of an experiment in its colour. */
-@Composable
-internal fun List<TextPiece>.styled(): AnnotatedString {
-    val scheme = MaterialTheme.colorScheme
-    val rightToLeft = any { piece -> piece.text.any { it in '\u0590'..'\u08FF' } }
-    return buildAnnotatedString {
-        forEach { piece ->
-            if (!piece.strong && !piece.changed) {
-                append(piece.text)
-                return@forEach
-            }
-            // A number and its unit stay on one line, and in this order even in a Hebrew sentence.
-            val number = piece.text.replace(' ', '\u00A0').let { if (rightToLeft) "\u2066$it\u2069" else it }
-            withStyle(SpanStyle(color = if (piece.changed) scheme.tertiary else scheme.primary, fontWeight = FontWeight.ExtraBold)) { append(number) }
         }
     }
 }

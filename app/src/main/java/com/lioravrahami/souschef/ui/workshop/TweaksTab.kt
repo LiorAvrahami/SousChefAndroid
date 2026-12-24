@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -224,10 +225,11 @@ private fun RangeButton(range: TweakRange, onClick: () -> Unit) {
     }
 }
 
+/** Why it is so, and who said it. */
 @Composable
 private fun WhoDecided(tweak: Tweak, chefConnected: Boolean, onLeaveToChef: () -> Unit) {
     when (tweak.decidedBy) {
-        DecidedBy.APP -> Unit
+        DecidedBy.APP -> if (tweak.reason.isNotEmpty()) Decision(Icons.Default.Info, tweak.reason)
         DecidedBy.CHEF -> if (tweak.reason.isNotEmpty()) Decision(SousIcons.Sparkle, tweak.reason)
         DecidedBy.COOK -> Column {
             Decision(Icons.Default.Person, "You decided this.")

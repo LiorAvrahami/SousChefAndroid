@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.lioravrahami.souschef.core.model.Step
+import com.lioravrahami.souschef.core.recipe.Amount
 import com.lioravrahami.souschef.core.recipe.CookPlanner
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.AmountFormatter
@@ -50,13 +51,10 @@ internal fun shareFileIntent(name: String, file: Uri): Intent = Intent.createCho
     null,
 )
 
-/**
- * A recipe as people write it: what is needed in grams and in cups, then the steps. Pasted into this app it becomes the same
- * recipe again.
- */
+/** A recipe as people write it: what is needed, in grams and in cups, then the steps. It can be pasted into this app again. */
 internal fun plainRecipe(name: String, steps: List<Step>, notes: String, formatter: AmountFormatter): String {
     val amounts = RecipeText.amounts(steps)
-    val method = steps.mapIndexed { i, step -> RecipeText.plain(step, i, amounts).trim() }.filter { it.isNotEmpty() }
+    val method = steps.mapIndexed { i, step -> sentence(step, i, amounts, formatter).trim() }.filter { it.isNotEmpty() }
     val needed = CookPlanner.plan(steps, formatter = formatter).gather.map { card ->
         "- ${card.name}: ${card.view.primary}" + card.view.secondary?.let { " ($it)" }.orEmpty()
     }
@@ -71,4 +69,14 @@ internal fun plainRecipe(name: String, steps: List<Step>, notes: String, formatt
         method.forEachIndexed { i, step -> appendLine("${i + 1}. $step") }
         if (notes.isNotBlank()) appendLine().appendLine(notes.trim())
     }.trim()
+}
+
+/** "Add 1¾ cups water", with every amount the way the app shows it. Hebrew units stay as they were written. */
+private fun sentence(step: Step, stepIndex: Int, amounts: List<Amount>, formatter: AmountFormatter): String {
+    if (step !is Step.Text) return RecipeText.plain(step, stepIndex, amounts)
+    return amounts.filter { it.stepIndex == stepIndex }.asReversed().fold(step.text) { text, amount ->
+        val written = if (amount.unit.any { it in '\u05D0'..'\u05EA' }) "${AmountFormatter.number(amount.value)} ${amount.unit}"
+        else formatter.view(amount.value, amount.unit, amount.name).written
+        amount.span?.let { text.replaceRange(it, written) } ?: text
+    }
 }
