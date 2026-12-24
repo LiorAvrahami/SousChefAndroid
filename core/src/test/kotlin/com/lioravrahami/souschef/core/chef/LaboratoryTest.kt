@@ -22,19 +22,6 @@ import org.junit.Test
 
 /** The whole hybrid loop with a pretend database and a scripted AI, but the real optimizer. */
 class LaboratoryTest {
-    private class MapStore(vararg recipes: RecipeDetails) : LabStore {
-        val all = recipes.associateBy { it.recipe.id }.toMutableMap()
-        val open = mutableListOf<Errand>()
-        val weights = mutableListOf<WeightEstimate>()
-        override suspend fun details(recipeId: String) = all[recipeId]
-        override suspend fun unread() = all.values.filter { it.needsReading }.map { it.recipe.id }
-        override suspend fun update(recipeId: String, change: (RecipeDetails) -> RecipeDetails) = all[recipeId]?.let(change)?.also { all[recipeId] = it }
-        override suspend fun remember(weights: List<WeightEstimate>) { this.weights += weights }
-        override suspend fun errands() = open.toList()
-        override suspend fun saveErrand(errand: Errand) { open.removeAll { it.id == errand.id }; open += errand }
-        override suspend fun removeErrand(errandId: String) { open.removeAll { it.id == errandId } }
-    }
-
     /** An AI that answers when the test says so. */
     private class SlowChef : ChefMessenger {
         val questions = mutableListOf<LlmRequest>()

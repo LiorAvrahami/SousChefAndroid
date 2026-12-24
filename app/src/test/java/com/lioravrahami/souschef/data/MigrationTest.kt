@@ -27,7 +27,7 @@ class MigrationTest {
 
     @Test
     fun recipesOfTheFirstAppSurvive() {
-        helper.createDatabase(AppDatabase.NAME, 1).apply {
+        helper.createDatabase(OLD, 1).apply {
             execSQL("INSERT INTO recipes (id, name, createdAt, updatedAt, deletedAt, customAxes, notes) VALUES ('r', 'Rice', 1, 2, NULL, '[]', 'family classic')")
             execSQL(
                 "INSERT INTO versions (id, recipeId, name, steps, parentVersionId, createdAt, archived, origin, note) VALUES ('v', 'r', 'v1', ?, NULL, 1, 0, 'MANUAL', '')",
@@ -39,9 +39,9 @@ class MigrationTest {
             )
             close()
         }
-        helper.runMigrationsAndValidate(AppDatabase.NAME, 2, true).close()
+        helper.runMigrationsAndValidate(OLD, 2, true).close()
 
-        val db = AppDatabase.build(instrumentation.targetContext)
+        val db = AppDatabase.build(instrumentation.targetContext, OLD)
         val repository = RecipeRepository(db)
         runBlocking {
             assertEquals(listOf("r"), repository.tidyUp())
@@ -62,5 +62,10 @@ class MigrationTest {
             assertEquals(1.0, run.extra.trust, 0.0)
         }
         db.close()
+    }
+
+    private companion object {
+        /** Not the file of the app itself, which opens its own when the test starts. */
+        const val OLD = "first-app.db"
     }
 }
