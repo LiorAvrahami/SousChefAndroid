@@ -135,6 +135,6 @@ fun BigIconButton(
     enabled: Boolean = true,
 ) {
     IconButton(onClick = onClick, enabled = enabled, modifier = modifier.size(64.dp)) {
-        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(34.dp))
+        Icon(icon, contentDescription = description, tint = if (enabled) tint else tint.copy(alpha = 0.38f), modifier = Modifier.size(34.dp))
     }
 }

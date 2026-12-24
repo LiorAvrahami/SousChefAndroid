@@ -38,8 +38,14 @@ object TestTags {
     const val WISHES = "wishes"
 
     const val EDITOR_NAME = "editor_name"
+
+    /** The text field of a step card; the one being written on has the focus. */
+    const val EDITOR_STEP = "editor_step"
     const val EDITOR_NEW_STEP = "editor_new_step"
     const val EDITOR_ADD_WAIT = "editor_add_wait"
     const val EDITOR_SAVE = "editor_save"
     const val DIAL = "dial"
+
+    /** Takes over the time of the dial. */
+    const val DIAL_DONE = "dial_done"
 }

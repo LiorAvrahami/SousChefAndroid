@@ -48,7 +48,7 @@ jobs:
         run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest
 
       - name: Build signed release APK
-        run: ./gradlew --no-daemon assembleRelease -PversionCode=${{ github.run_number }} -PversionName=${{ env.VERSION_NAME }}
+        run: ./gradlew --no-daemon :app:assembleRelease -PversionCode=${{ github.run_number }} -PversionName=${{ env.VERSION_NAME }}
 
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk "SousChef-v${{ env.VERSION_NAME }}.apk"
