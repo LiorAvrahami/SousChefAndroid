@@ -1,6 +1,5 @@
 package com.lioravrahami.souschef.ui.home
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +56,7 @@ import com.lioravrahami.souschef.ui.components.ScoreBadge
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.SousScreen
+import com.lioravrahami.souschef.ui.components.ago
 import com.lioravrahami.souschef.ui.components.rememberTimerFace
 import com.lioravrahami.souschef.ui.theme.SousTheme
 import kotlinx.coroutines.flow.SharingStarted
@@ -195,8 +195,7 @@ private fun RecipeCard(summary: RecipeSummary, onCook: () -> Unit, onExperiment:
 private fun history(summary: RecipeSummary): String {
     val last = summary.lastCookedAt ?: return "never cooked"
     val times = if (summary.runCount == 1) "1 run" else "${summary.runCount} runs"
-    val ago = DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS)
-    return "$times · ${ago.toString().lowercase()}"
+    return "$times · ${ago(last)}"
 }
 
 @Composable

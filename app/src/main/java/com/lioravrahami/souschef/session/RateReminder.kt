@@ -47,7 +47,7 @@ class RateReminder(context: Context, params: WorkerParameters) : CoroutineWorker
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("How was the $recipe?")
             .setContentText("Rate it while you still taste it.")
             .setContentIntent(open)
