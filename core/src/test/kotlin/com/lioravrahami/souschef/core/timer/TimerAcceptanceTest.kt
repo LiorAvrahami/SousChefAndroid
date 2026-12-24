@@ -82,6 +82,19 @@ class TimerAcceptanceTest {
         assertEquals(TimerState.RUNNING, again.state)
         assertEquals(60, TimerLogic.remainingSeconds(again, clock))
         assertEquals("a restarted timer has not rung yet", null, again.rangWall)
+        assertEquals("100 + 400 s on the stove so far, and a minute to come", 560_000, again.totalMs)
+        val late = TimerLogic.extend(rung.copy(state = TimerState.MISSED), 60, clock)
+        assertEquals("nobody was there: who knows how long it really stood", 420_000, late.totalMs)
+    }
+
+    @Test
+    fun notDoneAlthoughTheWaitIsOver() {
+        assertEquals("a quarter of an hour", 180, TimerLogic.someMore(900, waited = 900))
+        assertEquals("not timed by the app", 180, TimerLogic.someMore(900, waited = null))
+        assertEquals("a pancake", 30, TimerLogic.someMore(60, waited = 60))
+        assertEquals("a roast", 900, TimerLogic.someMore(5400, waited = 5460))
+        assertEquals("a dough", 3600, TimerLogic.someMore(12 * 3600, waited = 12 * 3600))
+        assertEquals("stopped by accident: the rest", 420, TimerLogic.someMore(900, waited = 480))
     }
 
     @Test

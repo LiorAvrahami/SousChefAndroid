@@ -213,6 +213,8 @@ class RunDraftTest {
     @Test
     fun hebrewNamesDoNotTearASentenceApart() {
         assertEquals("Water", "Water".isolated())
+        assertEquals("You changed ⁨קמח⁩: 500 g → 520 g, ⁨שמן זית⁩: 2 tbsp → 3 tbsp.", "You changed קמח: 500 g → 520 g, שמן זית: 2 tbsp → 3 tbsp.".withNamesIsolated())
+        assertEquals("a Hebrew sentence reads from the right anyway", "יותר מים: 520 g", "יותר מים: 520 g".withNamesIsolated())
         assertEquals("\u2068קמח\u2069: 500 g instead of 480 g", AmountRow(0, "קמח", "500 g", insteadOf = "480 g").summary)
     }
 }

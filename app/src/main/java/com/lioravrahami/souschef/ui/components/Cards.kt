@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.recipe.AmountCard
@@ -48,51 +49,83 @@ fun SousCard(
     }
 }
 
-/**
- * One ingredient, big enough to read from the other side of the counter: grams first, cups right below.
- * [large] for pages with one or two of them, otherwise a compact row.
- */
+/** How large an ingredient is shown, and the room that takes in dp: more when an experiment has changed it, or when it is given in ml. */
+enum class CardSize(val height: Int, val whenChanged: Int, val asWritten: Int, val gap: Int) {
+    /** For one or two of them: readable from the other side of the kitchen. */
+    LARGE(176, 30, 24, 12),
+
+    /** A row with the cups below the grams. */
+    MEDIUM(88, 30, 24, 12),
+
+    /** Everything on one line, when there are many or the phone is small. */
+    SMALL(56, 26, 0, 8),
+}
+
+/** One ingredient: grams first, cups right next to them. */
 @Composable
-fun AmountCardView(card: AmountCard, modifier: Modifier = Modifier, large: Boolean = true) {
+fun AmountCardView(card: AmountCard, modifier: Modifier = Modifier, size: CardSize = CardSize.LARGE) {
     val view = card.view
     val changed = card.usual != null
     SousCard(
         modifier = modifier,
         color = if (changed) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        padding = if (large) PaddingValues(horizontal = 24.dp, vertical = 20.dp) else PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+        padding = when (size) {
+            CardSize.LARGE -> PaddingValues(horizontal = 24.dp, vertical = 20.dp)
+            CardSize.MEDIUM -> PaddingValues(horizontal = 20.dp, vertical = 14.dp)
+            CardSize.SMALL -> PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+        },
     ) {
         val name = card.name.replaceFirstChar { it.uppercase() }
-        if (large) {
-            Text(name, style = MaterialTheme.typography.titleLarge)
-            Text(view.primary, style = MaterialTheme.typography.displayMedium)
-            SecondLines(card, MaterialTheme.typography.headlineMedium, TextAlign.Start)
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (size) {
+            CardSize.LARGE -> {
+                Text(name, style = MaterialTheme.typography.titleLarge)
+                Text(view.primary, style = MaterialTheme.typography.displayMedium)
+                SecondLines(card, MaterialTheme.typography.headlineMedium, TextAlign.Start)
+            }
+            CardSize.MEDIUM -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.End) {
                     Text(view.primary, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
                     SecondLines(card, MaterialTheme.typography.titleMedium, TextAlign.End)
                 }
             }
+            CardSize.SMALL -> OneLine(card, name)
         }
     }
 }
 
 @Composable
-private fun SecondLines(card: AmountCard, style: androidx.compose.ui.text.TextStyle, align: TextAlign) {
-    card.view.secondary?.let {
-        val estimated = if (card.view.counted) card.view.gramsEstimated else card.view.cupsEstimated
-        Text((if (estimated) "≈ " else "") + it, style = style, color = MaterialTheme.colorScheme.primary, textAlign = align)
+private fun OneLine(card: AmountCard, name: String) {
+    Column(horizontalAlignment = Alignment.End) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(card.view.primary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+            card.view.secondary?.let {
+                Text(about(card) + it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+            }
+        }
+        card.usual?.let { Usual(it.primary) }
     }
+}
+
+/** "≈ " when the other unit is only an estimate. */
+private fun about(card: AmountCard) = if (if (card.view.counted) card.view.gramsEstimated else card.view.cupsEstimated) "≈ " else ""
+
+@Composable
+private fun Usual(amount: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(SousIcons.Flask, contentDescription = "Experiment", modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.tertiary)
+        Text("usually $amount", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.tertiary)
+    }
+}
+
+@Composable
+private fun SecondLines(card: AmountCard, style: androidx.compose.ui.text.TextStyle, align: TextAlign) {
+    card.view.secondary?.let { Text(about(card) + it, style = style, color = MaterialTheme.colorScheme.primary, textAlign = align) }
     card.view.asWritten?.let {
         Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = align)
     }
-    card.usual?.let { usual ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(SousIcons.Flask, contentDescription = "Experiment", modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.tertiary)
-            Text("usually ${usual.primary}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.tertiary)
-        }
-    }
+    card.usual?.let { Usual(it.primary) }
 }
 
 /** "water  400 g → 440 g  +10 %" */

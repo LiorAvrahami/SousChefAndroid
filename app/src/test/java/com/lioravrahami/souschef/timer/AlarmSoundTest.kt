@@ -162,6 +162,69 @@ class AlarmSoundTest {
         assertEquals(1, alarmVolume())
     }
 
+    /** Android plays alarms to where a call is: into the ear. */
+    @Test
+    fun duringACallItIsLowAtFirst() {
+        for (call in listOf(AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION)) {
+            audio.mode = call
+            setAlarmVolume(1)
+            ring()
+            letTheAlarmPlay(10_000)
+            val player = shadowOf(players.last())
+            assertEquals(0.125f, player.leftVolume, 0f)
+            assertEquals("not raised either", 1, alarmVolume())
+            assertTrue("but it buzzes", shadowOf(vibrator()).isVibrating)
+
+            letTheAlarmPlay(20_000)
+            assertEquals("the phone lies on the table and nobody has noticed", 1f, player.leftVolume, 0f)
+            assertEquals(5, alarmVolume())
+            sound.stop()
+            letTheAlarmPlay()
+            assertEquals(1, alarmVolume())
+        }
+    }
+
+    @Test
+    fun aCallOnTheSpeakerIsNoReasonToWhisper() {
+        audio.mode = AudioManager.MODE_IN_CALL
+        @Suppress("DEPRECATION")
+        audio.isSpeakerphoneOn = true
+        ring()
+        letTheAlarmPlay(6_000)
+        assertEquals(1f, shadowOf(players.last()).leftVolume, 0f)
+    }
+
+    @Test
+    fun afterTheCallItIsLoudAtOnce() {
+        audio.mode = AudioManager.MODE_IN_CALL
+        ring()
+        letTheAlarmPlay(3_000)
+        audio.mode = AudioManager.MODE_NORMAL
+        letTheAlarmPlay(6_000)
+        assertEquals(1f, shadowOf(players.last()).leftVolume, 0f)
+
+        audio.mode = AudioManager.MODE_IN_CALL // the next call comes in while it rings
+        letTheAlarmPlay(3_000)
+        assertEquals(0.125f, shadowOf(players.last()).leftVolume, 0f)
+    }
+
+    @Test
+    fun onlyItsOwnSoundCounts() {
+        systemHears(1)
+        assertFalse("another alarm rings", sound.isHeard())
+        ring()
+        assertTrue(sound.isHeard())
+        assertFalse("that one was a notification", sound.isHeard(others = 1))
+        systemHears(2)
+        assertTrue(sound.isHeard(others = 1))
+        systemHears(0)
+        assertFalse("muted by the phone", sound.isHeard())
+        sound.stop()
+        letTheAlarmPlay()
+        systemHears(1)
+        assertFalse(sound.isHeard())
+    }
+
     @Test
     fun aNormalAlarmVolumeIsNotTouched() {
         setAlarmVolume(3)

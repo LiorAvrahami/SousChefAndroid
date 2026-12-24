@@ -41,6 +41,7 @@ import com.lioravrahami.souschef.ui.components.ButtonRole
 import com.lioravrahami.souschef.ui.components.ConfirmDialog
 import com.lioravrahami.souschef.ui.components.ScoreBadge
 import com.lioravrahami.souschef.ui.components.SectionTitle
+import com.lioravrahami.souschef.ui.components.Segments
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.styled

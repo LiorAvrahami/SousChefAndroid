@@ -14,6 +14,7 @@ import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.recipe.Changes
 import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.core.recipe.Safety
 import com.lioravrahami.souschef.core.recipe.capitalized
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.Pantry
@@ -42,9 +43,11 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
         fun asWritten(version: RecipeVersion, kind: PlanKind, why: String) =
             ExperimentPlan(version.id, RecipeText.values(version.steps), why, kind, basis = basis)
 
-        fun isTried(version: RecipeVersion) = details.doneTrials.any { it.versionId == version.id }
+        val batches = Batches(details)
+        // A dinner that was forgotten in the oven is nothing to compare with.
+        fun isTried(version: RecipeVersion) = details.doneTrials.any { it.versionId == version.id && it.extra.trust > 0 && batches.isUsual(it) }
         if (!isTried(current)) {
-            val why = if (details.doneTrials.isEmpty()) "First cook it as it is, so that there is something to compare with."
+            val why = if (details.doneTrials.none { it.extra.trust > 0 }) "First cook it as it is, so that there is something to compare with."
             else "The steps have changed, so cook it once as it is. Then there is something to compare with."
             return asWritten(current, PlanKind.BASELINE, why)
         }
@@ -97,7 +100,8 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
     /**
      * The run whose amounts should become the recipe: believed (with the noise of ratings taken into account, not just by its raw
      * score) to be better than the current recipe, and tried for real. Never one that was known already when the cook set the
-     * amounts by hand or took an improvement back. Null = keep the recipe.
+     * amounts by hand or took an improvement back, and never one that was cooked shorter or cooler than is known to be safe: that
+     * is for the cook to decide. Null = keep the recipe.
      */
     fun winner(details: RecipeDetails): Trial? {
         val current = details.current ?: return null
@@ -112,7 +116,8 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
             val version = details.version(run.versionId)
             version != null && !version.archived && run.extra.trust >= 0.5 && (run.finishedAt ?: run.createdAt) > decidedAt &&
                 !(run.versionId == current.id && same(run.values, now)) &&
-                refused.none { it.versionId == run.versionId && same(it.values, run.values) }
+                refused.none { it.versionId == run.versionId && same(it.values, run.values) } &&
+                Safety.floors(version).none { (index, floor) -> run.values.getOrNull(index)?.let { it < floor * (1 - 1e-3) } == true }
         }
         if (candidates.isEmpty()) return null
         val known = knowledge(details)
@@ -150,7 +155,7 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
         LAB_VERSION, details.recipe.id, details.recipe.currentVersionId, details.recipe.customAxes,
         details.versions.map { listOf(it.id, it.steps, it.original, it.archived) },
         details.brain.knobs.map { listOf(it.id, it.unit, it.tuning, it.min, it.max) }, details.brain.links, details.brain.beliefs,
-        details.doneTrials.map { listOf(it.id, it.versionId, it.values, it.overallScore, it.axes, it.extra.readAxes, it.extra.trust) },
+        details.doneTrials.map { listOf(it.id, it.versionId, it.values, it.scale, it.overallScore, it.axes, it.extra.readAxes, it.extra.trust) },
     ).toString()
 
     /** Two independent 32-bit hashes; `String.hashCode` is the same on every device. */
@@ -177,7 +182,8 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
             val scale = known.notebook.scales[k]
             Complaint(
                 label = (if (average[0] < 0) scale.lowLabel else scale.highLabel).lowercase(),
-                size = abs(average[0]),
+                // Without an answer on that side it is only a suspicion, and the cook would wonder who said so.
+                size = if (known.notebook.runs.any { it.said[k] * average[0] > 0 }) abs(average[0]) else 0.0,
                 better = abs(average[0]) - abs(average[1]),
                 remedies = changes.filterIndexed { i, _ -> abs(average[2]) - abs(average[3 + i]) >= 0.1 },
             )
@@ -190,6 +196,9 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
             "Against “${complaint.label}”: ${inWords(remedies)}."
         }
         val scores = worlds.expected(listOf(before, idea.at))
+        known.notebook.runsLike(idea.at).lastOrNull()?.let { last ->
+            return "Once more ${inWords(changes)}. That got ${AmountFormatter.number(last.score)} points, and one good dinner can be luck."
+        }
         return when {
             sentences.isEmpty() && scores[1] - scores[0] >= 0.3 -> "${inWords(changes).capitalized()}: that could make it better."
             sentences.isEmpty() -> "To find out what happens with ${inWords(changes)}."
@@ -241,7 +250,7 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
 
     private companion object {
         /** Goes up when the planner changes, so that prepared plans are made again. */
-        const val LAB_VERSION = 2
+        const val LAB_VERSION = 3
         const val SEED = 20261224L
         const val CURVE_POINTS = 25
 

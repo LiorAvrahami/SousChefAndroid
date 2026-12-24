@@ -182,6 +182,8 @@ data class TrialExtra(
     val overrun: Map<Int, Int> = emptyMap(),
     /** Pages of the cooking session whose wait is over (see `CookPage.key`). */
     val waited: Set<String> = emptySet(),
+    /** The longest time a wait really took, in seconds, by amount index. "3 minutes on each side" is timed more than once. */
+    val timed: Map<Int, Int> = emptyMap(),
 )
 
 /** A recipe with everything that belongs to it. */

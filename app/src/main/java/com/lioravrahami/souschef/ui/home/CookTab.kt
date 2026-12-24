@@ -1,5 +1,6 @@
 package com.lioravrahami.souschef.ui.home
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,6 +49,7 @@ import com.lioravrahami.souschef.core.model.RecipeSummary
 import com.lioravrahami.souschef.core.timer.KitchenTimer
 import com.lioravrahami.souschef.core.timer.TimerClock
 import com.lioravrahami.souschef.core.units.AmountFormatter
+import com.lioravrahami.souschef.session.RateReminder
 import com.lioravrahami.souschef.ui.TestTags
 import com.lioravrahami.souschef.ui.components.BigButton
 import com.lioravrahami.souschef.ui.components.ButtonRole
@@ -68,7 +71,7 @@ import kotlinx.coroutines.launch
 data class OpenCooking(
     val trialId: String,
     val recipeName: String,
-    /** Cooked, but not rated yet. */
+    /** Cooked, but not rated yet. While one of its timers runs, something is still in the oven. */
     val eaten: Boolean,
     /** The timer that ends (or ended) first, if any. */
     val timer: KitchenTimer?,
@@ -80,7 +83,8 @@ class CookTabViewModel(private val app: AppContainer) : ViewModel() {
     val open = combine(app.repository.openTrials, app.repository.summaries, app.timers.timers) { trials, recipes, timers ->
         val names = recipes.associate { it.recipe.id to it.recipe.name }
         trials.mapNotNull { t ->
-            names[t.recipeId]?.let { name -> OpenCooking(t.id, name, t.finishedAt != null, timers.firstOrNull { it.trialId == t.id }) }
+            val timer = timers.firstOrNull { it.trialId == t.id }
+            names[t.recipeId]?.let { name -> OpenCooking(t.id, name, eaten = t.finishedAt != null && timer == null, timer) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -88,7 +92,21 @@ class CookTabViewModel(private val app: AppContainer) : ViewModel() {
         viewModelScope.launch { app.sessions.discard(trialId) }
     }
 
+    /** "Finish" was pressed too early. */
+    fun goOnCooking(context: Context, trialId: String, then: () -> Unit) {
+        viewModelScope.launch {
+            app.sessions.goOnCooking(trialId)
+            RateReminder.cancel(context.applicationContext, trialId)
+            then()
+        }
+    }
+
+    private var hasAddedSamples = false
+
+    /** Once, however often it is tapped. */
     fun addSamples() {
+        if (hasAddedSamples) return
+        hasAddedSamples = true
         viewModelScope.launch {
             SampleRecipes.add(app.repository).forEach { recipe -> app.brain.run { afterEdit(recipe.id) } }
         }
@@ -110,6 +128,8 @@ fun CookTab(
     val open by vm.open.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var skip by remember { mutableStateOf<OpenCooking?>(null) }
+    var showAllUnrated by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
 
     SousScreen("What are we cooking?", bottomBar = bottomBar) { padding ->
         val all = recipes
@@ -121,17 +141,30 @@ fun CookTab(
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                items(open, key = { it.trialId }) { cooking ->
-                    if (cooking.eaten) {
-                        RateCard(cooking, onRate = dropUnlessResumed { onRate(cooking.trialId) }, onSkip = { skip = cooking })
-                    } else {
-                        CookingNowCard(cooking, app.timers.clock, onClick = dropUnlessResumed { onResume(cooking.trialId) })
+                val (eaten, cooking) = open.partition { it.eaten }
+                items(cooking, key = { it.trialId }) { CookingNowCard(it, app.timers.clock, onClick = dropUnlessResumed { onResume(it.trialId) }) }
+                // Only the last meal asks for its rating. A week of them would push the recipes off the screen.
+                items(if (showAllUnrated) eaten else eaten.take(1), key = { it.trialId }) {
+                    RateCard(
+                        it,
+                        onRate = dropUnlessResumed { onRate(it.trialId) },
+                        onGoOn = dropUnlessResumed { vm.goOnCooking(context, it.trialId) { onResume(it.trialId) } },
+                        onSkip = { skip = it },
+                    )
+                }
+                if (eaten.size > 1 && !showAllUnrated) {
+                    item(key = "unrated") {
+                        TextButton({ showAllUnrated = true }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                            Text("${eaten.size - 1} more to rate", style = MaterialTheme.typography.titleMedium)
+                        }
                     }
                 }
                 if (all.size >= 8 || query.isNotEmpty()) {
                     item(key = "search") { Search(query) { query = it } }
                 }
-                items(all.matching(query), key = { it.recipe.id }) { summary ->
+                val found = all.matching(query)
+                if (found.isEmpty()) item(key = "nothing") { NothingFound() }
+                items(found, key = { it.recipe.id }) { summary ->
                     RecipeCard(
                         summary,
                         onCook = dropUnlessResumed { onCook(summary.recipe.id, false) },
@@ -155,6 +188,16 @@ fun CookTab(
             onDismiss = { skip = null },
         )
     }
+}
+
+@Composable
+internal fun NothingFound() {
+    Text(
+        "No recipe has that in its name.",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
 }
 
 internal fun List<RecipeSummary>.matching(query: String): List<RecipeSummary> {
@@ -225,12 +268,13 @@ private fun CookingNowCard(cooking: OpenCooking, clock: TimerClock, onClick: () 
 }
 
 @Composable
-private fun RateCard(cooking: OpenCooking, onRate: () -> Unit, onSkip: () -> Unit) {
+private fun RateCard(cooking: OpenCooking, onRate: () -> Unit, onGoOn: () -> Unit, onSkip: () -> Unit) {
     SousCard(color = MaterialTheme.colorScheme.secondaryContainer) {
         Text("How was the ${cooking.recipeName}?", style = MaterialTheme.typography.headlineSmall)
         BigButton("Rate it", onRate)
-        TextButton(onSkip, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 56.dp)) {
-            Text("Skip", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextButton(onGoOn, Modifier.heightIn(min = 56.dp)) { Text("Still cooking", style = MaterialTheme.typography.titleMedium) }
+            TextButton(onSkip, Modifier.heightIn(min = 56.dp)) { Text("Skip", style = MaterialTheme.typography.titleMedium) }
         }
     }
 }

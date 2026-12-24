@@ -10,6 +10,7 @@ import com.lioravrahami.souschef.core.recipe.Amount
 import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.recipe.Safety
+import com.lioravrahami.souschef.core.recipe.SameOven
 import com.lioravrahami.souschef.core.units.Pantry
 import com.lioravrahami.souschef.core.units.Units
 import kotlin.math.abs
@@ -27,15 +28,27 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
         /** The amounts as the version has them now. */
         val now: List<Double> = amounts.map { it.value }
 
-        /** Whether experiments may turn an amount at all. */
-        val free: List<Boolean> = amounts.map { details.knob(it.knobId)?.tuning == true }
+        /** The amount that each one follows, mostly itself; see [SameOven]. */
+        val leader: List<Int> = SameOven.leaders(amounts)
+
+        private fun followersOf(leading: Int) = amounts.filter { leader[it.index] == leading }
+
+        /**
+         * Whether experiments may turn an amount at all. Not if it is fixed here or where it is followed, and not if it is left out:
+         * there is no "a quarter more" of nothing.
+         */
+        val free: List<Boolean> = amounts.map { a ->
+            leader[a.index] == a.index && a.value > 0 && followersOf(a.index).all { details.knob(it.knobId)?.tuning == true }
+        }
 
         val dials: List<Dial> by lazy {
             val floors = Safety.floors(version)
             amounts.map { amount ->
-                val range = Knobs.range(knobIn(amount), amount.value)
-                val low = maxOf(range.start, floors[amount.index] ?: range.start).coerceAtMost(maxOf(range.endInclusive, amount.value))
-                Dial(amount.knobId, amount.kind, amount.unit, starts[amount.index], low..maxOf(range.endInclusive, low), keep = listOf(amount.value))
+                val same = followersOf(leader[amount.index])
+                val ranges = same.map { Knobs.range(knobIn(it), it.value) }
+                val high = ranges.minOf { it.endInclusive }
+                val low = (ranges.map { it.start } + same.mapNotNull { floors[it.index] }).max().coerceAtMost(maxOf(high, amount.value))
+                Dial(amount.knobId, amount.kind, amount.unit, starts[amount.index], low..maxOf(high, low), keep = listOf(amount.value))
             }
         }
 
@@ -86,7 +99,8 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
     val current: Sheet? get() = sheets.firstOrNull { it.version.id == details.current?.id }
 
     init {
-        val ratedRuns = details.doneTrials.filter { it.extra.trust > 0 }
+        val batches = Batches(details)
+        val ratedRuns = details.doneTrials.filter { it.extra.trust > 0 && batches.isUsual(it) }
         val inUse = details.versions.sortedBy { it.createdAt }
             .filter { v -> !v.archived || v.id == details.current?.id || ratedRuns.any { it.versionId == v.id } }
         val origins = LinkedHashMap<String, Origin>()
@@ -122,6 +136,27 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
         }
     }
 
+    /** The runs that cooked practically what [idea] is about, oldest first. */
+    fun runsLike(idea: DoubleArray): List<Run> = runs.filter { run -> idea.indices.all { abs(idea[it] - run.at[it]) < ALIKE } }
+
+    /**
+     * "Too dry" with 340 g of water and "too wet" with 400 g, everything else being equal: the right amount is in between, by
+     * column. The worlds may take one of the two answers for a slip and look elsewhere. No cook would.
+     */
+    val between: Map<Int, ClosedFloatingPointRange<Double>> by lazy {
+        val found = HashMap<Int, ClosedFloatingPointRange<Double>>()
+        val contradictory = HashSet<Int>()
+        for (a in runs) for (b in runs) {
+            val column = a.at.indices.singleOrNull { abs(a.at[it] - b.at[it]) >= ALIKE } ?: continue
+            if (a.at[column] > b.at[column] || scales.indices.none { a.said[it] * b.said[it] < 0 }) continue
+            val known = found[column]
+            val low = maxOf(a.at[column], known?.start ?: a.at[column])
+            val high = minOf(b.at[column], known?.endInclusive ?: b.at[column])
+            if (low < high) found[column] = low..high else contradictory += column
+        }
+        found - contradictory
+    }
+
     /** Tells apart everything the first [count] runs can teach, together with what was assumed before them. */
     fun fingerprint(count: Int): Long {
         val text = StringBuilder()
@@ -135,7 +170,7 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
     private fun effects(amount: Amount) = DoubleArray(scales.size) { i ->
         val scale = scales[i].id
         details.brain.links.lastOrNull { it.axisId == scale && it.knobId == amount.knobId }?.effect
-            ?: if (amount.kind == AmountKind.INGREDIENT) KitchenSense.effect(scale, amount.name) else 0.0
+            ?: if (amount.kind == AmountKind.INGREDIENT) KitchenSense.effect(scales[i], amount.name) else 0.0
     }
 
     /** The knob of [amount] with its limits in the unit of [amount]; without limits if the units cannot be compared. */
@@ -160,5 +195,8 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
 
     private companion object {
         const val SAME = 1e-6
+
+        /** Nobody tastes a difference this small, in notches. */
+        const val ALIKE = 0.15
     }
 }

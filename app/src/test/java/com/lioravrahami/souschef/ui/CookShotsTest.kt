@@ -55,7 +55,7 @@ class CookShotsTest(private val phone: String, private val qualifiers: String) {
     private val done = mutableListOf<String>()
     private val actions = object : CookingActions {
         override fun turnedTo(page: Int) = Unit
-        override fun startWait(page: CookPage.Wait, next: String) { done += "start ${page.key} then $next" }
+        override fun startWait(page: CookPage.Wait, next: String, more: Int?) { done += "start ${page.key} then $next" + (more?.let { ", $it s more" } ?: "") }
         override fun endWait(page: CookPage.Wait) { done += "end ${page.key}" }
         override fun extend(timer: KitchenTimer, seconds: Int) { done += "extend $seconds" }
         override fun stop(timer: KitchenTimer) { done += "stop ${timer.label}" }
@@ -88,7 +88,7 @@ class CookShotsTest(private val phone: String, private val qualifiers: String) {
         CookPage.Wait("wait-3-0", 3, "Microwave", 17 * 60, 4, usualSeconds = 15 * 60),
         CookPage.Do("do-4", 4, listOf(TextPiece("Fluff it with a fork")), emptyList()),
     )
-    private val session = CookingState.Ready("Microwaved Rice", isExperiment = true, pages, waited = emptySet(), currentPage = 0)
+    private val session = CookingState.Ready("Microwaved Rice", isExperiment = true, pages, waited = emptySet(), timed = emptyMap(), currentPage = 0)
 
     private fun timer(secondsLeft: Int, title: String = "Microwaved Rice", trial: String = "t", key: String = "wait-3-0", label: String = "Microwave", total: Int = 17 * 60) =
         TimerLogic.start("$trial$key", trial, key, title, label, "Fluff it with a fork", total, clock).let {
@@ -137,6 +137,14 @@ class CookShotsTest(private val phone: String, private val qualifiers: String) {
     }
 
     @Test
+    fun notDoneYet() {
+        shoot("13-wait-is-over", session.copy(currentPage = 4, waited = setOf("wait-3-0"), timed = mapOf(4 to 17 * 60)))
+        rule.onNodeWithText("Not done", substring = true).performClick()
+        rule.onNodeWithText("Next batch", substring = true).performClick()
+        assertEquals(listOf("start wait-3-0 then Fluff it with a fork, 180 s more", "start wait-3-0 then Fluff it with a fork"), done)
+    }
+
+    @Test
     fun timeIsUp() {
         shoot("7-time-is-up", session.copy(currentPage = 4), listOf(timer(-130)))
         rule.onNodeWithText("Microwave is done!").assertIsDisplayed()
@@ -159,6 +167,16 @@ class CookShotsTest(private val phone: String, private val qualifiers: String) {
         shoot("9-enjoy", session.copy(currentPage = 6))
         rule.onNodeWithText("Later, I'm hungry").performClick()
         assertEquals(listOf("later"), done)
+    }
+
+    @Test
+    fun theLastPageKnowsThatSomethingIsStillInTheOven() {
+        shoot("12-almost-there", session.copy(currentPage = 6), listOf(timer(9 * 60 + 12)))
+        rule.onNodeWithText("Rate later").performClick()
+        assertEquals(listOf("later"), done)
+        rule.onNodeWithText("Back to the timer").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Go on").assertIsDisplayed()
     }
 
     @Test
@@ -195,6 +213,7 @@ class CookShotsTest(private val phone: String, private val qualifiers: String) {
             arrayOf("phone", Shots.PHONE),
             arrayOf("small", Shots.SMALL_PHONE),
             arrayOf("dark", Shots.PHONE_DARK),
+            arrayOf("lying", Shots.LYING_PHONE),
         )
     }
 }

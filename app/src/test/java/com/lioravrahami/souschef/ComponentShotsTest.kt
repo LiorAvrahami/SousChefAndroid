@@ -17,6 +17,7 @@ import com.lioravrahami.souschef.core.units.AmountView
 import com.lioravrahami.souschef.ui.components.AmountCardView
 import com.lioravrahami.souschef.ui.components.BigButton
 import com.lioravrahami.souschef.ui.components.ButtonRole
+import com.lioravrahami.souschef.ui.components.CardSize
 import com.lioravrahami.souschef.ui.components.ExperimentCard
 import com.lioravrahami.souschef.ui.components.GiantButton
 import com.lioravrahami.souschef.ui.components.ScoreBadge
@@ -39,8 +40,8 @@ class ComponentShotsTest {
             Column(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val water = AmountView("1¾ cups + 1 tbsp", "440 g", "1¾ cups + 1 tbsp", gramsEstimated = true)
                 AmountCardView(AmountCard(0, "water", water, usual = AmountView("1¾ cups", "420 g", "1¾ cups")))
-                AmountCardView(AmountCard(1, "salt", AmountView("1 tsp", "6 g", "1 tsp")), large = false)
-                AmountCardView(AmountCard(2, "eggs", AmountView("2", "100 g", counted = true, gramsEstimated = true)), large = false)
+                AmountCardView(AmountCard(1, "salt", AmountView("1 tsp", "6 g", "1 tsp")), size = CardSize.MEDIUM)
+                AmountCardView(AmountCard(2, "eggs", AmountView("2", "100 g", counted = true, gramsEstimated = true)), size = CardSize.MEDIUM)
                 ExperimentCard("Today's experiment", ExperimentPlan("v", emptyList(), "Last time it was a bit dry, so let's see what a little more water does."), emptyList())
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ScoreBadge(8.5); ScoreBadge(6.0); ScoreBadge(3.5); ScoreBadge(null)

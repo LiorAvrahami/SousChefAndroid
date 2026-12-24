@@ -43,6 +43,8 @@ data class KitchenTimer(
     val rangWall: Long? = null,
     /** The phone was restarted while it ran. */
     val survivedReboot: Boolean = false,
+    /** Started for some more of a wait that was over already ("not done yet"), so it adds to what that has taken. */
+    val isMore: Boolean = false,
 )
 
 /** The two clocks of a phone. */

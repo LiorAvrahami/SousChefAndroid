@@ -41,10 +41,10 @@ if entry: print(entry.get(field[0], "") if field else json.dumps(entry))
 
 # ---------------------------------------------------------------- what the system says
 
-# Succeeds if a player for alarms is started and not muted.
-alarm_sounds() {
-  phone dumpsys audio | grep "AudioPlaybackConfiguration" | grep "state:started" | grep "usage=USAGE_ALARM" | grep "mutedState:none"
-}
+# Succeeds if a player for alarms is started and not muted. Up to Android 13 the phone does not say whether it is muted.
+alarm_sounds() { players | grep "state:started" | grep "usage=USAGE_ALARM" | grep -v "mutedState:[^n]"; }
+
+players() { phone dumpsys audio | grep "AudioPlaybackConfiguration"; }
 
 screen_is_on() { phone dumpsys power | grep -q "mWakefulness=Awake"; }
 
@@ -75,7 +75,11 @@ expect_alarm() {
   while :; do
     before=$($clock)
     if alarm_sounds > "$OUT/alarm-$name.txt"; then after=$($clock); break; fi
-    if (( before > due + 60000 )); then problem "$name: no alarm a minute after its time"; return; fi
+    if (( before > due + 60000 )); then
+      problem "$name: no alarm a minute after its time"
+      players | tail -n 5
+      return
+    fi
     sleep 0.5
   done
   echo "$name: the system reports a sounding alarm $((after - due)) ms after its time (looking takes a second or two)"

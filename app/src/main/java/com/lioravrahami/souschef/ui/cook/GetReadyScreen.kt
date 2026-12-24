@@ -9,9 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -38,10 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,10 +54,12 @@ import com.lioravrahami.souschef.ui.TestTags
 import com.lioravrahami.souschef.ui.components.AmountCardView
 import com.lioravrahami.souschef.ui.components.BigButton
 import com.lioravrahami.souschef.ui.components.ButtonRole
+import com.lioravrahami.souschef.ui.components.CardSize
 import com.lioravrahami.souschef.ui.components.ChangeRow
 import com.lioravrahami.souschef.ui.components.GiantButton
 import com.lioravrahami.souschef.ui.components.Loading
 import com.lioravrahami.souschef.ui.components.MessagePage
+import com.lioravrahami.souschef.ui.components.Segments
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.SousScreen
@@ -114,7 +112,7 @@ fun GetReadyScreen(
                 ModeSwitch(s.wantsExperiment, vm::chooseMode)
                 if (s.wantsExperiment) ExperimentPart(s, vm::toggleChange, onAddRun = { onAddRun(recipeId) }, onTweaks = { onTweaks(recipeId) })
                 if (s.hasWaits) TimerWarning(app)
-                BatchSize(s.scale, vm::chooseScale)
+                BatchSize(s.scale, s.hasWaits, vm::chooseScale)
                 if (s.gather.isNotEmpty()) {
                     Text("Get this ready", style = MaterialTheme.typography.headlineSmall)
                     s.gather.forEach { card -> GatherRow(card, card.name in s.ticked) { vm.tick(card.name) } }
@@ -134,33 +132,11 @@ fun GetReadyScreen(
 @Composable
 private fun ModeSwitch(experiment: Boolean, onChoose: (Boolean) -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerHigh) {
-        Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Segment("My recipe", SousIcons.Cook, !experiment, scheme.primary, scheme.onPrimary) { onChoose(false) }
-            Segment("Experiment", SousIcons.Flask, experiment, scheme.tertiary, scheme.onTertiary) { onChoose(true) }
-        }
-    }
-}
-
-@Composable
-private fun RowScope.Segment(text: String, icon: ImageVector?, selected: Boolean, color: Color, onColor: Color, onClick: () -> Unit) {
-    Surface(
-        selected = selected,
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) color else Color.Transparent,
-        contentColor = if (selected) onColor else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.weight(1f).heightIn(min = 68.dp),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        ) {
-            if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
-            Text(text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        }
-    }
+    Segments(
+        listOf(false, true), experiment, onChoose, { if (it) "Experiment" else "My recipe" },
+        icon = { if (it) SousIcons.Flask else SousIcons.Cook },
+        colors = { if (it) scheme.tertiary to scheme.onTertiary else scheme.primary to scheme.onPrimary },
+    )
 }
 
 @Composable
@@ -204,15 +180,16 @@ private fun ExperimentPart(s: GetReadyState.Ready, onToggle: (Int) -> Unit, onAd
 }
 
 @Composable
-private fun BatchSize(scale: Double, onChoose: (Double) -> Unit) {
+private fun BatchSize(scale: Double, hasTimes: Boolean, onChoose: (Double) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("How much?", style = MaterialTheme.typography.headlineSmall)
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(0.5, 1.0, 1.5, 2.0, 3.0).forEach { s ->
-                    Segment("${AmountFormatter.number(s)}×", null, s == scale, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) { onChoose(s) }
-                }
-            }
+        Segments(listOf(0.5, 1.0, 1.5, 2.0, 3.0), scale, onChoose, { "${AmountFormatter.number(it)}×" })
+        if (hasTimes && scale != 1.0) {
+            Text(
+                "The times stay those of one batch. " + if (scale > 1) "A bigger one often takes longer." else "A smaller one is often done sooner.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -222,7 +199,7 @@ private fun BatchSize(scale: Double, onChoose: (Double) -> Unit) {
 private fun GatherRow(card: AmountCard, ticked: Boolean, onTick: () -> Unit) {
     Surface(onClick = onTick, color = Color.Transparent, shape = MaterialTheme.shapes.large) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmountCardView(card, Modifier.weight(1f).alpha(if (ticked) 0.4f else 1f), large = false)
+            AmountCardView(card, Modifier.weight(1f).alpha(if (ticked) 0.4f else 1f), size = CardSize.MEDIUM)
             Icon(
                 Icons.Default.CheckCircle,
                 contentDescription = if (ticked) "Ready" else "Not ready yet",

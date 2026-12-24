@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -66,6 +67,8 @@ import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.core.recipe.CookPage
 import com.lioravrahami.souschef.core.timer.KitchenTimer
 import com.lioravrahami.souschef.core.timer.TimerClock
+import com.lioravrahami.souschef.core.timer.TimerLogic
+import com.lioravrahami.souschef.core.timer.TimerState
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.ui.TestTags
 import com.lioravrahami.souschef.ui.components.BigButton
@@ -75,6 +78,7 @@ import com.lioravrahami.souschef.ui.components.ConfirmDialog
 import com.lioravrahami.souschef.ui.components.Loading
 import com.lioravrahami.souschef.ui.components.MessagePage
 import com.lioravrahami.souschef.ui.components.SousIcons
+import com.lioravrahami.souschef.ui.components.isOnItsSide
 import com.lioravrahami.souschef.ui.components.rememberTimerFace
 import com.lioravrahami.souschef.ui.theme.SousTheme
 import kotlinx.coroutines.launch
@@ -106,7 +110,7 @@ fun CookingScreen(
             keepScreenOn = choices.keepScreenOn,
             actions = object : CookingActions {
                 override fun turnedTo(page: Int) = vm.turnTo(page)
-                override fun startWait(page: CookPage.Wait, next: String) = vm.startWait(page, next)
+                override fun startWait(page: CookPage.Wait, next: String, more: Int?) = vm.startWait(page, next, more)
                 override fun endWait(page: CookPage.Wait) = vm.endWait(page)
                 override fun extend(timer: KitchenTimer, seconds: Int) = vm.extend(timer.id, seconds)
                 override fun stop(timer: KitchenTimer) = vm.stopTimer(timer.id)
@@ -124,7 +128,9 @@ fun CookingScreen(
 /** Everything a cook can do on the cooking pages. */
 internal interface CookingActions {
     fun turnedTo(page: Int)
-    fun startWait(page: CookPage.Wait, next: String)
+
+    /** [more]: the wait was over, but the food is not done, so it gets these seconds in addition. */
+    fun startWait(page: CookPage.Wait, next: String, more: Int? = null)
 
     /** Stops the page's timer, finished or not. */
     fun endWait(page: CookPage.Wait)
@@ -179,26 +185,40 @@ internal fun CookingSession(
     val content = if (timeIsUp) SousTheme.accents.onAlarm else MaterialTheme.colorScheme.onBackground
     Surface(Modifier.fillMaxSize(), color = background, contentColor = content) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().pullDown { overview = true }) {
-            TopStrip(
-                session, pager.currentPage, readAloud,
-                onOverview = { overview = true },
-                onReadAloud = actions::toggleReadAloud,
-            )
-            TimerStrip(
-                timers = timers.filter { it.id != ownTimer?.id },
-                trialId = trialId,
-                clock = clock,
-                onOpen = { timer ->
-                    if (timer.trialId == trialId) pages.indexOfFirst { it.key == timer.pageKey }.takeIf { it >= 0 }?.let(::goTo)
-                    else if (timer.trialId.isNotEmpty()) actions.open(timer)
-                },
-                onStop = actions::stop,
-            )
+            val others = timers.filter { it.id != ownTimer?.id }
+            // Below each other, or side by side where height is precious.
+            SideBySide(isOnItsSide() && others.isNotEmpty(), first = {
+                TopStrip(
+                    session, pager.currentPage, readAloud,
+                    onOverview = { overview = true },
+                    onReadAloud = actions::toggleReadAloud,
+                )
+            }) {
+                TimerStrip(
+                    timers = others,
+                    trialId = trialId,
+                    clock = clock,
+                    onOpen = { timer ->
+                        if (timer.trialId == trialId) pages.indexOfFirst { it.key == timer.pageKey }.takeIf { it >= 0 }?.let(::goTo)
+                        else if (timer.trialId.isNotEmpty()) actions.open(timer)
+                    },
+                    onStop = actions::stop,
+                )
+            }
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { index ->
                 val next = { goTo(index + 1) }
                 val back = if (index > 0) ({ goTo(index - 1) }) else null
                 when (val page = pages.getOrNull(index)) {
-                    null -> EnjoyPage(onRateNow = actions::rateNow, onRateLater = actions::rateLater)
+                    null -> EnjoyPage(
+                        running = timers.firstOrNull { it.trialId == trialId && it.state == TimerState.RUNNING },
+                        clock = clock,
+                        onBackToTimer = {
+                            val timer = timers.firstOrNull { it.trialId == trialId && it.state == TimerState.RUNNING }
+                            pages.indexOfFirst { it.key == timer?.pageKey }.takeIf { it >= 0 }?.let(::goTo)
+                        },
+                        onRateNow = actions::rateNow,
+                        onRateLater = actions::rateLater,
+                    )
                     is CookPage.Do -> {
                         val wait = pages.getOrNull(index + 1) as? CookPage.Wait
                         val waitIsOpen = wait != null && wait.key !in session.waited && timers.none { it.isFor(trialId, wait) }
@@ -219,8 +239,9 @@ internal fun CookingSession(
                         timer = timers.firstOrNull { it.isFor(trialId, page) },
                         clock = clock,
                         isOver = page.key in session.waited,
+                        more = TimerLogic.someMore(page.seconds, session.timed[page.amountIndex]),
                         then = pages.inFewWords(index + 1),
-                        onStart = { actions.startWait(page, pages.inFewWords(index + 1)) },
+                        onStart = { more -> actions.startWait(page, pages.inFewWords(index + 1), more) },
                         onExtend = actions::extend,
                         onEnd = {
                             actions.endWait(page)
@@ -278,6 +299,19 @@ private fun Modifier.pullDown(action: () -> Unit) = pointerInput(Unit) {
 }
 
 private val PULL = 90.dp
+
+@Composable
+private fun SideBySide(yes: Boolean, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+    if (yes) {
+        Row {
+            Box(Modifier.weight(1f)) { first() }
+            Box(Modifier.weight(1f)) { second() }
+        }
+    } else {
+        first()
+        second()
+    }
+}
 
 /** How far we are, the recipe's name, all steps, read aloud. */
 @Composable
@@ -395,8 +429,16 @@ internal fun OverviewContent(
     onFinish: () -> Unit,
     onThrowAway: () -> Unit,
 ) {
+    Column {
+        StepList(session, current, onJump, Modifier.weight(1f, fill = false))
+        WaysOut(onLeave, onFinish, onThrowAway)
+    }
+}
+
+@Composable
+private fun StepList(session: CookingState.Ready, current: Int, onJump: (Int) -> Unit, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
-    LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(session.pages, key = { _, page -> page.key }) { i, page ->
             val now = i == current
             Surface(
@@ -430,19 +472,25 @@ internal fun OverviewContent(
                 }
             }
         }
-        item {
-            Column(Modifier.padding(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BigButton("Leave, I'll come back", onLeave, role = ButtonRole.QUIET)
-                BigButton("Finish and rate", onFinish, role = ButtonRole.QUIET)
-                BigButton("Throw away this cooking", onThrowAway, role = ButtonRole.QUIET)
-                Text(
-                    "Timers keep running when you leave.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+    }
+}
+
+/** Always in sight, however long the recipe is. */
+@Composable
+private fun WaysOut(onLeave: () -> Unit, onFinish: () -> Unit, onThrowAway: () -> Unit) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BigButton("Leave, I'll come back", onLeave, Modifier.weight(1f), ButtonRole.QUIET, tight = true)
+            BigButton("Finish and rate", onFinish, Modifier.weight(1f), ButtonRole.QUIET, tight = true)
+        }
+        Text(
+            "Timers keep running either way.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        TextButton(onThrowAway, Modifier.heightIn(min = 56.dp)) {
+            Text("Throw away this cooking", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
         }
     }
 }

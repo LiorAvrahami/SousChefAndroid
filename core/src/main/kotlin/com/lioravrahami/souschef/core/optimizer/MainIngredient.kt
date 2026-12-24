@@ -42,7 +42,7 @@ internal object MainIngredient {
     private fun find(amounts: List<Amount>, pantry: Pantry): Amount? {
         val weighed = amounts.filter { it.kind == AmountKind.INGREDIENT }.associateWith { grams(it, pantry) ?: 0.0 }
         val heaviest = weighed.maxByOrNull { it.value }?.takeIf { it.value >= A_BIT } ?: return null
-        val solid = weighed.filterKeys { KitchenSense.effect("moisture", it.name) < 1 }.maxByOrNull { it.value }
+        val solid = weighed.filterKeys { KitchenSense.moisture(it.name) < 1 }.maxByOrNull { it.value }
         return if (solid != null && solid.value >= heaviest.value * WORTH_COUNTING) solid.key else heaviest.key
     }
 

@@ -1,5 +1,6 @@
 package com.lioravrahami.souschef.ui
 
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -7,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -99,12 +102,17 @@ class CookFlowTest {
         waitFor(timer.label)
         assertEquals(1, app.timers.timers.value.size)
         rule.onNodeWithText("Done").performClick()
-        waitFor("Enjoy your meal!")
-        rule.onNodeWithText("Later, I'm hungry").performClick()
 
-        // 4. Back in the list the app asks for the rating; the timer is gone.
+        // 4. The meal is not ready while the timer runs. When it is, the app asks for the rating.
+        waitFor("Almost there!")
+        rule.onNodeWithText("Rate later").performClick()
+        waitFor("Cooking now")
+        assertEquals("something is still in the microwave", 1, app.timers.timers.value.size)
+        ShadowSystemClock.advanceBy(16, TimeUnit.MINUTES)
+        app.timers.sync("test")
+        waitFor("${timer.label} is done!")
+        rule.onAllNodesWithText("STOP").onFirst().performClick()
         waitFor("How was the Microwaved Rice?")
-        assertTrue(app.timers.timers.value.isEmpty())
         Shots.save(rule, "flow-4-rate-later")
 
         // 5. After the rating, an experiment is ready and differs from the recipe.
@@ -144,9 +152,62 @@ class CookFlowTest {
         // The session survives being left and is offered again.
         rule.onNodeWithTag(TestTags.COOK_OVERVIEW).performClick()
         waitFor("Leave, I'll come back")
-        rule.onNodeWithText("Leave, I'll come back").performScrollTo().performClick()
+        rule.onNodeWithText("Leave, I'll come back").performClick()
         waitFor("Cooking now")
         assertNotNull(runBlocking { app.repository.trial(trial.id) })
+    }
+
+    @Test
+    fun aWetFingerTapsTwice() {
+        waitFor("Nothing on the menu yet")
+        twice("Try the two recipes of the first SousChef") { rule.onNodeWithText("Try the two recipes of the first SousChef") }
+        waitFor("Microwaved Rice")
+        rule.onNodeWithText("Microwaved Rice").performClick()
+        waitFor("Get this ready")
+        twice("Back") { rule.onNodeWithContentDescription("Back") }
+        waitFor("What are we cooking?")
+        assertEquals("not four recipes", 2, runBlocking { app.repository.summaries.first() }.size)
+
+        rule.onNodeWithTag(TestTags.TAB_WORKSHOP).performClick()
+        waitFor("New recipe")
+        rule.onNodeWithContentDescription("Settings").performClick()
+        waitFor("How daring are experiments?")
+        twice("Back") { rule.onNodeWithContentDescription("Back") }
+        waitFor("New recipe")
+        rule.onNodeWithText("New recipe").assertIsDisplayed()
+    }
+
+    /** The second tap lands while the page is still fading out. */
+    private fun twice(what: String, node: () -> SemanticsNodeInteraction) {
+        rule.mainClock.autoAdvance = false
+        node().performClick()
+        rule.mainClock.advanceTimeBy(150)
+        runCatching { node().performClick() }.onFailure { println("$what was gone already") }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun whoFinishesTooEarlyCanGoOnCooking() {
+        openSamples()
+        cook("Nerve-calming jasmine tea")
+        rule.onNodeWithTag(TestTags.START).performClick()
+        waitFor("Next")
+        val trial = runBlocking { app.repository.openTrials.first().single() }
+        rule.onNodeWithTag(TestTags.COOK_NEXT).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(TestTags.COOK_OVERVIEW).performClick()
+        waitFor("Finish and rate")
+        rule.onNodeWithText("Finish and rate").performClick()
+        waitFor("How was it?")
+        rule.onNodeWithContentDescription("Back").performClick()
+        waitFor("Still cooking")
+        rule.onNodeWithText("Still cooking").performClick()
+        rule.patientlyWaitUntil { rule.onAllNodes(hasTestTag(TestTags.COOK_NEXT)).fetchSemanticsNodes().isNotEmpty() }
+        val now = runBlocking { app.repository.trial(trial.id) }!!
+        assertNull(now.finishedAt)
+        assertEquals("on the page where it was left", 1, now.currentStep)
     }
 
     @Test

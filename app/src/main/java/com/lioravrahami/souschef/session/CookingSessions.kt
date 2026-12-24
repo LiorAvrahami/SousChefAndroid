@@ -59,9 +59,12 @@ class CookingSessions(
         repository.updateTrial(trialId) { it.copy(currentStep = page) }
     }
 
-    /** Starts the timer of a wait page. [next] is what the cook will do afterwards. */
-    fun startWait(trialId: String, recipeName: String, page: CookPage.Wait, next: String): KitchenTimer =
-        timers.start(trialId, page.key, recipeName, page.label, next, page.seconds)
+    /**
+     * Starts the timer of a wait page. [next] is what the cook will do afterwards. [more]: the wait was over, but the food was
+     * not done, so it gets these seconds in addition.
+     */
+    fun startWait(trialId: String, recipeName: String, page: CookPage.Wait, next: String, more: Int? = null): KitchenTimer =
+        timers.start(trialId, page.key, recipeName, page.label, next, more ?: page.seconds, isMore = more != null)
 
     /**
      * Ends a wait: silences the alarm (or cuts the wait short) and notes how long it really took, because the
@@ -86,26 +89,37 @@ class CookingSessions(
         if (page is CookPage.Wait) noteWait(trial.id, page, timer, stoppedAt)
     }
 
+    /**
+     * A wait can be timed more than once. If the food was not done yet, the times add up. Otherwise it was the next batch of
+     * pancakes, and the longest time counts, not the last one.
+     */
     private suspend fun noteWait(trialId: String, page: CookPage.Wait, timer: KitchenTimer?, stoppedAt: Long) {
         repository.updateTrial(trialId) { old ->
+            // Once the run is rated, what the cook said counts.
+            if (old.status != TrialStatus.IN_PROGRESS) return@updateTrial old
             val trial = old.copy(extra = old.extra.copy(waited = old.extra.waited + page.key))
             if (timer == null || page.amountIndex !in trial.values.indices || page.seconds <= 0) return@updateTrial trial
             val finished = timer.state != TimerState.RUNNING
             val total = (timer.totalMs / 1000).toInt()
-            val waited = if (finished) total else (total - (timer.endWall - stoppedAt) / 1000).toInt()
+            val ran = if (finished) total else (total - (timer.endWall - stoppedAt) / 1000).toInt()
             // Pressed "done" right after starting: the cook timed it some other way.
-            if (!finished && waited < maxOf(20, page.seconds / 10)) return@updateTrial trial
+            if (!finished && ran < maxOf(20, if (timer.isMore) 0 else page.seconds / 10)) return@updateTrial trial
+            val before = trial.extra.timed[page.amountIndex]
+            val longest = if (timer.isMore) ran + (before ?: page.seconds) else maxOf(ran, before ?: 0)
+            // Ended long before: more likely the microwave has a clock of its own than that dinner was ready in a third of the time.
+            // If it was, the cook can say so when rating.
+            if (!finished && longest < page.seconds / 2) return@updateTrial trial.copy(extra = trial.extra.copy(timed = trial.extra.timed + (page.amountIndex to longest)))
             val overrun = if (finished) ((stoppedAt - timer.endWall) / 1000).toInt() else 0
-            val asPlanned = abs(waited - page.seconds) <= maxOf(15, page.seconds / 33)
-            if (asPlanned && overrun < NOTICEABLE_OVERRUN) return@updateTrial trial
+            val asPlanned = abs(longest - page.seconds) <= maxOf(15, page.seconds / 33)
             val planned = trial.plannedValues
+            val values = trial.values.toMutableList().also {
+                it[page.amountIndex] = planned[page.amountIndex].let { plan -> if (asPlanned) plan else plan * longest / page.seconds }
+            }
             trial.copy(
-                // From the planned value, so that ending the same wait twice does not count twice.
-                values = trial.values.toMutableList().also {
-                    it[page.amountIndex] = planned[page.amountIndex] * (if (asPlanned) page.seconds else waited) / page.seconds
-                },
+                values = values,
                 extra = trial.extra.copy(
-                    planned = planned,
+                    planned = if (values != planned || overrun >= NOTICEABLE_OVERRUN) planned else trial.extra.planned,
+                    timed = trial.extra.timed + (page.amountIndex to longest),
                     overrun = if (overrun >= NOTICEABLE_OVERRUN) trial.extra.overrun + (page.amountIndex to overrun) else trial.extra.overrun,
                 ),
             )
@@ -117,14 +131,19 @@ class CookingSessions(
         repository.updateTrial(trialId) { it.copy(extra = it.extra.copy(waited = it.extra.waited - page.key)) }
     }
 
-    /** The food is ready. The run stays open until it is rated, now or after the meal. */
+    /** The food is ready. The run stays open until it is rated, now or after the meal. A timer that still runs will ring. */
     suspend fun finish(trialId: String) {
-        timers.stopAllOf(trialId)
+        timers.stopFinishedOf(trialId)
         repository.updateTrial(trialId) { it.copy(finishedAt = it.finishedAt ?: now()) }
     }
 
+    /** That was too early: back to the stove. */
+    suspend fun goOnCooking(trialId: String) {
+        repository.updateTrial(trialId) { if (it.status == TrialStatus.IN_PROGRESS) it.copy(finishedAt = null) else it }
+    }
+
     suspend fun rate(trialId: String, rating: Rating): Trial? {
-        timers.stopAllOf(trialId)
+        timers.stopFinishedOf(trialId)
         val trial = repository.updateTrial(trialId) { old ->
             val values = rating.values?.takeIf { it.size == old.values.size } ?: old.values
             old.copy(

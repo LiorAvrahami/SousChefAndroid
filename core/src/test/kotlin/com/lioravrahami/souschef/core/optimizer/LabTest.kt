@@ -111,6 +111,37 @@ class LabTest {
         }
     }
 
+    /** A layered cake has forty amounts and more. Whatever the dice say, there is a next experiment for it. */
+    @Test
+    fun aBigRecipeCanBePlanned() {
+        val steps = List(40) { Step.Text("Add ${(it + 2) * 10}[g] ingredient${'a' + it % 26}${'a' + it / 26}") }
+        val (recipe, versions) = Knobs.sync(
+            Recipe(id = "cake", name = "Cake", createdAt = 0),
+            listOf(RecipeVersion(id = "original", recipeId = "cake", name = "Original", steps = steps, createdAt = 0)),
+        )
+        var cake = RecipeDetails(recipe, versions, emptyList())
+        repeat(6) { i ->
+            cake = cake.cooked("run$i", 6.0 + i % 3, "", emptyMap(), TrialMode.BEST)
+            assertEquals("after ${i + 1} runs", 40, lab.plan(cake)!!.values.size)
+        }
+    }
+
+    /** The cook stopped the timer early and loved it. That may be written into the recipe by the cook, not by the app. */
+    @Test
+    fun lessThanSafeNeverBecomesTheRecipeByItself() {
+        val steps = listOf(Step.Text("Fry 600[g] chicken breast for 3[min] on each side"), Step.Text("Add 5[g] salt"))
+        val (recipe, versions) = Knobs.sync(
+            Recipe(id = "bread", name = "Schnitzel", createdAt = 0),
+            listOf(RecipeVersion(id = "original", recipeId = "bread", name = "Original", steps = steps, createdAt = 0)),
+        )
+        val time = RecipeText.amounts(versions[0].steps)[1].knobId
+        val salt = RecipeText.amounts(versions[0].steps)[2].knobId
+        val usual = RecipeDetails(recipe, versions, emptyList()).cooked("a", 5.0, "", emptyMap(), TrialMode.BEST).cooked("b", 5.0, "", emptyMap(), TrialMode.BEST)
+        fun loved(knob: String, value: Double) = (1..3).fold(usual) { d, i -> d.cooked("c$i", 10.0, "", emptyMap(), TrialMode.EXPLORE, knob to value) }
+        assertNull(lab.winner(loved(time, 1.5)))
+        assertEquals(6.5, lab.winner(loved(salt, 6.5))!!.values[2], 0.0)
+    }
+
     @Test
     fun aNewVersionIsTriedAsItWasWritten() {
         val other = RecipeVersion(id = "new", recipeId = "bread", name = "Hot start", steps = bread.current!!.steps.dropLast(1) + Step.Text("Bake at 250[°C] for 30[min]"), createdAt = Kitchen.START + 1)

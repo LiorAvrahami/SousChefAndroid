@@ -158,7 +158,7 @@ private fun ChefCard(news: ChefNews, onUndo: (noteId: String) -> Unit) {
 @Composable
 private fun Note(note: LabNote, onUndo: (noteId: String) -> Unit) {
     Text(
-        note.text,
+        note.text.withNamesIsolated(),
         style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
         textDecoration = if (note.undone) TextDecoration.LineThrough else null,
         color = if (note.undone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,

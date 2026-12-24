@@ -51,6 +51,11 @@ internal class TimerNotifications(private val context: Context) {
     /** Takes the "is done" notification of a timer away. */
     fun clear(timerId: String) = manager.cancel(idOf(timerId))
 
+    /**
+     * There is no button to stop a timer that still runs: a stray touch would end it without a word, and nothing would ring.
+     * A tap opens the app, which asks. With several timers there are no buttons at all, because the first timer changes, and a
+     * button must not change its meaning under the finger.
+     */
     private fun countdown(running: List<KitchenTimer>): Notification {
         val next = running.first()
         val builder = builder(COUNTDOWN, next)
@@ -59,9 +64,9 @@ internal class TimerNotifications(private val context: Context) {
             .setChronometerCountDown(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setOnlyAlertOnce(true)
-            .addAction(0, "+1 min", press(context, TimerReceiver.MORE, next.id))
-            .addAction(0, "Stop", press(context, TimerReceiver.STOP, next.id))
-        if (running.size > 1) {
+        if (running.size == 1) {
+            builder.addAction(0, "+1 min", press(context, TimerReceiver.MORE, next.id))
+        } else {
             builder.setSubText("${running.size} timers")
             builder.setStyle(
                 NotificationCompat.InboxStyle().also { style ->

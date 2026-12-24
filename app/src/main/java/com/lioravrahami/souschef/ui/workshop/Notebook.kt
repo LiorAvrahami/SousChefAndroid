@@ -36,6 +36,7 @@ import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.ago
 import com.lioravrahami.souschef.ui.rate.isolated
 import com.lioravrahami.souschef.ui.rate.unbroken
+import com.lioravrahami.souschef.ui.rate.withNamesIsolated
 
 /** One cooking: when, how good, what was different, what the cook said. Tap for everything else. */
 @Composable
@@ -125,7 +126,7 @@ internal fun NoteRow(note: NotebookEntry.Note, onUndo: () -> Unit, modifier: Mod
                 Text("${note.by.inWords} · ${day(note.at)}", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
             }
             Text(
-                note.text,
+                note.text.withNamesIsolated(),
                 style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                 color = if (note.undone) scheme.onSurfaceVariant else scheme.onSurface,
                 textDecoration = if (note.undone) TextDecoration.LineThrough else null,

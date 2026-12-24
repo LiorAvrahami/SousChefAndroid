@@ -53,9 +53,11 @@ class KitchenTimers(private val context: Context, val clock: TimerClock = PhoneC
     /** How punctual the last alarms were, newest first. */
     val diary: StateFlow<List<RingRecord>> get() = ringDiary.records
 
-    /** Starts a timer for a page of a cooking session; replaces an earlier timer of the same page. */
-    fun start(trialId: String, pageKey: String, title: String, label: String, next: String, seconds: Int): KitchenTimer {
-        val timer = TimerLogic.start(UUID.randomUUID().toString(), trialId, pageKey, title, label, next, seconds, clock)
+    /** Starts a timer for a page of a cooking session; replaces an earlier timer of the same page. [isMore]: see [KitchenTimer.isMore]. */
+    fun start(
+        trialId: String, pageKey: String, title: String, label: String, next: String, seconds: Int, isMore: Boolean = false,
+    ): KitchenTimer {
+        val timer = TimerLogic.start(UUID.randomUUID().toString(), trialId, pageKey, title, label, next, seconds, clock, isMore)
         change(byTheCook = true) { all -> all.filterNot { it.trialId == trialId && it.pageKey == pageKey } + timer }
         return timer
     }
@@ -79,6 +81,11 @@ class KitchenTimers(private val context: Context, val clock: TimerClock = PhoneC
     /** Removes all timers of a cooking session. */
     fun stopAllOf(trialId: String) {
         change { all -> all.filterNot { it.trialId == trialId } }
+    }
+
+    /** Silences what has ended in a cooking session. What still runs goes on: something may be in the oven. */
+    fun stopFinishedOf(trialId: String) {
+        change { all -> all.filterNot { it.trialId == trialId && it.state != TimerState.RUNNING } }
     }
 
     fun find(trialId: String, pageKey: String): KitchenTimer? =
@@ -106,6 +113,10 @@ class KitchenTimers(private val context: Context, val clock: TimerClock = PhoneC
 
     /** What has to be on display outside of the app right now, by notification id. */
     internal fun display(): Map<Int, Notification> = synchronized(lock) { notifications.all(current, loudNotifications) }
+
+    /** How many alarm sounds the notifications make on their own right now. The system plays only one of them at a time. */
+    internal val soundsOfNotifications: Int
+        get() = if (ringing(current).any { loudNotifications || it.survivedReboot }) 1 else 0
 
     /** Told by [TimerService]: whether its alarm can be heard. If not, the notifications ring by themselves. */
     internal fun heard(yes: Boolean) {
