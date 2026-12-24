@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -46,6 +47,7 @@ import com.lioravrahami.souschef.ui.settings.TrashScreen
 import com.lioravrahami.souschef.ui.workshop.RecipeScreen
 import com.lioravrahami.souschef.ui.workshop.RunScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private object Routes {
@@ -205,8 +207,9 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
 
         val here by nav.currentBackStackEntryAsState()
         val timers by app.timers.timers.collectAsStateWithLifecycle()
+        val cooking by remember { app.repository.openTrials.map { open -> open.map { it.id }.toSet() } }.collectAsStateWithLifecycle(emptySet())
         AlarmBanner(
-            ringing = timers.firstOrNull { it.state == TimerState.RINGING && here?.shows(it) == false },
+            ringing = timers.firstOrNull { it.state == TimerState.RINGING && here?.shows(it, cooking) == false },
             onStop = { timer -> app.scope.launch(Dispatchers.Main.immediate) { app.sessions.stopTimer(timer.id) } },
             onOpen = { go(Routes.session(it.trialId)) },
         )
@@ -215,9 +218,9 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
 
 private fun NavBackStackEntry.text(name: String): String = arguments?.getString(name).orEmpty()
 
-/** Whether this page has its own way to stop [timer]. */
-private fun NavBackStackEntry.shows(timer: KitchenTimer): Boolean = when (destination.route) {
-    Routes.SESSION -> text("trialId") == timer.trialId
+/** Whether this page has its own way to stop [timer]. [cooking]: the sessions that are not over. */
+private fun NavBackStackEntry.shows(timer: KitchenTimer, cooking: Set<String>): Boolean = when (destination.route) {
+    Routes.SESSION -> text("trialId") == timer.trialId && timer.trialId in cooking
     Routes.TIMERS -> timer.trialId.isEmpty()
     else -> false
 }

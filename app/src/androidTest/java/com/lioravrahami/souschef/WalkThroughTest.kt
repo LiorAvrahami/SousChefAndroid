@@ -7,6 +7,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
@@ -58,11 +59,20 @@ class WalkThroughTest {
     private fun waitFor(what: SemanticsMatcher) = rule.waitUntil(30_000) { isThere(what) }
     private fun waitFor(text: String) = waitFor(hasText(text, substring = true))
 
+    /** The place among all matches of the one that can be seen. The page behind the current one is prepared already, out of sight. */
+    private fun visible(what: SemanticsMatcher): Int? {
+        val all = rule.onAllNodes(what)
+        return all.fetchSemanticsNodes().indices.firstOrNull { runCatching { all[it].isDisplayed() }.getOrDefault(false) }
+    }
+
     private fun press(what: SemanticsMatcher) {
         waitFor(what)
-        val node = rule.onAllNodes(what).onFirst()
-        runCatching { node.performScrollTo() } // not everything can be scrolled, or needs to be
-        node.performClick()
+        rule.waitUntil(30_000) {
+            // Not everything can be scrolled, or needs to be.
+            if (visible(what) == null) runCatching { rule.onAllNodes(what).onFirst().performScrollTo() }
+            visible(what) != null
+        }
+        rule.onAllNodes(what)[visible(what)!!].performClick()
         rule.waitForIdle()
     }
 
@@ -149,10 +159,12 @@ class WalkThroughTest {
         waitFor(hasTestTag(TestTags.COOK_NEXT))
         picture("first_page")
         var hasRung = false
+        // The onion and the eggs are still on the stove then.
+        val isOver = { visible(hasText("Almost there!")) != null }
         repeat(40) {
-            if (isThere(hasText("Enjoy your meal!"))) return@repeat
+            if (isOver()) return@repeat
             val short = hasText("0:08", substring = true) and hasTestTag(TestTags.COOK_NEXT)
-            if (!hasRung && isThere(short)) {
+            if (!hasRung && visible(short) != null) {
                 press(short)
                 waitFor(hasTestTag(TestTags.COUNTDOWN))
                 picture("countdown")
@@ -168,8 +180,8 @@ class WalkThroughTest {
             settle() // the page has turned
         }
         assertEquals("the short timer rang", true, hasRung)
-        waitFor("Enjoy your meal!")
-        picture("enjoy")
+        assertEquals("the last page", true, isOver())
+        picture("almost_there")
     }
 
     private fun tour() {

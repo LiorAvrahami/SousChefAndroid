@@ -162,6 +162,16 @@ class CookShotsTest(private val phone: String, private val qualifiers: String) {
     }
 
     @Test
+    fun theLastPageKnowsThatSomethingIsStillInTheOven() {
+        shoot("12-almost-there", session.copy(currentPage = 6), listOf(timer(9 * 60 + 12)))
+        rule.onNodeWithText("Rate later").performClick()
+        assertEquals(listOf("later"), done)
+        rule.onNodeWithText("Back to the timer").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Go on").assertIsDisplayed()
+    }
+
+    @Test
     fun overview() {
         show {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

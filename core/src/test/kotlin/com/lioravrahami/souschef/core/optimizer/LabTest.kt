@@ -111,6 +111,22 @@ class LabTest {
         }
     }
 
+    /** The cook stopped the timer early and loved it. That may be written into the recipe by the cook, not by the app. */
+    @Test
+    fun lessThanSafeNeverBecomesTheRecipeByItself() {
+        val steps = listOf(Step.Text("Fry 600[g] chicken breast for 3[min] on each side"), Step.Text("Add 5[g] salt"))
+        val (recipe, versions) = Knobs.sync(
+            Recipe(id = "bread", name = "Schnitzel", createdAt = 0),
+            listOf(RecipeVersion(id = "original", recipeId = "bread", name = "Original", steps = steps, createdAt = 0)),
+        )
+        val time = RecipeText.amounts(versions[0].steps)[1].knobId
+        val salt = RecipeText.amounts(versions[0].steps)[2].knobId
+        val usual = RecipeDetails(recipe, versions, emptyList()).cooked("a", 5.0, "", emptyMap(), TrialMode.BEST).cooked("b", 5.0, "", emptyMap(), TrialMode.BEST)
+        fun loved(knob: String, value: Double) = (1..3).fold(usual) { d, i -> d.cooked("c$i", 10.0, "", emptyMap(), TrialMode.EXPLORE, knob to value) }
+        assertNull(lab.winner(loved(time, 1.5)))
+        assertEquals(6.5, lab.winner(loved(salt, 6.5))!!.values[2], 0.0)
+    }
+
     @Test
     fun aNewVersionIsTriedAsItWasWritten() {
         val other = RecipeVersion(id = "new", recipeId = "bread", name = "Hot start", steps = bread.current!!.steps.dropLast(1) + Step.Text("Bake at 250[°C] for 30[min]"), createdAt = Kitchen.START + 1)

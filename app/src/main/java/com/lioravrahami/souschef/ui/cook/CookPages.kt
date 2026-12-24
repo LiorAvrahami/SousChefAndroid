@@ -1,6 +1,7 @@
 package com.lioravrahami.souschef.ui.cook
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -36,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +52,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lioravrahami.souschef.core.recipe.AmountCard
@@ -62,6 +66,7 @@ import com.lioravrahami.souschef.ui.components.AmountCardView
 import com.lioravrahami.souschef.ui.components.AutoSizeText
 import com.lioravrahami.souschef.ui.components.BigButton
 import com.lioravrahami.souschef.ui.components.ButtonRole
+import com.lioravrahami.souschef.ui.components.CardSize
 import com.lioravrahami.souschef.ui.components.ConfirmDialog
 import com.lioravrahami.souschef.ui.components.GiantButton
 import com.lioravrahami.souschef.ui.components.SousIcons
@@ -70,6 +75,7 @@ import com.lioravrahami.souschef.ui.components.rememberTimerFace
 import com.lioravrahami.souschef.ui.components.styled
 import com.lioravrahami.souschef.ui.theme.SousTheme
 import java.util.Date
+import kotlinx.coroutines.launch
 
 /** Digits of equal width, so that a countdown does not wobble. */
 internal fun TextStyle.tabular() = copy(fontFeatureSettings = "tnum")
@@ -101,32 +107,55 @@ internal fun DoPage(
     }
 }
 
-/** "Start 15:00", on two lines when it has to share the row. */
+/** "Start 15:00", on two lines when it has to share the row. "1 h 15 min" is too long for that and stands below in small letters. */
 @Composable
-private fun StartButton(seconds: Int, onStart: () -> Unit, modifier: Modifier, narrow: Boolean) =
-    GiantButton("Start" + (if (narrow) "\n" else " ") + AmountFormatter.clock(seconds), onStart, modifier, ButtonRole.TIMER, SousIcons.Timer)
+private fun StartButton(seconds: Int, onStart: () -> Unit, modifier: Modifier, narrow: Boolean) {
+    if (seconds >= 3600) GiantButton("Start", onStart, modifier, ButtonRole.TIMER, SousIcons.Timer, detail = AmountFormatter.duration(seconds))
+    else GiantButton("Start" + (if (narrow) "\n" else " ") + AmountFormatter.clock(seconds), onStart, modifier, ButtonRole.TIMER, SousIcons.Timer)
+}
 
 /** The sentence as large as the space allows, the amounts below it; everything scrolls only when there is no other way. */
 @Composable
 private fun Instruction(page: CookPage.Do, modifier: Modifier) {
     BoxWithConstraints(modifier) {
         val fontScale = LocalDensity.current.fontScale
-        fun height(sentence: Int, card: (AmountCard) -> Int) = (page.cards.sumOf { card(it) + 12 } * fontScale + sentence).dp
-        val large = page.cards.size <= 2 && maxHeight >= height(130) { if (it.usual != null) 216 else 186 }
-        val fits = large || maxHeight >= height(110) { if (it.usual != null) 142 else 104 }
+        fun height(size: CardSize, sentence: Int): Dp {
+            val cards = page.cards.sumOf { size.height + (if (it.usual != null) size.whenChanged else 0) + (if (it.view.asWritten != null) size.asWritten else 0) }
+            return (cards * fontScale + page.cards.size * size.gap + sentence).dp
+        }
+        // The largest cards that leave room for the sentence.
+        val size = CardSize.entries.firstOrNull { (it != CardSize.LARGE || page.cards.size <= 2) && maxHeight >= height(it, sentence = 120) }
         val text = page.text.styled()
         val style = MaterialTheme.typography.headlineLarge
-        if (fits) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (size != null) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(size.gap.dp)) {
                 AutoSizeText(text, style, Modifier.weight(1f).fillMaxWidth())
-                page.cards.forEach { AmountCardView(it, large = large) }
+                page.cards.forEach { AmountCardView(it, size = size) }
             }
         } else {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(text, style = style.copy(fontSize = 30.sp, lineHeight = 38.sp, textDirection = TextDirection.Content))
-                page.cards.forEach { AmountCardView(it, large = false) }
+            val scroll = rememberScrollState()
+            Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(CardSize.SMALL.gap.dp)) {
+                Text(text, style = style.copy(fontSize = 28.sp, lineHeight = 34.sp, textDirection = TextDirection.Content))
+                page.cards.forEach { AmountCardView(it, size = CardSize.SMALL) }
             }
+            if (scroll.canScrollForward) MoreBelow(scroll, Modifier.align(Alignment.BottomCenter))
         }
+    }
+}
+
+/** An ingredient out of sight would be forgotten, so it is announced. */
+@Composable
+private fun MoreBelow(scroll: ScrollState, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    Surface(
+        onClick = { scope.launch { scroll.animateScrollTo(scroll.maxValue) } },
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        shadowElevation = 6.dp,
+        modifier = modifier.padding(bottom = 4.dp),
+    ) {
+        Text("↓ more", Modifier.padding(horizontal = 24.dp, vertical = 10.dp), style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -363,9 +392,13 @@ private fun Countdown(seconds: Int, modifier: Modifier) {
     }
 }
 
-/** The last page. */
+/** The last page. As long as one of the recipe's timers runs, the meal is not ready: then the way back to it is the big button. */
 @Composable
-internal fun EnjoyPage(onRateNow: () -> Unit, onRateLater: () -> Unit) {
+internal fun EnjoyPage(running: KitchenTimer?, clock: TimerClock, onBackToTimer: () -> Unit, onRateNow: () -> Unit, onRateLater: () -> Unit) {
+    if (running != null) {
+        AlmostThere(running, rememberTimerFace(running, clock), onBackToTimer, onRateNow, onRateLater)
+        return
+    }
     Column(
         Modifier.fillMaxSize().padding(PagePadding),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -383,5 +416,31 @@ internal fun EnjoyPage(onRateNow: () -> Unit, onRateLater: () -> Unit) {
         }
         GiantButton("Rate it now", onRateNow, Modifier.testTag(TestTags.COOK_NEXT), icon = Icons.Default.Star)
         BigButton("Later, I'm hungry", onRateLater, role = ButtonRole.QUIET)
+    }
+}
+
+@Composable
+private fun AlmostThere(timer: KitchenTimer, face: TimerFace, onBackToTimer: () -> Unit, onRateNow: () -> Unit, onRateLater: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(PagePadding),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Almost there!", style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+            Text(timer.label, style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Content), textAlign = TextAlign.Center, maxLines = 2)
+            Countdown(face.left, Modifier.weight(1f, fill = false))
+            Text(
+                "It rings when the time is up, whatever you do.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        GiantButton("Back to the timer", onBackToTimer, Modifier.testTag(TestTags.COOK_NEXT), ButtonRole.TIMER, SousIcons.Timer)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BigButton("Rate it now", onRateNow, Modifier.weight(1f), ButtonRole.QUIET, tight = true)
+            BigButton("Rate later", onRateLater, Modifier.weight(1f), ButtonRole.QUIET, tight = true)
+        }
     }
 }

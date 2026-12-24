@@ -81,6 +81,11 @@ class KitchenTimers(private val context: Context, val clock: TimerClock = PhoneC
         change { all -> all.filterNot { it.trialId == trialId } }
     }
 
+    /** Silences what has ended in a cooking session. What still runs goes on: something may be in the oven. */
+    fun stopFinishedOf(trialId: String) {
+        change { all -> all.filterNot { it.trialId == trialId && it.state != TimerState.RUNNING } }
+    }
+
     fun find(trialId: String, pageKey: String): KitchenTimer? =
         current.firstOrNull { it.trialId == trialId && it.pageKey == pageKey }
 

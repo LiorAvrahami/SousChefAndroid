@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -66,6 +67,7 @@ import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.core.recipe.CookPage
 import com.lioravrahami.souschef.core.timer.KitchenTimer
 import com.lioravrahami.souschef.core.timer.TimerClock
+import com.lioravrahami.souschef.core.timer.TimerState
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.ui.TestTags
 import com.lioravrahami.souschef.ui.components.BigButton
@@ -198,7 +200,16 @@ internal fun CookingSession(
                 val next = { goTo(index + 1) }
                 val back = if (index > 0) ({ goTo(index - 1) }) else null
                 when (val page = pages.getOrNull(index)) {
-                    null -> EnjoyPage(onRateNow = actions::rateNow, onRateLater = actions::rateLater)
+                    null -> EnjoyPage(
+                        running = timers.firstOrNull { it.trialId == trialId && it.state == TimerState.RUNNING },
+                        clock = clock,
+                        onBackToTimer = {
+                            val timer = timers.firstOrNull { it.trialId == trialId && it.state == TimerState.RUNNING }
+                            pages.indexOfFirst { it.key == timer?.pageKey }.takeIf { it >= 0 }?.let(::goTo)
+                        },
+                        onRateNow = actions::rateNow,
+                        onRateLater = actions::rateLater,
+                    )
                     is CookPage.Do -> {
                         val wait = pages.getOrNull(index + 1) as? CookPage.Wait
                         val waitIsOpen = wait != null && wait.key !in session.waited && timers.none { it.isFor(trialId, wait) }
@@ -395,8 +406,16 @@ internal fun OverviewContent(
     onFinish: () -> Unit,
     onThrowAway: () -> Unit,
 ) {
+    Column {
+        StepList(session, current, onJump, Modifier.weight(1f, fill = false))
+        WaysOut(onLeave, onFinish, onThrowAway)
+    }
+}
+
+@Composable
+private fun StepList(session: CookingState.Ready, current: Int, onJump: (Int) -> Unit, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
-    LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(session.pages, key = { _, page -> page.key }) { i, page ->
             val now = i == current
             Surface(
@@ -430,19 +449,25 @@ internal fun OverviewContent(
                 }
             }
         }
-        item {
-            Column(Modifier.padding(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BigButton("Leave, I'll come back", onLeave, role = ButtonRole.QUIET)
-                BigButton("Finish and rate", onFinish, role = ButtonRole.QUIET)
-                BigButton("Throw away this cooking", onThrowAway, role = ButtonRole.QUIET)
-                Text(
-                    "Timers keep running when you leave.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+    }
+}
+
+/** Always in sight, however long the recipe is. */
+@Composable
+private fun WaysOut(onLeave: () -> Unit, onFinish: () -> Unit, onThrowAway: () -> Unit) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BigButton("Leave, I'll come back", onLeave, Modifier.weight(1f), ButtonRole.QUIET, tight = true)
+            BigButton("Finish and rate", onFinish, Modifier.weight(1f), ButtonRole.QUIET, tight = true)
+        }
+        Text(
+            "Timers keep running either way.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        TextButton(onThrowAway, Modifier.heightIn(min = 56.dp)) {
+            Text("Throw away this cooking", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
         }
     }
 }

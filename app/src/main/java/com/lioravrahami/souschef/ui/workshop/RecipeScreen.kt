@@ -29,6 +29,7 @@ import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.ui.components.Loading
 import com.lioravrahami.souschef.ui.components.MessagePage
+import com.lioravrahami.souschef.ui.components.Segments
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.SousScreen
 

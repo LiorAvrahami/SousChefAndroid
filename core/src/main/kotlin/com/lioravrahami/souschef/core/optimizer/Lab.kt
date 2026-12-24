@@ -14,6 +14,7 @@ import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.recipe.Changes
 import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.core.recipe.Safety
 import com.lioravrahami.souschef.core.recipe.capitalized
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.Pantry
@@ -97,7 +98,8 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
     /**
      * The run whose amounts should become the recipe: believed (with the noise of ratings taken into account, not just by its raw
      * score) to be better than the current recipe, and tried for real. Never one that was known already when the cook set the
-     * amounts by hand or took an improvement back. Null = keep the recipe.
+     * amounts by hand or took an improvement back, and never one that was cooked shorter or cooler than is known to be safe: that
+     * is for the cook to decide. Null = keep the recipe.
      */
     fun winner(details: RecipeDetails): Trial? {
         val current = details.current ?: return null
@@ -112,7 +114,8 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
             val version = details.version(run.versionId)
             version != null && !version.archived && run.extra.trust >= 0.5 && (run.finishedAt ?: run.createdAt) > decidedAt &&
                 !(run.versionId == current.id && same(run.values, now)) &&
-                refused.none { it.versionId == run.versionId && same(it.values, run.values) }
+                refused.none { it.versionId == run.versionId && same(it.values, run.values) } &&
+                Safety.floors(version).none { (index, floor) -> run.values.getOrNull(index)?.let { it < floor * (1 - 1e-3) } == true }
         }
         if (candidates.isEmpty()) return null
         val known = knowledge(details)
@@ -150,7 +153,7 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
         LAB_VERSION, details.recipe.id, details.recipe.currentVersionId, details.recipe.customAxes,
         details.versions.map { listOf(it.id, it.steps, it.original, it.archived) },
         details.brain.knobs.map { listOf(it.id, it.unit, it.tuning, it.min, it.max) }, details.brain.links, details.brain.beliefs,
-        details.doneTrials.map { listOf(it.id, it.versionId, it.values, it.overallScore, it.axes, it.extra.readAxes, it.extra.trust) },
+        details.doneTrials.map { listOf(it.id, it.versionId, it.values, it.scale, it.overallScore, it.axes, it.extra.readAxes, it.extra.trust) },
     ).toString()
 
     /** Two independent 32-bit hashes; `String.hashCode` is the same on every device. */

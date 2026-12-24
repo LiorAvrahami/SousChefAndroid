@@ -449,6 +449,8 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
         if (trial.extra.readAt == null) parts += "UNREAD"
         if (trial.versionId != current?.id) parts += "version ${ids.ofVersion(trial.versionId)}"
         parts += if (trial.mode.isExperiment) "experiment" else "normal cooking"
+        // The amounts are written for one batch, so a raw middle may come from the size of the batch alone.
+        if (trial.scale != 1.0) parts += "${RecipeText.writeNumber(trial.scale)}× batch (amounts are given for one)"
         parts += "score ${RecipeText.writeNumber(trial.overallScore ?: 0.0)}/10"
         val answers = details.axes.mapNotNull { axis -> trial.axes[axis.id]?.let { "${axis.id} ${signed(it)}" } }
         if (answers.isNotEmpty()) parts += "the cook answered " + answers.joinToString(", ")

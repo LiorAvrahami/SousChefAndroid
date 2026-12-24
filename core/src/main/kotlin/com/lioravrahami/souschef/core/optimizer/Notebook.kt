@@ -13,6 +13,7 @@ import com.lioravrahami.souschef.core.recipe.Safety
 import com.lioravrahami.souschef.core.units.Pantry
 import com.lioravrahami.souschef.core.units.Units
 import kotlin.math.abs
+import kotlin.math.ln
 
 /**
  * A recipe and its runs in numbers. Every knob is a column, measured in notches from where the recipe started (see [Dial]).
@@ -113,14 +114,23 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
         sheets.drop(1).forEach { flags[it.version.id] = knobColumns.size + flags.size }
         columns = knobColumns + flags.map { Column(null, false, DoubleArray(scales.size)) }
 
+        // The batch that is cooked most often; in doubt the one closest to the recipe as it is written.
+        val usualBatch = cooked.groupingBy { (trial) -> trial.scale }.eachCount().entries
+            .maxWithOrNull(compareBy({ it.value }, { -abs(ln(it.key)) }))?.key ?: 1.0
         runs = cooked.map { (trial, sheet) ->
             Run(
                 trial, sheet.position(trial.values), checkNotNull(trial.overallScore),
                 said = DoubleArray(scales.size) { trial.axis(scales[it].id)?.coerceIn(-2.0, 2.0) ?: Double.NaN },
-                weight = trial.extra.trust.coerceIn(0.0, 1.0),
+                weight = trial.extra.trust.coerceIn(0.0, 1.0) * likeness(trial.scale, usualBatch),
             )
         }
     }
+
+    /**
+     * How much a batch of another size says about the usual one: rice for three takes longer to cook through than rice for one,
+     * although every amount was right. Twice or half as much counts half.
+     */
+    private fun likeness(scale: Double, usual: Double): Double = 1 / (1 + abs(ln(scale / usual)) / ln(2.0))
 
     /** Tells apart everything the first [count] runs can teach, together with what was assumed before them. */
     fun fingerprint(count: Int): Long {
