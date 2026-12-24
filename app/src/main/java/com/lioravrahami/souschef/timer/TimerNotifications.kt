@@ -55,7 +55,7 @@ internal class TimerNotifications(private val context: Context) {
         val next = running.first()
         val builder = builder(COUNTDOWN, next)
             .setContentTitle(next.label)
-            .setContentText(sentence(next.title, "ready at ${time(next.endWall)}"))
+            .setContentText(listOf(next.title, "ready at ${time(next.endWall)}").filled().joinToString(", "))
             .setChronometerCountDown(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setOnlyAlertOnce(true)
@@ -95,7 +95,7 @@ internal class TimerNotifications(private val context: Context) {
     private fun finished(channel: String, timer: KitchenTimer): NotificationCompat.Builder {
         val then = if (timer.next.isBlank()) "" else "Then: ${timer.next}"
         val since = if (timer.state == TimerState.MISSED) "Ready since ${time(timer.endWall)}" else ""
-        val text = sentence(since, then.ifEmpty { timer.title })
+        val text = listOf(since, then.ifEmpty { timer.title }).filled().joinToString(". ")
         return builder(channel, timer)
             .setContentTitle("${timer.label} is done!")
             .setContentText(text)
@@ -120,7 +120,7 @@ internal class TimerNotifications(private val context: Context) {
     /** "Eggs (Shakshuka)": several recipes can cook at once. */
     private fun nameOf(timer: KitchenTimer): String = if (timer.title.isBlank()) timer.label else "${timer.label} (${timer.title})"
 
-    private fun sentence(vararg parts: String): String = parts.filter { it.isNotBlank() }.joinToString(", ")
+    private fun List<String>.filled() = filter { it.isNotBlank() }
 
     /** "19:42", or "Fri 07:30" when it is not today. */
     private fun time(wall: Long): String {
