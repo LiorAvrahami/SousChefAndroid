@@ -1,8 +1,7 @@
 package com.lioravrahami.souschef.ui.settings
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -67,8 +66,8 @@ internal fun GuideView(guide: BrainPage.Guide, actions: BrainActions) {
             AnimatedContent(
                 targetState = guide.page,
                 transitionSpec = {
-                    val way = if (targetState > initialState) 1 else -1
-                    slideInHorizontally { it * way } togetherWith slideOutHorizontally { -it * way }
+                    val way = if (targetState > initialState) SlideDirection.Start else SlideDirection.End
+                    slideIntoContainer(way) togetherWith slideOutOfContainer(way)
                 },
                 label = "page",
                 modifier = Modifier.weight(1f),

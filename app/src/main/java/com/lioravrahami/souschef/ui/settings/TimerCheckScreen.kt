@@ -40,6 +40,7 @@ import com.lioravrahami.souschef.core.timer.KitchenTimer
 import com.lioravrahami.souschef.core.timer.RingRecord
 import com.lioravrahami.souschef.core.timer.TimerClock
 import com.lioravrahami.souschef.core.timer.TimerLogic
+import com.lioravrahami.souschef.core.timer.TimerState
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.timer.TimerCheckItem
 import com.lioravrahami.souschef.timer.TimerRisk
@@ -260,14 +261,19 @@ private fun SelfTest(state: TimerCheckState, hasProblems: Boolean, clock: TimerC
     val face = rememberTimerFace(test, clock)
     SousCard(color = if (face.done) accents.alarm else accents.timerContainer) {
         val content = if (face.done) accents.onAlarm else accents.onTimerContainer
-        Text(if (face.done) "It rings!" else "Lock your phone now", style = MaterialTheme.typography.headlineMedium, color = content)
+        val gaveUp = test.state == TimerState.MISSED
+        Text(
+            if (gaveUp) "It rang until it gave up" else if (face.done) "It rings!" else "Lock your phone now",
+            style = MaterialTheme.typography.headlineMedium,
+            color = content,
+        )
         if (face.done) {
             Button(
                 onClick = { onStop(test) },
                 colors = ButtonDefaults.buttonColors(containerColor = accents.onAlarm, contentColor = accents.alarm),
                 shape = MaterialTheme.shapes.extraLarge,
                 modifier = Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 120.dp),
-            ) { Text("STOP", style = MaterialTheme.typography.displaySmall) }
+            ) { Text(if (gaveUp) "OK" else "STOP", style = MaterialTheme.typography.displaySmall) }
         } else {
             Text(AmountFormatter.clock(face.left), style = MaterialTheme.typography.displayLarge.tabular(), color = content)
             BigButton("Stop the test", { onStop(test) }, role = ButtonRole.QUIET)
