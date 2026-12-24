@@ -20,6 +20,7 @@ import com.lioravrahami.souschef.core.model.Recipe
 import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.patientlyWaitUntil
 import com.lioravrahami.souschef.ui.TestTags
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

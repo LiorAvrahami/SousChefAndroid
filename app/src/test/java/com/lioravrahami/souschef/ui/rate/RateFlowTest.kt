@@ -30,6 +30,7 @@ import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.model.TrialStatus
 import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.patientlyWaitUntil
 import com.lioravrahami.souschef.show
 import com.lioravrahami.souschef.ui.TestTags
 import kotlinx.coroutines.runBlocking
@@ -40,15 +41,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-
-/**
- * Also lets the main thread go on, which Robolectric only does when it is asked to. Planning an experiment takes seconds, on a
- * busy machine many of them.
- */
-internal fun ComposeTestRule.patientlyWaitUntil(condition: () -> Boolean) = waitUntil(90_000) {
-    waitForIdle()
-    condition()
-}
 
 /** The rating page with the real app behind it: what is stored, what comes of it, and what happens when the cook just leaves. */
 @RunWith(AndroidJUnit4::class)

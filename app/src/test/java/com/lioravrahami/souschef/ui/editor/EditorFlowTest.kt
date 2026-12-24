@@ -24,6 +24,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.Shots
 import com.lioravrahami.souschef.core.model.Step
+import com.lioravrahami.souschef.patientlyWaitUntil
 import com.lioravrahami.souschef.ui.TestTags
 import com.lioravrahami.souschef.ui.theme.SousChefTheme
 import kotlinx.coroutines.runBlocking
@@ -54,11 +55,11 @@ class EditorFlowTest {
         }
     }
 
-    private fun waitFor(matcher: SemanticsMatcher) = rule.waitUntil(15_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitFor(matcher: SemanticsMatcher) = rule.patientlyWaitUntil { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
     /** The recipe is written in the background. Only waiting for idle lets the main thread hear of it. */
     private fun waitForTheEnd(): String {
-        rule.waitUntil(15_000) {
+        rule.patientlyWaitUntil {
             rule.waitForIdle()
             saved != null
         }

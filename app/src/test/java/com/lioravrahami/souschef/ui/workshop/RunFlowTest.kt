@@ -29,12 +29,12 @@ import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.model.TrialStatus
 import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.patientlyWaitUntil
 import com.lioravrahami.souschef.session.Rating
 import com.lioravrahami.souschef.show
 import com.lioravrahami.souschef.ui.TestTags
 import com.lioravrahami.souschef.ui.rate.Ruler
 import com.lioravrahami.souschef.ui.rate.movedToDay
-import com.lioravrahami.souschef.ui.rate.patientlyWaitUntil
 import com.lioravrahami.souschef.ui.rate.pickerDay
 import java.time.LocalDate
 import java.time.LocalTime

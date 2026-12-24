@@ -18,6 +18,7 @@ import com.lioravrahami.souschef.Shots
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.model.TrialStatus
 import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.patientlyWaitUntil
 import com.lioravrahami.souschef.session.Rating
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -41,7 +42,7 @@ class CookFlowTest {
 
     private val app get() = AppContainer.from(rule.activity)
 
-    private fun waitFor(text: String) = rule.waitUntil(20_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitFor(text: String) = rule.patientlyWaitUntil { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     private fun recipe(name: String) = runBlocking { app.repository.summaries.first().first { it.recipe.name == name }.recipe }
 
@@ -54,7 +55,7 @@ class CookFlowTest {
 
     private fun cook(recipe: String, experiment: Boolean = false) {
         val card = hasTestTag(if (experiment) TestTags.COOK_EXPERIMENT else TestTags.COOK_RECIPE)
-        rule.waitUntil(20_000) { rule.onAllNodes(hasTestTag(TestTags.COOK_RECIPE)).fetchSemanticsNodes().isNotEmpty() }
+        rule.patientlyWaitUntil { rule.onAllNodes(hasTestTag(TestTags.COOK_RECIPE)).fetchSemanticsNodes().isNotEmpty() }
         if (experiment) {
             // The flask next to the recipe's name.
             val index = runBlocking { app.repository.summaries.first() }.indexOfFirst { it.recipe.name == recipe }
@@ -62,7 +63,7 @@ class CookFlowTest {
         } else {
             rule.onNode(card and hasText(recipe, substring = true)).performClick()
         }
-        rule.waitUntil(20_000) { rule.onAllNodes(hasTestTag(TestTags.START)).fetchSemanticsNodes().isNotEmpty() }
+        rule.patientlyWaitUntil { rule.onAllNodes(hasTestTag(TestTags.START)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
@@ -85,7 +86,7 @@ class CookFlowTest {
 
         // 2. The step before the wait starts the timer.
         rule.onNodeWithText("Start\n15:00").performClick()
-        rule.waitUntil(5_000) { app.timers.timers.value.isNotEmpty() }
+        rule.patientlyWaitUntil { app.timers.timers.value.isNotEmpty() }
         rule.onNodeWithTag(TestTags.COUNTDOWN).assertIsDisplayed()
         val timer = app.timers.timers.value.single()
         assertEquals(trial.id, timer.trialId)
@@ -109,7 +110,7 @@ class CookFlowTest {
         // 5. After the rating, an experiment is ready and differs from the recipe.
         runBlocking { app.sessions.rate(trial.id, Rating(6.5, mapOf("moisture" to -1.0), "A bit dry.")) }
         val rice = recipe("Microwaved Rice")
-        rule.waitUntil(30_000) { runBlocking { app.repository.details(rice.id)!!.brain.next?.basis?.isNotEmpty() == true } }
+        rule.patientlyWaitUntil { runBlocking { app.repository.details(rice.id)!!.brain.next?.basis?.isNotEmpty() == true } }
         cook("Microwaved Rice", experiment = true)
         waitFor("Today's experiment")
         rule.waitForIdle()
@@ -159,7 +160,7 @@ class CookFlowTest {
         waitFor("Eggs is done!")
         Shots.save(rule, "flow-6-alarm-banner")
         rule.onNodeWithText("STOP").performClick()
-        rule.waitUntil(5_000) { app.timers.timers.value.isEmpty() }
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Eggs is done!").fetchSemanticsNodes().isEmpty() }
+        rule.patientlyWaitUntil { app.timers.timers.value.isEmpty() }
+        rule.patientlyWaitUntil { rule.onAllNodesWithText("Eggs is done!").fetchSemanticsNodes().isEmpty() }
     }
 }

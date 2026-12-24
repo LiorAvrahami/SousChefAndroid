@@ -24,6 +24,7 @@ import com.lioravrahami.souschef.core.model.Recipe
 import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.data.settings.FakeKeystore
+import com.lioravrahami.souschef.patientlyWaitUntil
 import com.lioravrahami.souschef.show
 import com.lioravrahami.souschef.ui.settings.ClaudeScreen
 import com.lioravrahami.souschef.ui.settings.SettingsScreen
@@ -63,7 +64,7 @@ class SettingsFlowTest {
     }
 
     private fun waitFor(text: String) =
-        rule.waitUntil(20_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.patientlyWaitUntil { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
     private fun started(): Intent = shadowOf(context).nextStartedActivity
 
@@ -140,8 +141,8 @@ class SettingsFlowTest {
         rule.onAllNodesWithText("Delete for good")[0].performScrollTo().performClick()
         waitFor("Delete “Burnt toast” for good?")
         press("Delete")
-        rule.waitUntil(20_000) { runBlocking { app.repository.details(toast.id) } == null }
-        rule.waitUntil(20_000) { rule.onAllNodesWithText("Bring it back").fetchSemanticsNodes().size == 1 }
+        rule.patientlyWaitUntil { runBlocking { app.repository.details(toast.id) } == null }
+        rule.patientlyWaitUntil { rule.onAllNodesWithText("Bring it back").fetchSemanticsNodes().size == 1 }
         press("Bring it back")
         waitFor("“Lentil soup” is back")
         assertEquals(1, runBlocking { app.repository.summaries.first() }.size)
