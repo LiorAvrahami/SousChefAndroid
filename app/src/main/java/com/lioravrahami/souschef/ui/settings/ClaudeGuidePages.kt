@@ -103,6 +103,8 @@ private fun ThingsToDo(guide: BrainPage.Guide, actions: BrainActions, modifier: 
         words.points.forEachIndexed { i, point ->
             Point(i + 1, point)
             if (REPOSITORY in point) CopyButton("Copy this name", actions::copyRepository)
+            // For a new task this is the main button of the page.
+            if (MY_TEXT in point && guide.page != GuidePage.WRITE) CopyButton("Copy my text", actions::copyInstructions)
         }
         Extras(guide, actions)
     }
@@ -179,7 +181,10 @@ private fun ColumnScope.Extras(guide: BrainPage.Guide, actions: BrainActions) {
     when (guide.page) {
         GuidePage.OPEN -> Small("It is this page: ${CLAUDE_TASKS_URL.removePrefix("https://")}")
         GuidePage.LOOK -> QuietLink("Open the page again", actions::openTasks)
-        GuidePage.CHOOSE -> Small("If claude.ai asks you to connect GitHub, do that first.")
+        GuidePage.CHOOSE -> {
+            Small("If claude.ai asks you to connect GitHub, do that first.")
+            Small("Claude leaves its answers in this repository. Everybody can look into it, so each answer is locked first, with a key that is used only once. Nobody but your phone can open it.")
+        }
         GuidePage.TOKEN_OF_NEW ->
             if (guide.hasToken) GotAlready("I have the token.", actions) else QuietLink("The window is gone", actions::tokenIsGone)
         GuidePage.TOKEN -> if (guide.hasToken) GotAlready("I have the token.", actions)

@@ -125,7 +125,7 @@ internal val GuidePage.words: GuideText
             listOf(
                 "Press *New task* or *New*. If it asks, choose *Set up manually*.",
                 "Name it *$TASK_NAME*.",
-                "Paste my text into the big box below.",
+                "Paste $MY_TEXT into the big box below.",
             ),
         )
         GuidePage.CHOOSE -> GuideText(
@@ -147,6 +147,7 @@ internal val GuidePage.words: GuideText
             "Bring me the token",
             listOf(
                 "Open *$TASK_NAME*, press the menu next to its name, then *Edit*.",
+                "If you made it a while ago: put $MY_TEXT into the big box again, in place of the old one.",
                 "*Repository*: if there is none, choose *$REPOSITORY*.",
                 "In the row *Trigger* press *API*, or *+* and then *API*.",
                 "Press *Generate token* or *Regenerate*. Copy the token.",
@@ -165,12 +166,16 @@ internal val GuidePage.words: GuideText
             listOf(
                 "Close the window with the token.",
                 "Next to the token you find the *Fire URL*. Copy it.",
+                "Press *Save changes*.",
             ),
         )
         GuidePage.HELLO -> GuideText("That's everything!", emptyList())
     }
 
 internal const val TASK_NAME = "Sous Chef brain"
+
+/** What the guide calls the instructions for the task. */
+internal const val MY_TEXT = "my text"
 
 /** The task hands its answers back through this repository. */
 internal val REPOSITORY = AnswerBox().repository
