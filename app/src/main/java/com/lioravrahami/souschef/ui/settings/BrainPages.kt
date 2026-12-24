@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lioravrahami.souschef.brain.Hello
 import com.lioravrahami.souschef.brain.LineProblem
+import com.lioravrahami.souschef.core.chef.Laboratory
 import com.lioravrahami.souschef.core.chef.LlmException
 import com.lioravrahami.souschef.core.chef.ModelTier
 import com.lioravrahami.souschef.core.units.AmountFormatter
@@ -272,7 +273,8 @@ private fun Answered(words: String, brain: BrainKind, unread: Int) {
             when (unread) {
                 0 -> "From now on your comments are read after every meal."
                 1 -> "Next, $reader has a look at your recipe."
-                else -> "Next, $reader has a look at your $unread recipes, with one ${if (isClaude) "short run" else "question"} for each."
+                in 2..Laboratory.AT_ONCE -> "Next, $reader has a look at your $unread recipes."
+                else -> "Next, $reader has a look at your recipes, ${Laboratory.AT_ONCE} now and the others later."
             },
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

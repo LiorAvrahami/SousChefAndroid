@@ -6,7 +6,7 @@ Claude and never sees your password. Instead you create one saved task in Claude
 1. Open <https://claude.ai/code/routines> and create a new task (cloud, manual setup), or open the existing "Sous Chef brain".
 2. Prompt: the text of [TASK.md](TASK.md) (the app has a copy button). Repository: this one. Connectors: remove all.
 3. Trigger: **API**. Press **Generate token** and copy the URL and the token.
-4. In the app: Workshop → Settings → Sous Chef's brain → paste both. Press **Test**.
+4. In the app: Workshop → Settings → Sous Chef's brain → paste both. Press **Say hello**.
 
 What happens after a cooking: the phone starts the task with the recipe, the runs and the new comment. Claude thinks and runs
 [send.mjs](send.mjs), which puts the encrypted answer on the branch `claude/lab`. The phone finds it there, decrypts it, checks every

@@ -14,6 +14,7 @@ import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.recipe.Changes
 import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.core.recipe.capitalized
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.Pantry
 import kotlin.math.abs
@@ -157,28 +158,43 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
 
     // ---------------------------------------------------------------- words
 
-    /** Why this experiment: against which complaint, or to find out what. */
+    /** A taste that is off, and the [remedies] among the changes: those that would help even alone. */
+    private class Complaint(val label: String, val size: Double, val better: Double, val remedies: List<Changes.Change>)
+
+    /** Why this experiment: what is done against which complaint, and what is only tried out. */
     private fun reason(known: Knowledge, idea: Planner.Idea): String {
         val sheet = idea.sheet
-        val changes = Changes(formatter).between(sheet.version.steps, null, idea.values)
-        val what = inWords(changes)
-        val before = known.notebook.current?.let { it.position(it.now) } ?: sheet.position(sheet.now)
         val worlds = known.worlds
-        val complaint = known.notebook.scales.indices.map { k ->
-            val tastes = worlds.tastes(k, listOf(before, idea.at))
-            val now = tastes.indices.sumOf { worlds.chances[it] * tastes[it][0] }
-            val then = tastes.indices.sumOf { worlds.chances[it] * tastes[it][1] }
-            Triple(known.notebook.scales[k], now, abs(now) - abs(then))
-        }.filter { (_, now, better) -> abs(now) >= 0.45 && better >= 0.2 }.maxByOrNull { it.third }
+        val changes = Changes(formatter).between(sheet.version.steps, null, idea.values)
+        if (changes.isEmpty()) return "“${sheet.version.name}” as it is, to see how it compares."
+        val before = known.notebook.current?.let { it.position(it.now) } ?: sheet.position(sheet.now)
+        val usual = sheet.position(sheet.now)
+        val alone = changes.map { change -> usual.copyOf().also { at -> sheet.columnOf(change.amount)?.let { at[it] = idea.at[it] } } }
+
+        val complaints = known.notebook.scales.indices.map { k ->
+            val tastes = worlds.tastes(k, listOf(before, idea.at, usual) + alone)
+            val average = tastes[0].indices.map { i -> tastes.indices.sumOf { worlds.chances[it] * tastes[it][i] } }
+            val scale = known.notebook.scales[k]
+            Complaint(
+                label = (if (average[0] < 0) scale.lowLabel else scale.highLabel).lowercase(),
+                size = abs(average[0]),
+                better = abs(average[0]) - abs(average[1]),
+                remedies = changes.filterIndexed { i, _ -> abs(average[2]) - abs(average[3 + i]) >= 0.1 },
+            )
+        }.filter { it.size >= 0.45 && it.better >= 0.2 }.sortedByDescending { it.better }
+
+        val others = changes.toMutableList()
+        val sentences = complaints.mapNotNull { complaint ->
+            val remedies = complaint.remedies.filter { it in others }.ifEmpty { return@mapNotNull null }
+            others -= remedies.toSet()
+            "Against “${complaint.label}”: ${inWords(remedies)}."
+        }
         val scores = worlds.expected(listOf(before, idea.at))
         return when {
-            changes.isEmpty() -> "“${sheet.version.name}” as it is, to see how it compares."
-            complaint != null -> {
-                val (scale, now) = complaint
-                "Against “${(if (now < 0) scale.lowLabel else scale.highLabel).lowercase()}”: $what."
-            }
-            scores[1] - scores[0] >= 0.3 -> "${what.replaceFirstChar { it.uppercase() }}: that could make it better."
-            else -> "To find out what happens with $what."
+            sentences.isEmpty() && scores[1] - scores[0] >= 0.3 -> "${inWords(changes).capitalized()}: that could make it better."
+            sentences.isEmpty() -> "To find out what happens with ${inWords(changes)}."
+            others.isEmpty() -> sentences.joinToString(" ")
+            else -> sentences.joinToString(" ") + " Also ${inWords(others)}, just to see what ${if (others.size == 1) "that does" else "they do"}."
         }
     }
 
@@ -225,7 +241,7 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
 
     private companion object {
         /** Goes up when the planner changes, so that prepared plans are made again. */
-        const val LAB_VERSION = 1
+        const val LAB_VERSION = 2
         const val SEED = 20261224L
         const val CURVE_POINTS = 25
 

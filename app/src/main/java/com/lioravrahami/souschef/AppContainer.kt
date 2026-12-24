@@ -70,12 +70,15 @@ class AppContainer(private val context: Context) {
         }
     }
 
+    /** Remembers where it has already looked for answers. */
+    private val claude by lazy { ClaudeTaskMessenger({ settings.now.claude }) }
+
     /** The way to the AI the cook has connected, or null. */
     fun messenger(): ChefMessenger? {
         val choices = settings.now
         if (!choices.brainConnected) return null
         return when (choices.brain) {
-            BrainKind.CLAUDE -> ClaudeTaskMessenger({ settings.now.claude })
+            BrainKind.CLAUDE -> claude
             BrainKind.OPENROUTER -> ApiMessenger(openRouter)
             BrainKind.OFF -> null
         }?.let(brainLine::watched)

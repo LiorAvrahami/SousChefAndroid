@@ -147,6 +147,7 @@ internal val GuidePage.words: GuideText
             "Bring me the token",
             listOf(
                 "Open *$TASK_NAME*, press the menu next to its name, then *Edit*.",
+                "*Repository*: if there is none, choose *$REPOSITORY*.",
                 "In the row *Trigger* press *API*, or *+* and then *API*.",
                 "Press *Generate token* or *Regenerate*. Copy the token.",
             ),
