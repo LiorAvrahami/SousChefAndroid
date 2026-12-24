@@ -334,7 +334,7 @@ object DecisionRules {
         fun isInPlace(note: LabNote): Boolean = when (val change = note.change) {
             null -> false
             is LabChange.KnobChanged -> details.knob(change.after.id)?.let { isSame(it, change.after) } == true
-            is LabChange.RecipeImproved -> details.current?.id == change.versionId && isIn(now, change) &&
+            is LabChange.RecipeImproved -> details.current?.id == change.versionId && change.isIn(now) &&
                 (change.previousVersionId == null || note == lastSwitch && details.versionBefore(change.versionId) != null)
             is LabChange.TrustChanged -> details.trial(change.trialId)?.extra?.trust == change.after
             is LabChange.VersionAdded -> details.version(change.versionId)?.archived == false
@@ -348,12 +348,7 @@ object DecisionRules {
         return now.tuning == then.tuning && isSame(now.min, then.min) && isSame(now.max, then.max) && (now.unit == then.unit || !hasLimits)
     }
 
-    /** Whether the recipe still has the numbers that [change] brought. Other amounts may have moved on. */
-    private fun isIn(now: List<Double>, change: LabChange.RecipeImproved): Boolean =
-        now.size == change.before.size && now.size == change.after.size &&
-            now.indices.all { change.before[it] == change.after[it] || isSame(now[it], change.after[it]) }
-
-    /** Numbers that were written into a text or converted may differ by a rounding error. */
+    /** Limits that were converted may differ by a rounding error. */
     private fun isSame(a: Double?, b: Double?): Boolean = if (a == null || b == null) a == b else abs(a - b) <= 1e-3 * max(1.0, abs(b))
 
     /**

@@ -187,6 +187,61 @@ class LaboratoryTest {
         assertEquals("dinners after that day are new evidence", 400.0, store.all["bread"]!!.now("water"), 0.0)
     }
 
+    /** The cook has had enough of the 390 g. Another good dinner with them does not make them the recipe, whatever else was in it. */
+    @Test
+    fun whatWasTakenBackOnlyReturnsByHand() = runTest {
+        val store = MapStore(betterWithMoreWater())
+        val lab = laboratory(store, null)
+        suspend fun dinner(id: String, n: Int, score: Double, vararg changes: Pair<String, Double>) {
+            val run = store.all["bread"]!!.cooked(id, score, "", emptyMap(), TrialMode.EXPLORE, *changes).trial(id)!!.copy(createdAt = day(n), finishedAt = day(n))
+            store.update("bread") { it.copy(trials = it.trials + run) }
+            time = day(n) + 1
+            lab.afterRun("bread")
+        }
+        fun today() = store.all["bread"]!!.run { now("water") to now("salt") }
+        time = day(3) + 1
+        lab.afterRun("bread")
+        val note = store.all["bread"]!!.labNotes.single()
+        time = day(5)
+        lab.undo("bread", note.id)
+        dinner("e", 6, 8.0, "water" to 390.0)
+        dinner("f", 7, 9.5, "water" to 390.0, "salt" to 12.0)
+        assertEquals(350.0 to 10.0, today())
+
+        val change = note.change as LabChange.RecipeImproved
+        store.update("bread") { d ->
+            val chosen = d.current!!.let { it.copy(steps = RecipeText.withValues(it.steps, change.after)) }
+            d.copy(versions = listOf(chosen), labNotes = d.labNotes + note.copy(id = "by hand", createdAt = day(8), by = DecidedBy.COOK))
+        }
+        dinner("g", 9, 9.5, "water" to 390.0, "salt" to 12.0)
+        assertEquals("the cook has thought better of it, so more salt is all that is new", 390.0 to 12.0, today())
+    }
+
+    /** A version is more than its numbers. If the cook goes back to the old one, no other numbers make the new one the recipe again. */
+    @Test
+    fun aVersionThatWasTakenBackOnlyReturnsByHand() = runTest {
+        val overnight = RecipeVersion("v2", "bread", "Overnight", Kitchen.bread().current!!.steps + Step.Text("Bake it in a pot"), parentVersionId = "original", createdAt = day(0) + 1)
+        val before = Kitchen.bread().cooked("a", 5.0, mode = TrialMode.BEST).cooked("b", 5.5, mode = TrialMode.BEST)
+        val (recipe, versions) = Knobs.sync(before.recipe, before.versions + overnight)
+        val store = MapStore(before.copy(recipe = recipe, versions = versions))
+        val lab = laboratory(store, null)
+        suspend fun dinner(id: String, n: Int, water: Double) {
+            val values = RecipeText.values(store.all["bread"]!!.version("v2")!!.steps).toMutableList().also { it[1] = water }
+            store.update("bread") { it.copy(trials = it.trials + Trial(id, "bread", "v2", values, TrialStatus.DONE, TrialMode.EXPLORE, day(n), day(n), 9.5)) }
+            time = day(n) + 1
+            lab.afterRun("bread")
+        }
+        dinner("c", 3, 350.0)
+        dinner("d", 4, 350.0)
+        assertEquals("Overnight", store.all["bread"]!!.current!!.name)
+        time = day(5)
+        lab.undo("bread", store.all["bread"]!!.labNotes.last { it.change is LabChange.RecipeImproved }.id)
+        assertEquals("Original", store.all["bread"]!!.current!!.name)
+        dinner("e", 6, 350.0)
+        dinner("f", 7, 365.0)
+        assertEquals("Original", store.all["bread"]!!.current!!.name)
+    }
+
     /** Looking for the best run takes a moment, and the cook does not wait for it. */
     @Test
     fun numbersWrittenWhileTheBestRunIsLookedForStand() = runTest {

@@ -112,6 +112,17 @@ class CarryOverTest {
         assertNull("without the salt it is the awful one", runs.fix("salt").change())
     }
 
+    /** Bread for eight is another matter than bread for two. The recipe gets the best that was cooked in its own size. */
+    @Test
+    fun aBatchOfAnotherSizeIsNotCarriedOver() {
+        val better = bread.cooked("a", 5.0, mode = TrialMode.BEST).cooked("b", 5.5, mode = TrialMode.BEST)
+            .cooked("c", 7.5, "", emptyMap(), TrialMode.EXPLORE, "water" to 375.0).cooked("d", 7.5, "", emptyMap(), TrialMode.EXPLORE, "water" to 375.0)
+            .cooked("e", 9.0, "", emptyMap(), TrialMode.EXPLORE, "water" to 400.0)
+        assertEquals(mapOf("water" to 400.0), better.change())
+        val big = better.copy(trials = better.trials.map { if (it.id == "e") it.copy(scale = 4.0) else it })
+        assertEquals(mapOf("water" to 375.0), big.change())
+    }
+
     // ---------------------------------------------------------------- food safety
 
     private val chicken = recipe(Step.Text("Season 1000[g] chicken thighs with 2[tsp] salt"), Step.Text("Roast the chicken at 200[°C] for 45[min]"), Step.Text("Serve"))

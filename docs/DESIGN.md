@@ -38,8 +38,8 @@ The prepared experiment carries a fingerprint of the recipe it was made for. Whe
 updated from the first version or filled from a backup. Every start and every restore makes up for it in the background, one recipe after the other. Cooking
 the recipe as it is never waits for any of this, not even when no experiment can be worked out.
 
-Whatever the cook decides by hand is the last word: no run that was known by then changes it again. Taken back means gone from today's recipe; where
-that is no longer possible, no undo is offered (`DecisionRules.undoable`).
+Whatever the cook decides by hand is the last word: no run that was known by then changes it again. Taken back means gone from today's recipe, and it only
+returns by hand; where that is no longer possible, no undo is offered (`DecisionRules.undoable`).
 
 ## The optimizer
 

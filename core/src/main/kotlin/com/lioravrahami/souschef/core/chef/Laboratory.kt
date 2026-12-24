@@ -143,11 +143,8 @@ class Laboratory(
         val daring = boldness()
         val planner = lab()
         val basis = planner.basis(details, daring)
-        val ready = prepared(details)
-        // Every write wakes up the pages that watch the recipe, so the same plan is not stored twice.
-        if (ready?.basis == basis) return@attempt ready
         // Takes a second or two, so it happens outside of the transaction; a plan for an outdated state is not stored.
-        val plan = ready?.copy(basis = basis) ?: planner.plan(details, daring).copy(madeAt = now())
+        val plan = prepared(details)?.copy(basis = basis) ?: planner.plan(details, daring).copy(madeAt = now())
         store.update(recipeId) { fresh ->
             if (fresh.brain.next == details.brain.next && planner.basis(fresh, daring) == basis) fresh.withPlan(plan) else fresh
         }

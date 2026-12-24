@@ -2,6 +2,8 @@ package com.lioravrahami.souschef.core.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.math.abs
+import kotlin.math.max
 
 /** What an amount measures. Decides how it is displayed, scaled and searched. */
 @Serializable
@@ -142,7 +144,11 @@ sealed class LabChange {
         val wasPutAway: Boolean = false,
         /** When the cook took it back. Runs that were known by then do not bring it back. */
         val takenBackAt: Long? = null,
-    ) : LabChange()
+    ) : LabChange() {
+        /** Whether [values] have everything that was changed. Other amounts may have moved on, and numbers in a text are rounded a little. */
+        fun isIn(values: List<Double>): Boolean = values.size == before.size && values.size == after.size &&
+            values.indices.all { before[it] == after[it] || abs(values[it] - after[it]) <= 1e-3 * max(1.0, abs(after[it])) }
+    }
 
     /** A run is ignored or counts less. */
     @Serializable

@@ -112,10 +112,11 @@ class RecipeRepositoryTest {
     }
 
     /** Three recipes, the one that was used last first. */
-    private suspend fun aList(): List<Recipe> {
-        val recipes = listOf("Soup" to 3000L, "Rice" to 2000L, "Bread" to 1000L).map { (name, used) -> Recipe(id = name, name = name, createdAt = 1, updatedAt = used) }
-        repository.add(ImportPlan(recipes, recipes.map { RecipeVersion(id = "${it.id}-1", recipeId = it.id, name = "Original", steps = steps, createdAt = 1) }, emptyList()))
-        return recipes
+    private suspend fun aList() {
+        val recipes = listOf("Soup" to 3000L, "Rice" to 2000L, "Bread" to 1000L)
+            .map { (name, used) -> Recipe(id = name, name = name, createdAt = 1, updatedAt = used) }
+        val versions = recipes.map { RecipeVersion(id = "${it.id}-1", recipeId = it.id, name = "Original", steps = steps, createdAt = 1) }
+        repository.add(ImportPlan(recipes, versions, emptyList()))
     }
 
     private suspend fun order() = repository.summaries.first().map { it.recipe.id }

@@ -104,14 +104,14 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
     /**
      * The run that should become the recipe. It is carried over amount by amount, because what was decided about an amount and what is
      * safe to eat stand against every rating; and what is left of it has to be believed better than today's recipe, with the
-     * noise of ratings taken into account. Never a run that was known already when the cook had the last word. Null = keep the
-     * recipe.
+     * noise of ratings taken into account. Never a run that was known already when the cook had the last word, and never what the cook
+     * has taken back: that only returns by hand. Null = keep the recipe.
      */
     fun winner(details: RecipeDetails): Winner? {
         val current = details.current ?: return null
         val now = RecipeText.values(current.steps)
-        val refused = details.labNotes.filter { it.undone && it.trialId != null }.mapNotNull { it.change as? LabChange.RecipeImproved }
         val decidedAt = lastWordOfTheCook(details)
+        val takenBack = details.labNotes.filter { it.undone }.mapNotNull { it.change as? LabChange.RecipeImproved }
         // Numbers in a text are rounded a little.
         fun same(a: List<Double>, b: List<Double>) = a.size == b.size && a.indices.all { abs(a[it] - b[it]) <= 1e-3 * maxOf(1.0, abs(b[it])) }
 
@@ -120,7 +120,12 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
             .filter { it.extra.trust >= 0.5 && (it.finishedAt ?: it.createdAt) > decidedAt }
             .mapNotNull { run -> carryOver.from(run)?.let { Winner(run, it) } }
             .filterNot { it.run.versionId == current.id && same(it.values, now) }
-            .filter { new -> refused.none { it.versionId == new.run.versionId && same(it.after, new.values) } }
+            .filter { new ->
+                takenBack.filter { it.versionId == new.run.versionId }.none {
+                    // Unless the cook has thought better of it: then today's recipe has it already.
+                    if (it.versionId == current.id) it.isIn(new.values) && !it.isIn(now) else it.previousVersionId != null || it.isIn(new.values)
+                }
+            }
         if (candidates.isEmpty()) return null
         val known = knowledge(details)
         // A run that teaches nothing about the recipe cannot improve it either.

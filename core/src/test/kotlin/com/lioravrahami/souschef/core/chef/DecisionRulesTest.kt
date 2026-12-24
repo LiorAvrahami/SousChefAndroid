@@ -107,6 +107,17 @@ class DecisionRulesTest {
         assertEquals("the experiments", 2.4, dial.values.last(), 0.07)
     }
 
+    /** The recipe once said teaspoons and says shakes now. Nobody can convert the old limits, but Claude has seen the shakes. */
+    @Test
+    fun newLimitsReplaceThoseThatCannotBeConverted() {
+        val soup = Kitchen.bread(Step.Text("Add 3[shakes] of pepper")).cooked("run1", 7.0)
+            .withKnob("pepper") { it.copy(unit = "tsp", min = 0.5, max = 1.0, decidedBy = DecidedBy.CHEF) }
+        fun limits(decisions: Decisions) = apply(soup, decisions).details.knob("pepper")!!.run { listOf(unit, min, max) }
+        assertEquals(listOf("shakes", 2.0, 5.0), limits(Decisions(knobs = listOf(KnobDecision("pepper", tuning = true, min = 2.0, max = 5.0, why = "It was bland.")))))
+        val objection = PlanReview(ok = false, limits = listOf(KnobLimit("pepper", 2.0, 4.0)), why = "Six shakes are too many.")
+        assertEquals(listOf("shakes", 2.0, 4.0), limits(Decisions(planReview = listOf(objection))))
+    }
+
     /** Claude may propose to weigh what the recipe measures in shakes. As long as that is only an idea, the limits stay what the cook has seen. */
     @Test
     fun anIdeaInOtherUnitsDoesNotTouchTheLimits() {
