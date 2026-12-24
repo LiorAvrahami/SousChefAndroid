@@ -48,4 +48,4 @@ object RecipeText {
 }
 
 /** Result of reading a pasted recipe. */
-data class PastedRecipe(val name: String?, val steps: List<Step>)
+data class PastedRecipe(val name: String?, val steps: List<Step>, val notes: String = "")

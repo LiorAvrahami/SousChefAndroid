@@ -7,6 +7,7 @@ import com.lioravrahami.souschef.core.backup.ImportPlan
 import com.lioravrahami.souschef.core.chef.Errand
 import com.lioravrahami.souschef.core.chef.LabStore
 import com.lioravrahami.souschef.core.chef.WeightEstimate
+import com.lioravrahami.souschef.core.chef.needsReading
 import com.lioravrahami.souschef.core.model.Recipe
 import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.RecipeSummary
@@ -89,7 +90,7 @@ class RecipeRepository(private val db: AppDatabase) : LabStore {
     override suspend fun unread(): List<String> = dao.allRecipes()
         .filter { it.deletedAt == null }
         .mapNotNull { details(it.id) }
-        .filter { d -> d.doneTrials.any { it.extra.readAt == null } || d.brain.studied == null }
+        .filter { it.needsReading }
         .map { it.recipe.id }
 
     /**

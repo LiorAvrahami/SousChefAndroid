@@ -5,6 +5,7 @@ import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.Insight
 import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.Trial
+import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.Pantry
 
 /**
@@ -14,7 +15,7 @@ import com.lioravrahami.souschef.core.units.Pantry
  * the same details and boldness always give the same answer. A call may take a second or two; run it
  * on a background dispatcher.
  */
-class Lab(private val pantry: Pantry = Pantry()) {
+class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter = AmountFormatter(pantry)) {
     /**
      * The next experiment. BASELINE (the recipe as it is) while there is no rated run of an active version;
      * NOTHING_TO_TRY when every knob is fixed; else the cooking that promises the most improvement of the
@@ -28,7 +29,8 @@ class Lab(private val pantry: Pantry = Pantry()) {
 
     /**
      * The run whose amounts should become the recipe: believed (with ratings noise taken into account, not
-     * just by its raw score) to be better than the current recipe, and tried for real. Null = keep the recipe.
+     * just by its raw score) to be better than the current recipe, and tried for real. A run whose promotion the cook has
+     * taken back (an undone `LabChange.RecipeImproved` note) is never proposed again. Null = keep the recipe.
      */
     fun winner(details: RecipeDetails): Trial? = TODO()
 

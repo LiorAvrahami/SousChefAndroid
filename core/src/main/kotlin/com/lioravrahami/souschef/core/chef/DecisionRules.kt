@@ -1,0 +1,368 @@
+package com.lioravrahami.souschef.core.chef
+
+import com.lioravrahami.souschef.core.model.AmountKind
+import com.lioravrahami.souschef.core.model.AxisLink
+import com.lioravrahami.souschef.core.model.Belief
+import com.lioravrahami.souschef.core.model.DecidedBy
+import com.lioravrahami.souschef.core.model.ExperimentPlan
+import com.lioravrahami.souschef.core.model.Knob
+import com.lioravrahami.souschef.core.model.LabChange
+import com.lioravrahami.souschef.core.model.LabNote
+import com.lioravrahami.souschef.core.model.PlanKind
+import com.lioravrahami.souschef.core.model.RatingAxis
+import com.lioravrahami.souschef.core.model.RecipeDetails
+import com.lioravrahami.souschef.core.model.RecipeVersion
+import com.lioravrahami.souschef.core.model.Step
+import com.lioravrahami.souschef.core.model.Trial
+import com.lioravrahami.souschef.core.model.TrialStatus
+import com.lioravrahami.souschef.core.model.VersionOrigin
+import com.lioravrahami.souschef.core.recipe.Amount
+import com.lioravrahami.souschef.core.recipe.Knobs
+import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.core.recipe.Safety
+import com.lioravrahami.souschef.core.units.AmountFormatter
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * The AI is never trusted: every decision is checked against the recipe before it counts.
+ *
+ * Applying is a pure function on the *current* state, so decisions made while the cook was editing
+ * are re-checked against what the recipe looks like now.
+ */
+object DecisionRules {
+    private const val MAX_CUSTOM_AXES = 5
+    private const val MAX_ACTIVE_VERSIONS = 5
+    private const val MAX_BELIEFS = 20
+
+    data class Applied(
+        /** The new state, including new lab notes (and `readAt` set on the runs that were read). */
+        val details: RecipeDetails,
+        /** Decisions that were dropped and why, for logs and tests. */
+        val rejected: List<String>,
+        /** Ingredient weights to remember, already sanity-checked. */
+        val weights: List<WeightEstimate>,
+    )
+
+    /**
+     * Rules:
+     * - anything the cook decided ([DecidedBy.COOK]) is never overridden;
+     * - unknown ids are dropped; effects are limited to -2..2, trust and strength to 0..1;
+     * - a range must be positive, ordered, contain the current value (it is widened to) and stay within a fifth to
+     *   five times the current value; food-safety limits ([Safety]) cannot be loosened;
+     * - decisions that change nothing leave no note; fixing a knob needs a reason;
+     * - a new version keeps every knob the cook fixed, changes at least one step, and is not a duplicate of an existing version;
+     * - trust below 1 needs a reason; the cook's own axis answers are never overwritten;
+     * - limits of a [PlanReview] become knob ranges under the same rules (its text is used by [Laboratory], not here);
+     * - every applied change gets one lab note in plain words with the [LabChange] needed to undo it.
+     */
+    fun apply(details: RecipeDetails, decisions: Decisions, readTrialIds: Set<String>, now: Long): Applied {
+        val work = Work(details, now, noteTrialId = details.doneTrials.lastOrNull { it.id in readTrialIds }?.id)
+        decisions.newAxes.forEach(work::newAxis)
+        decisions.runs.forEach(work::reading)
+        work.markRead(readTrialIds)
+        decisions.knobs.forEach(work::knob)
+        decisions.planReview.filter { !it.ok }.forEach(work::limits)
+        decisions.links.forEach(work::link)
+        decisions.beliefs.forEach(work::belief)
+        decisions.newVersion.firstOrNull()?.let(work::version)
+        decisions.nextTry.firstOrNull()?.let(work::nextTry)
+        work.message(decisions.message)
+        work.markStudied()
+        return Applied(work.details, work.rejected, decisions.weights.filter(::sane))
+    }
+
+    private fun sane(w: WeightEstimate): Boolean =
+        w.ingredient.isNotBlank() && w.ingredient.length <= 60 &&
+            (w.gramsPerCup != null || w.gramsPerPiece != null) &&
+            (w.gramsPerCup == null || w.gramsPerCup in 5.0..700.0) &&
+            (w.gramsPerPiece == null || w.gramsPerPiece in 0.05..5000.0)
+
+    /** The state while decisions are applied one after the other. */
+    private class Work(var details: RecipeDetails, val now: Long, val noteTrialId: String?) {
+        val rejected = mutableListOf<String>()
+        private var order = 0L
+
+        private val amounts: Map<String, Amount>
+            get() = RecipeText.amounts(details.current?.steps.orEmpty()).associateBy { it.knobId }
+
+        private fun reject(why: String) { rejected += why }
+
+        private fun note(text: String, change: LabChange?, trialId: String? = noteTrialId, by: DecidedBy = DecidedBy.CHEF) {
+            // Notes of one round keep their order.
+            val note = LabNote(recipeId = details.recipe.id, trialId = trialId, createdAt = now + order++, by = by, text = text, change = change)
+            details = details.copy(labNotes = details.labNotes + note)
+        }
+
+        private fun brain(change: (com.lioravrahami.souschef.core.model.Brain) -> com.lioravrahami.souschef.core.model.Brain) {
+            details = details.copy(recipe = details.recipe.copy(brain = change(details.brain)))
+        }
+
+        // ---- taste scales
+
+        fun newAxis(d: AxisDecision) {
+            val id = d.id.trim().lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+            val axis = RatingAxis(id, d.lowLabel.trim().take(24), d.highLabel.trim().take(24))
+            when {
+                id.isEmpty() || axis.lowLabel.isEmpty() || axis.highLabel.isEmpty() -> reject("scale without a name")
+                details.axes.any { it.id == id } -> reject("scale $id exists")
+                details.recipe.customAxes.size >= MAX_CUSTOM_AXES -> reject("too many scales")
+                details.labNotes.any { n -> n.undone && (n.change as? LabChange.AxisAdded)?.axis?.id == id } -> reject("the cook removed scale $id")
+                else -> {
+                    details = details.copy(recipe = details.recipe.copy(customAxes = details.recipe.customAxes + axis))
+                    note("From now on you can also rate “${axis.lowLabel} – ${axis.highLabel}”." + d.why.asSentence(), LabChange.AxisAdded(axis))
+                }
+            }
+        }
+
+        // ---- runs
+
+        fun reading(r: RunReading) {
+            val trial = details.trial(r.trialId)?.takeIf { it.status == TrialStatus.DONE } ?: return reject("unknown run ${r.trialId}")
+            val known = details.axes.mapTo(HashSet()) { it.id }
+            val axes = r.axes.filterKeys { it in known && it !in trial.axes }.mapValues { (_, v) -> v.roundToInt().coerceIn(-2, 2).toDouble() }
+            var extra = trial.extra.copy(readAxes = trial.extra.readAxes + axes)
+            val trust = r.trust.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 1.0
+            if (abs(trust - trial.extra.trust) > 0.05) {
+                when {
+                    trial.extra.trustBy == DecidedBy.COOK -> reject("the cook decided how much run ${trial.id} counts")
+                    trust < 1 && r.why.isBlank() -> reject("distrust without a reason")
+                    else -> {
+                        val date = day(trial.finishedAt ?: trial.createdAt)
+                        val text = when {
+                            trust <= 0.05 -> "The run of $date does not count."
+                            trust < 1 -> "The run of $date counts less."
+                            else -> "The run of $date counts again."
+                        }
+                        note(text + r.why.asSentence(), LabChange.TrustChanged(trial.id, trial.extra.trust, trust), trial.id)
+                        extra = extra.copy(trust = trust, trustReason = if (trust < 1) r.why.trim() else "", trustBy = DecidedBy.CHEF)
+                    }
+                }
+            }
+            replace(trial.copy(extra = extra))
+        }
+
+        fun markRead(ids: Set<String>) =
+            details.trials.filter { it.id in ids }.forEach { replace(it.copy(extra = it.extra.copy(readAt = now))) }
+
+        private fun replace(trial: Trial) {
+            details = details.copy(trials = details.trials.map { if (it.id == trial.id) trial else it })
+        }
+
+        // ---- knobs
+
+        fun knob(d: KnobDecision) {
+            val knob = details.knob(d.knobId) ?: return reject("unknown knob ${d.knobId}")
+            if (knob.decidedBy == DecidedBy.COOK) return reject("the cook decided about ${knob.id}")
+            if (!d.tuning && d.why.isBlank()) return reject("fixing ${knob.id} without a reason")
+            val amount = amounts[knob.id]
+            val range = if (d.min != null && d.max != null && amount != null) checkedRange(amount, d.min, d.max) else null
+            if (d.min != null && amount != null && range == null) reject("impossible range for ${knob.id}")
+            val new = knob.copy(
+                tuning = d.tuning,
+                min = range?.start ?: knob.min,
+                max = range?.endInclusive ?: knob.max,
+                decidedBy = DecidedBy.CHEF,
+                reason = d.why.trim(),
+            )
+            if (new.tuning == knob.tuning && sameRange(new, knob, amount)) return
+            store(knob, new, amount, d.why)
+        }
+
+        fun limits(review: PlanReview) = review.limits.forEach { l ->
+            val knob = details.knob(l.knobId) ?: return@forEach reject("unknown knob ${l.knobId}")
+            if (knob.decidedBy == DecidedBy.COOK) return@forEach reject("the cook decided about ${knob.id}")
+            val amount = amounts[knob.id] ?: return@forEach reject("${knob.id} is not in the current recipe")
+            val old = Knobs.range(knob, amount.value)
+            val range = checkedRange(amount, max(l.min, old.start), min(l.max, old.endInclusive)) ?: return@forEach reject("impossible limit for ${knob.id}")
+            val new = knob.copy(min = range.start, max = range.endInclusive, decidedBy = DecidedBy.CHEF, reason = review.why.trim())
+            if (!sameRange(new, knob, amount)) store(knob, new, amount, review.why)
+        }
+
+        private fun store(old: Knob, new: Knob, amount: Amount?, why: String) {
+            brain { b -> b.copy(knobs = b.knobs.map { if (it.id == old.id) new else it }) }
+            val name = old.name.ifBlank { old.id }.let { if (old.kind == AmountKind.INGREDIENT) it else "$it ${if (old.kind == AmountKind.TIME) "time" else "temperature"}" }
+            val text = when {
+                old.tuning && !new.tuning -> "No more changes to: $name."
+                !old.tuning && new.tuning -> "Experimenting again with: $name."
+                amount != null && new.min != null && new.max != null ->
+                    "${name.replaceFirstChar { it.uppercase() }} may now go from ${show(new.min, amount)} to ${show(new.max, amount)}."
+                else -> "New limits for: $name."
+            }
+            note(text + why.asSentence(), LabChange.KnobChanged(old, new))
+        }
+
+        private fun sameRange(a: Knob, b: Knob, amount: Amount?): Boolean {
+            if (amount == null) return a.min == b.min && a.max == b.max
+            val x = Knobs.range(a, amount.value)
+            val y = Knobs.range(b, amount.value)
+            val tolerance = max(Knobs.resolution(amount.value, amount.unit, amount.kind) / 2, abs(amount.value) * 0.02)
+            return abs(x.start - y.start) <= tolerance && abs(x.endInclusive - y.endInclusive) <= tolerance
+        }
+
+        /** The range the rules allow, or null when it makes no sense at all. */
+        private fun checkedRange(amount: Amount, min: Double, max: Double): ClosedFloatingPointRange<Double>? {
+            if (!min.isFinite() || !max.isFinite() || min >= max) return null
+            val value = amount.value
+            val floor = details.current?.let { Safety.floors(it)[amount.index] }
+            val (lowest, highest) = if (amount.kind == AmountKind.TEMPERATURE) value - 100.0 to value + 100.0 else value / 5 to value * 5
+            // A range that has nothing to do with the amount was written in another unit or for something else.
+            if (max < lowest || min > highest) return null
+            var low = min.coerceAtLeast(lowest)
+            if (floor != null) low = max(low, floor)
+            return min(low, value)..max(max.coerceAtMost(highest), value)
+        }
+
+        private fun show(value: Double, amount: Amount): String = AmountFormatter.valueText(value, amount.unit)
+
+        // ---- prior knowledge for the optimizer
+
+        fun link(d: LinkDecision) {
+            if (details.axes.none { it.id == d.axisId } || details.knob(d.knobId) == null || !d.effect.isFinite()) return reject("unknown link ${d.axisId}–${d.knobId}")
+            val old = details.brain.links.firstOrNull { it.axisId == d.axisId && it.knobId == d.knobId }
+            if (old?.by == DecidedBy.COOK) return reject("the cook decided about link ${d.axisId}–${d.knobId}")
+            brain { b ->
+                b.copy(links = b.links.filterNot { it === old } + AxisLink(d.axisId, d.knobId, d.effect.coerceIn(-2.0, 2.0), DecidedBy.CHEF))
+            }
+        }
+
+        fun belief(d: BeliefDecision) {
+            if (details.knob(d.knobId) == null) return reject("unknown knob ${d.knobId}")
+            val trialId = d.trialId?.takeIf { details.trial(it) != null }
+            brain { b ->
+                val others = b.beliefs.filterNot { it.knobId == d.knobId && it.trialId == trialId }
+                val new = Belief(d.knobId, d.direction.coerceIn(-1.0, 1.0), d.strength.coerceIn(0.0, 1.0), d.why.trim(), trialId)
+                b.copy(beliefs = (others + new).takeLast(MAX_BELIEFS))
+            }
+        }
+
+        // ---- a new way of doing it
+
+        fun version(idea: VersionIdea) {
+            val base = details.version(idea.basedOnVersionId) ?: return reject("unknown version ${idea.basedOnVersionId}")
+            if (details.activeVersions.size >= MAX_ACTIVE_VERSIONS) return reject("enough versions to try already")
+            val assigned = Knobs.assign(idea.steps, details.brain.knobs, base.steps)
+            if (details.versions.any { sameSteps(it.steps, assigned.steps) }) return reject("the idea is an existing version")
+            val before = RecipeText.amounts(base.steps).associateBy { it.knobId }
+            val after = RecipeText.amounts(assigned.steps).associateBy { it.knobId }
+            details.brain.knobs.filter { !it.tuning && it.decidedBy == DecidedBy.COOK && it.id in before }.forEach { knob ->
+                val kept = after[knob.id]
+                if (kept == null || kept.unit != before.getValue(knob.id).unit || abs(kept.value - before.getValue(knob.id).value) > 1e-6) {
+                    return reject("the idea changes ${knob.id}, which the cook fixed")
+                }
+            }
+            val version = RecipeVersion(
+                recipeId = details.recipe.id,
+                name = idea.name.trim().take(40).ifBlank { "Sous Chef's idea" },
+                steps = assigned.steps,
+                parentVersionId = base.id,
+                createdAt = now,
+                origin = VersionOrigin.AI,
+                note = idea.why.trim(),
+            )
+            val floors = Safety.floors(base).mapKeys { (i, _) -> RecipeText.amounts(base.steps)[i].knobId }
+            if (after.any { (id, a) -> floors[id]?.let { a.value < it - 1e-6 && a.unit == before.getValue(id).unit } == true }) {
+                return reject("the idea would undercook something")
+            }
+            details = details.copy(versions = details.versions + version)
+            brain { it.copy(knobs = assigned.knobs) }
+            note("A new way to try: “${version.name}”." + idea.why.asSentence(), LabChange.VersionAdded(version.id))
+        }
+
+        private fun sameSteps(a: List<Step>, b: List<Step>) = a.size == b.size && a.zip(b).all { (x, y) ->
+            when {
+                x is Step.Text && y is Step.Text -> x.text.squeezed() == y.text.squeezed()
+                x is Step.Wait && y is Step.Wait -> x.seconds == y.seconds && x.label.squeezed() == y.label.squeezed()
+                else -> false
+            }
+        }
+
+        // ---- "next time, try exactly this"
+
+        fun nextTry(wish: NextTry) {
+            val version = details.current ?: return reject("nothing to cook")
+            val all = RecipeText.amounts(version.steps)
+            val floors = Safety.floors(version)
+            val values = all.map { it.value }.toMutableList()
+            wish.values.forEach { (knobId, value) ->
+                val amount = all.firstOrNull { it.knobId == knobId } ?: return@forEach reject("unknown knob $knobId")
+                if (!value.isFinite() || value <= 0 && amount.kind != AmountKind.TEMPERATURE) return@forEach reject("impossible value for $knobId")
+                val asked = max(value, floors[amount.index] ?: Double.NEGATIVE_INFINITY)
+                values[amount.index] = Knobs.snap(asked, amount.unit, amount.kind)
+            }
+            if (values == all.map { it.value }) return
+            brain {
+                it.copy(next = ExperimentPlan(version.id, values, wish.why.trim(), PlanKind.REQUESTED, madeAt = now, checked = true))
+            }
+        }
+
+        // ---- the rest
+
+        fun message(text: String) {
+            if (text.isNotBlank()) note(text.trim().take(600), change = null)
+        }
+
+        fun markStudied() = brain { it.copy(studied = details.stepsFingerprint()) }
+    }
+
+    /**
+     * Takes back the change of lab note [noteId] and marks it undone. What the cook takes back counts as decided
+     * by the cook. Returns the unchanged details when it cannot be undone any more.
+     */
+    fun undo(details: RecipeDetails, noteId: String): RecipeDetails {
+        val note = details.labNotes.firstOrNull { it.id == noteId && !it.undone } ?: return details
+        val undone = when (val change = note.change) {
+            null -> return details
+            is LabChange.KnobChanged -> details.copy(
+                recipe = details.recipe.copy(
+                    brain = details.brain.copy(
+                        knobs = details.brain.knobs.map {
+                            if (it.id == change.before.id) change.before.takenBack(it.unit) else it
+                        },
+                    ),
+                ),
+            )
+            is LabChange.RecipeImproved -> {
+                val version = details.version(change.versionId) ?: return details
+                if (RecipeText.amounts(version.steps).size != change.before.size) return details
+                val old = version.copy(steps = RecipeText.withValues(version.steps, change.before))
+                details.copy(
+                    recipe = details.recipe.copy(currentVersionId = change.previousVersionId ?: details.recipe.currentVersionId),
+                    versions = details.versions.map { if (it.id == old.id) old else it },
+                )
+            }
+            is LabChange.TrustChanged -> details.copy(
+                trials = details.trials.map {
+                    if (it.id == change.trialId) it.copy(extra = it.extra.copy(trust = change.before, trustReason = "", trustBy = DecidedBy.COOK)) else it
+                },
+            )
+            is LabChange.VersionAdded -> details.copy(
+                versions = details.versions.map { if (it.id == change.versionId) it.copy(archived = true) else it },
+                recipe = if (details.recipe.currentVersionId != change.versionId) details.recipe
+                else details.recipe.copy(currentVersionId = details.version(change.versionId)?.parentVersionId),
+            )
+            is LabChange.AxisAdded -> details.copy(
+                recipe = details.recipe.copy(customAxes = details.recipe.customAxes.filterNot { it.id == change.axis.id }),
+            )
+        }
+        return undone.copy(labNotes = undone.labNotes.map { if (it.id == noteId) it.copy(undone = true) else it })
+    }
+
+    /** The old state of a knob, now by the cook's own decision. A range in a unit that is no longer used is dropped. */
+    private fun Knob.takenBack(unitNow: String) =
+        if (unit == unitNow) copy(decidedBy = DecidedBy.COOK, reason = "")
+        else copy(unit = unitNow, min = null, max = null, decidedBy = DecidedBy.COOK, reason = "")
+
+    /** "12 Oct" */
+    internal fun day(millis: Long): String =
+        Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
+
+    private fun String.asSentence(): String = trim().let { if (it.isEmpty()) "" else " $it" }
+    private fun String.squeezed(): String = replace(Regex("""\s+"""), " ").trim().lowercase()
+}

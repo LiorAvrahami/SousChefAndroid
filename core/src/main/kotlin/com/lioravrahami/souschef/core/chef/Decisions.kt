@@ -1,6 +1,5 @@
 package com.lioravrahami.souschef.core.chef
 
-import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.Step
 import kotlinx.serialization.Serializable
 
@@ -91,40 +90,3 @@ data class VersionIdea(val basedOnVersionId: String, val name: String, val steps
 
 @Serializable
 data class WeightEstimate(val ingredient: String, val gramsPerCup: Double? = null, val gramsPerPiece: Double? = null)
-
-/**
- * The AI is never trusted: every decision is checked against the recipe before it counts.
- *
- * Applying is a pure function on the *current* state, so decisions made while the cook was editing
- * are re-checked against what the recipe looks like now.
- */
-object DecisionRules {
-    data class Applied(
-        /** The new state, including new lab notes (and `readAt` set on the runs that were read). */
-        val details: RecipeDetails,
-        /** Decisions that were dropped and why, for logs and tests. */
-        val rejected: List<String>,
-        /** Ingredient weights to remember, already sanity-checked. */
-        val weights: List<WeightEstimate>,
-    )
-
-    /**
-     * Rules:
-     * - anything the cook decided ([com.lioravrahami.souschef.core.model.DecidedBy.COOK]) is never overridden;
-     * - unknown ids are dropped; effects are limited to -2..2, trust and strength to 0..1;
-     * - a range must be positive, ordered, contain the current value (it is widened to) and stay within a fifth to
-     *   five times the current value; food-safety limits (`Safety`) cannot be loosened;
-     * - decisions that change nothing leave no note; at least one knob stays tunable unless the reply fixes them all with reasons;
-     * - a new version keeps every knob the cook fixed, changes at least one step, and is not a duplicate of an existing version;
-     * - trust 0 needs a reason; the cook's own axis answers are never overwritten;
-     * - limits of a [PlanReview] become knob ranges under the same rules (its text is used by [Laboratory], not here);
-     * - every applied change gets one lab note in plain words with the `LabChange` needed to undo it.
-     */
-    fun apply(details: RecipeDetails, decisions: Decisions, readTrialIds: Set<String>, now: Long): Applied = TODO()
-
-    /**
-     * Takes back the change of lab note [noteId] and marks it undone. What the cook takes back counts as decided
-     * by the cook. Returns the unchanged details when it cannot be undone any more.
-     */
-    fun undo(details: RecipeDetails, noteId: String): RecipeDetails = TODO()
-}

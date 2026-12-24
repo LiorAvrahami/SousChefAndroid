@@ -45,7 +45,7 @@ class AppContainer(private val context: Context) {
             .stateIn(scope, SharingStarted.Eagerly, AmountFormatter(Pantry(), settings.now.kitchen))
     }
 
-    val lab: Lab get() = Lab(formatter.value.pantry)
+    val lab: Lab get() = formatter.value.let { Lab(it.pantry, it) }
 
     val laboratory by lazy {
         Laboratory(repository, { lab }, ::messenger, boldness = { settings.now.boldness })

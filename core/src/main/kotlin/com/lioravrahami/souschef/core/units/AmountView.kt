@@ -197,6 +197,19 @@ class AmountFormatter(
             return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
         }
 
+        /** One value with its unit, short: "440 g", "1¾ cups", "20 min", "180 °C", "3 shakes", "2". */
+        fun valueText(value: Double, unit: String): String {
+            val known = Units.parse(unit)
+            return when {
+                known == null -> listOf(number(value), unit.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+                known.dimension == Dimension.TIME -> duration((value * known.toBase).roundToInt())
+                known.dimension == Dimension.TEMPERATURE -> temperature(value, unit)
+                known == MeasureUnit.GRAM -> grams(value)
+                known == MeasureUnit.CUP -> number(value) + if (value > 1) " cups" else " cup"
+                else -> number(value) + " " + known.label
+            }
+        }
+
         /** "180 °C", "350 °F"; an unknown [unit] is kept as written. */
         fun temperature(value: Double, unit: String): String =
             decimal(value, 1) + " " + (Units.parse(unit)?.takeIf { it.dimension == Dimension.TEMPERATURE }?.label ?: unit.trim())
