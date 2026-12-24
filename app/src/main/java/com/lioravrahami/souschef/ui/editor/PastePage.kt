@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.ui.components.BigButton
+import com.lioravrahami.souschef.ui.components.BigIconButton
 import com.lioravrahami.souschef.ui.components.ButtonRole
 import com.lioravrahami.souschef.ui.components.SousCard
 import com.lioravrahami.souschef.ui.components.SousIcons
@@ -47,7 +50,7 @@ internal fun PastePage(page: Page.Paste, round: Int, actions: EditorActions) {
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "paste") { PasteButton(isFirst = page.text.isBlank(), actions::paste) }
+            item(key = "paste") { PasteButtons(isFirst = page.text.isBlank(), actions) }
             item(key = "text") { PastedText(page.text, round, actions::rewritePasted) }
             if (page.text.isNotBlank()) {
                 item(key = "help") { SousChefHelp(page.help, hasSteps = steps.isNotEmpty(), actions) }
@@ -63,26 +66,30 @@ private fun UseButton(steps: Int, isAddition: Boolean, onUse: () -> Unit) {
     BigButton(
         (if (isAddition) "Add " else "Use ") + if (steps == 1) "this step" else "these $steps steps",
         onUse,
-        Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+        Modifier.imePadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
     )
 }
 
 @Composable
-private fun PasteButton(isFirst: Boolean, onPaste: (String) -> Unit) {
+private fun PasteButtons(isFirst: Boolean, actions: EditorActions) {
     val clipboard = LocalClipboardManager.current
     var isClipboardEmpty by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BigButton(
-            if (isFirst) "Paste" else "Paste more",
-            onClick = {
-                // Read only now: the phone tells the cook every time an app looks at the clipboard.
-                val copied = clipboard.getText()?.text.orEmpty()
-                isClipboardEmpty = copied.isBlank()
-                if (copied.isNotBlank()) onPaste(copied)
-            },
-            role = if (isFirst) ButtonRole.PRIMARY else ButtonRole.QUIET,
-            icon = SousIcons.Paste,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            BigButton(
+                if (isFirst) "Paste" else "Paste more",
+                onClick = {
+                    // Read only now: the phone tells the cook every time an app looks at the clipboard.
+                    val copied = clipboard.getText()?.text.orEmpty()
+                    isClipboardEmpty = copied.isBlank()
+                    if (copied.isNotBlank()) actions.paste(copied)
+                },
+                modifier = Modifier.weight(1f),
+                role = if (isFirst) ButtonRole.PRIMARY else ButtonRole.QUIET,
+                icon = SousIcons.Paste,
+            )
+            if (!isFirst) BigIconButton(Icons.Default.Delete, "Throw this text away", actions::clearPasted, tint = MaterialTheme.colorScheme.error)
+        }
         if (isClipboardEmpty) {
             Text("There is no text to paste yet. Copy the recipe first.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
         }

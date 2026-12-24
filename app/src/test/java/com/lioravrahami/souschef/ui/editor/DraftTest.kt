@@ -98,7 +98,7 @@ class DraftTest {
     fun aDraftSurvivesEverything() {
         val store = DraftStore(folder.root.resolve("drafts"))
         assertNull(store.read("new"))
-        val draft = rice.insert(1, "לחכות", seconds = 60).delete(1).copy(pasted = "Pancakes\n2 eggs", isPasting = true, notes = "yum")
+        val draft = rice.insert(1, seconds = 60).change(4) { it.copy(text = "לחכות") }.delete(1).copy(pasted = "Pancakes\n2 eggs", isPasting = true, notes = "yum")
         store.write("new", draft)
         assertEquals(draft, DraftStore(folder.root.resolve("drafts")).read("new"))
         assertNull(store.read("some-other/../recipe"))

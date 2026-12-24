@@ -25,8 +25,9 @@ internal enum class Way {
     KEEP_BOTH,
 }
 
-/** The new steps use other ingredients (or the same ones in another order or unit), so the runs so far do not fit them. */
+/** The new steps have other amounts (or the same ones in another order or unit), so the runs so far do not fit them. */
 internal data class Difference(
+    /** Names of the ingredients that are new, and of those that are gone. */
     val added: List<String>,
     val removed: List<String>,
     /** Rated runs of the version that was edited. */

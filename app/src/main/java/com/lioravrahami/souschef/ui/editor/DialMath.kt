@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 internal enum class DialScale(
     val label: String,
     val totalSeconds: Int,
-    /** The finger moves the hand in these steps: about 15 dp apart, wide enough to hit the minute that is meant. */
+    /** The finger moves the hand in these steps, far enough apart to hit the one that is meant. */
     val stepSeconds: Int,
     /** The buttons below the dial move it in these steps. */
     val fineSeconds: Int,

@@ -112,6 +112,7 @@ internal interface EditorActions {
 
     /** The pasted text was changed by hand. */
     fun rewritePasted(text: String)
+    fun clearPasted()
     fun askSousChef()
     fun stopSousChef()
     fun usePasted()

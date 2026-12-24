@@ -36,11 +36,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.ui.TestTags
 import com.lioravrahami.souschef.ui.cook.tabular
@@ -124,23 +124,29 @@ private fun PointerInputScope.pointsSomewhere(at: Offset) =
 @Composable
 private fun DialTime(seconds: Int, room: Dp) {
     val clock = AmountFormatter.clock(seconds)
-    val style = MaterialTheme.typography.displayMedium.tabular()
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    // Measured with eights, so that the size changes only when there are more or fewer digits.
-    val template = clock.map { if (it.isDigit()) '8' else it }.joinToString("")
-    val size = remember(template, room, density) {
-        val width = measurer.measure(template, style.copy(fontSize = 100.sp), softWrap = false).size.width
-        with(density) { (100.sp.toPx() * room.toPx() / width).toSp().value }.coerceAtMost(72f)
-    }
     Column(
         Modifier.clearAndSetSemantics {},
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(clock, style = style.copy(fontSize = size.sp, lineHeight = (size * 1.1f).sp), maxLines = 1, softWrap = false)
-        Text(AmountFormatter.duration(seconds), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+        // Measured with eights, so that the size changes only when there are more or fewer digits.
+        val widest = clock.map { if (it.isDigit()) '8' else it }.joinToString("")
+        FittingLine(clock, widest, MaterialTheme.typography.displayLarge.tabular(), room)
+        val words = AmountFormatter.duration(seconds)
+        FittingLine(words, words, MaterialTheme.typography.titleSmall, room)
     }
+}
+
+/** One line in [style], smaller when [widest] would not fit into the [room]. */
+@Composable
+private fun FittingLine(text: String, widest: String, style: TextStyle, room: Dp) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val size = remember(widest, style, room, density) {
+        val width = measurer.measure(widest, style, softWrap = false).size.width
+        with(density) { (style.fontSize.toPx() * minOf(1f, room.toPx() / width)).toSp() }
+    }
+    Text(text, style = style.copy(fontSize = size, lineHeight = size * 1.2f), maxLines = 1, softWrap = false)
 }
 
 private class DialColors(
@@ -174,11 +180,11 @@ private fun DrawScope.drawDial(fraction: Float, scale: DialScale, colors: DialCo
     drawArc(colors.time, startAngle = -90f, sweepAngle = 360f * fraction, useCenter = true)
     drawTicks(radius, fraction, scale, colors)
     drawCircle(colors.hub, radius * HUB)
+    // The hand stays outside of the numbers, which are what it is aimed at.
+    val hand = center + direction(fraction) * (radius * 0.89f)
+    drawCircle(colors.onTime, radius * 0.1f, hand)
+    drawCircle(colors.time, radius * 0.06f, hand)
     drawNumbers(radius, colors, numbers)
-    // The hand, fat enough for a thumb.
-    val hand = center + direction(fraction) * (radius * 0.86f)
-    drawCircle(colors.onTime, radius * 0.13f, hand)
-    drawCircle(colors.time, radius * 0.08f, hand)
 }
 
 private fun DrawScope.drawTicks(radius: Float, fraction: Float, scale: DialScale, colors: DialColors) {
@@ -197,9 +203,9 @@ private fun DrawScope.drawTicks(radius: Float, fraction: Float, scale: DialScale
 
 /** On small plates of their own, readable in front of any colour. */
 private fun DrawScope.drawNumbers(radius: Float, colors: DialColors, numbers: List<TextLayoutResult>) {
-    val margin = 7.dp.toPx()
+    val margin = 6.dp.toPx()
     numbers.forEachIndexed { i, number ->
-        val at = center + direction(i.toFloat() / numbers.size) * (radius * 0.72f)
+        val at = center + direction(i.toFloat() / numbers.size) * (radius * 0.685f)
         val plate = Size(number.size.width + 2 * margin, number.size.height.toFloat())
         drawRoundRect(colors.hub, at - Offset(plate.width / 2, plate.height / 2), plate, CornerRadius(plate.height / 2))
         drawText(number, colors.number, at - Offset(number.size.width / 2f, number.size.height / 2f))

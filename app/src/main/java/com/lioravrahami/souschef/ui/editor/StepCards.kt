@@ -173,11 +173,16 @@ private fun ChipView(chip: Chip) {
     }
 }
 
-/** "flour 240 g · 2 cups". No line ends between a number and its unit. */
+/** "flour 240 g · 2 cups". When the name is long, the amount moves to the next line in one piece. */
 private fun Chip.sentence() = buildAnnotatedString {
     if (name.isNotEmpty()) append(isolated(name) + " ")
-    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(value.split(" · ").joinToString(" · ") { it.replace(' ', '\u00A0') }) }
+    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(if (value.length <= SHORT) value.unbroken() else value.split(" · ").joinToString(" · ") { it.unbroken() }) }
 }
+
+/** This many characters fit into one line of a card, even in large letters. */
+private const val SHORT = 16
+
+private fun String.unbroken() = replace(' ', '\u00A0')
 
 /** Where a step was deleted. Stays until the next one is deleted, so there is no need to hurry. */
 @Composable

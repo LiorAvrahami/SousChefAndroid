@@ -104,9 +104,17 @@ internal class EditorViewModel(
         work.value = Work(start, draft, understand(draft, app.formatter.value), isResumed = unsaved != null)
     }
 
-    private fun understand(draft: Draft, formatter: AmountFormatter): Map<Int, List<Chip>> {
+    private fun understand(draft: Draft, formatter: AmountFormatter): Map<Int, List<Chip>> = safely {
         val steps = draft.cards.mapNotNull { card -> card.toStep()?.let { card.id to it } }
-        return steps.map { it.first }.zip(Understanding.of(steps.map { it.second }, formatter)).toMap()
+        steps.map { it.first }.zip(Understanding.of(steps.map { it.second }, formatter)).toMap()
+    }.orEmpty()
+
+    /** A draft comes back until it is saved. If its text could stop the app, the cook would never get into the recipe again. */
+    private fun <T> safely(read: () -> T): T? = try {
+        read()
+    } catch (e: RuntimeException) {
+        Log.e("SousChef", "Not understood", e)
+        null
     }
 
     private fun <T> changesOf(part: (Draft) -> T): Flow<T> = work.mapNotNull { it?.draft }.map { part(it) }.distinctUntilChanged()
@@ -122,7 +130,7 @@ internal class EditorViewModel(
 
     private suspend fun understandPasted() = changesOf { it.pasted }.collectLatest { text ->
         delay(TYPING_PAUSE_MS)
-        val recipe = if (text.isBlank()) null else RecipeText.parsePasted(text).read()
+        val recipe = if (text.isBlank()) null else safely { RecipeText.parsePasted(text).read() } ?: ReadRecipe(null, emptyList())
         // Sous Chef may have been quicker.
         work.update { if (it == null || it.help == Help.Done) it else it.copy(read = recipe) }
     }
@@ -257,6 +265,11 @@ internal class EditorViewModel(
     override fun rewritePasted(text: String) {
         sousChef?.cancel()
         change { it.copy(draft = it.draft.copy(pasted = text), help = Help.Offered) }
+    }
+
+    override fun clearPasted() {
+        rewritePasted("")
+        change { it.copy(round = it.round + 1) }
     }
 
     override fun askSousChef() {

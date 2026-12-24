@@ -63,7 +63,8 @@ class EditorFlowTest {
         field(TestTags.EDITOR_NAME).performTextInput("Grandma's bread")
         field(TestTags.EDITOR_NAME).performImeAction()
         field(TestTags.EDITOR_STEP).performTextInput("Mix 2 cups flour with 1 tsp salt")
-        waitFor(hasText("2 cups", substring = true) and hasText("salt", substring = true) and !hasSetTextAction())
+        // Below the sentence stands what was understood, with spaces that do not break.
+        waitFor(hasText("·\u00A02\u00A0cups", substring = true) and hasText("salt", substring = true) and !hasSetTextAction())
         field(TestTags.EDITOR_STEP).performImeAction()
         waitFor(hasTestTag(TestTags.EDITOR_STEP) and isFocused() and hasText("What comes next?"))
 

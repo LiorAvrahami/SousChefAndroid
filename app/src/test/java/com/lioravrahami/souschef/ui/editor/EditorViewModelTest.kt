@@ -308,6 +308,10 @@ class EditorViewModelTest {
         vm.waitFor("the cards") { it.page == Page.Writing }
         vm.openPaste()
         assertEquals("the text is still there", "Boil 2 eggs\nPeel them", (vm.waitFor("the page") { it.page is Page.Paste }.page as Page.Paste).text)
+        vm.paste("Serve them")
+        vm.waitFor("both texts") { (it.page as? Page.Paste)?.text == "Boil 2 eggs\nPeel them\n\nServe them" }
+        vm.clearPasted()
+        vm.waitFor("an empty page") { (it.page as? Page.Paste)?.let { page -> page.text.isEmpty() && page.recipe == null } == true }
     }
 
     private val EditorViewModel.page: Page? get() = (state.value as? EditorState.Ready)?.page

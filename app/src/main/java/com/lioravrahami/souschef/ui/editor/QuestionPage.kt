@@ -54,7 +54,7 @@ private fun Difference.inWords(): String {
     val ingredients = listOfNotNull(
         added.takeIf { it.isNotEmpty() }?.joinToString(prefix = "New: ", postfix = ".") { isolated(it) },
         removed.takeIf { it.isNotEmpty() }?.joinToString(prefix = "Gone: ", postfix = ".") { isolated(it) },
-    ).joinToString(" ").ifEmpty { "The amounts come in another order or in other units now." }
+    ).joinToString(" ").ifEmpty { "Some amounts or times are new, gone, in another order or in another unit." }
     return when (runs) {
         0 -> ingredients
         1 -> "$ingredients Your 1 run belongs to the recipe as it was."

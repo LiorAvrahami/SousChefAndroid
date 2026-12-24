@@ -104,8 +104,8 @@ internal data class Draft(
     }
 
     /** Puts a new card at [place]; its id is the new [lastId]. */
-    fun insert(place: Int, text: String = "", seconds: Int? = null): Draft {
-        val card = StepDraft(lastId + 1, text, seconds)
+    fun insert(place: Int, seconds: Int? = null): Draft {
+        val card = StepDraft(lastId + 1, seconds = seconds)
         return copy(cards = cards.toMutableList().apply { add(place.coerceIn(0, size), card) }, lastId = card.id)
     }
 

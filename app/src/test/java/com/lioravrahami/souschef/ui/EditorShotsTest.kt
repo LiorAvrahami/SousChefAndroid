@@ -83,6 +83,7 @@ class EditorShotsTest(private val phone: String, private val qualifiers: String)
         override fun openPaste(text: String) { done += "open paste [$text]" }
         override fun paste(text: String) { done += "paste $text" }
         override fun rewritePasted(text: String) { done += "rewrite $text" }
+        override fun clearPasted() { done += "clear" }
         override fun askSousChef() { done += "ask" }
         override fun stopSousChef() { done += "stop" }
         override fun usePasted() { done += "use" }
@@ -307,6 +308,9 @@ class EditorShotsTest(private val phone: String, private val qualifiers: String)
     }
 
     @Test
+    fun theLongestTimeFits() = shoot("26-dial-longest", fresh.copy(page = Page.Dial(39 * 3600 + 55 * 60)))
+
+    @Test
     fun theDialBeyondAnHour() {
         shoot("13-dial-long", fresh.copy(page = Page.Dial(4620)))
         assertDial("1 h 17 min")
@@ -350,7 +354,8 @@ class EditorShotsTest(private val phone: String, private val qualifiers: String)
         shoot("15-pasted", fresh.copy(page = Page.Paste(pancakes, read, Help.Offered)))
         rule.onNodeWithText("Let Sous Chef read it").performClick()
         rule.onNodeWithText("Use these 4 steps").performClick()
-        assertEquals(listOf("ask", "use"), done)
+        rule.onNodeWithContentDescription("Throw this text away").performClick()
+        assertEquals(listOf("ask", "use", "clear"), done)
         scrollTo("Fry in butter")
         Shots.save(rule, "editor-23-pasted-end-$phone")
     }
