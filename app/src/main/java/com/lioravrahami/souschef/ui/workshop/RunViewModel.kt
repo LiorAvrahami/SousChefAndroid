@@ -125,12 +125,12 @@ class RunViewModel(
         val written = RecipeText.amounts(version.steps)
         val fits = written.size == values.size && written.size == stored.values.size
         val scale = trial?.scale ?: 1.0
-        val amounts = if (fits) RunAmounts(written, reference = stored.values, opened = stored.values, scale, formatter) else null
+        val amounts = if (fits) RunAmounts(version.steps, reference = stored.values, opened = stored.values, scale, formatter) else null
         return RunState.Ready(
             form = RunForm(
                 recipeName = details.recipe.name,
                 isExperiment = trial?.mode?.isExperiment == true,
-                changes = RunAmounts.differences(written, values, scale, formatter),
+                changes = RunAmounts.differences(version.steps, values, scale, formatter),
                 marks = details.scoreMarks(trialId, stored.cookedAt, lastLabel = if (trial == null) "last time" else "the time before"),
                 axes = details.axes,
                 readAxes = trial?.extra?.readAxes.orEmpty(),

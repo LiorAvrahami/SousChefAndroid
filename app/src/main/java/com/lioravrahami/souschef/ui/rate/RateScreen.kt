@@ -16,6 +16,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.lioravrahami.souschef.AppContainer
+import com.lioravrahami.souschef.core.timer.TimerState
 import com.lioravrahami.souschef.ui.components.BigButton
 import com.lioravrahami.souschef.ui.components.ButtonRole
 import com.lioravrahami.souschef.ui.components.ConfirmDialog
@@ -31,6 +32,7 @@ fun RateScreen(app: AppContainer, trialId: String, onDone: () -> Unit, onOpenRec
         factory = viewModelFactory { initializer { RateViewModel(app, trialId, createSavedStateHandle()) } },
     )
     val state by vm.state.collectAsStateWithLifecycle()
+    val timers by app.timers.timers.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val done = dropUnlessResumed { onDone() }
 
@@ -47,6 +49,7 @@ fun RateScreen(app: AppContainer, trialId: String, onDone: () -> Unit, onOpenRec
                 onSave = { vm.save(context) },
                 onNotNow = done,
                 onThrowAway = { vm.throwAway(context, onDone) },
+                timerRuns = timers.any { it.trialId == trialId && it.state == TimerState.RUNNING },
             )
         }
         is RateState.Saved -> RateResultPage(
@@ -68,6 +71,7 @@ internal fun RatingPage(
     onSave: () -> Unit,
     onNotNow: () -> Unit,
     onThrowAway: () -> Unit,
+    timerRuns: Boolean = false,
 ) {
     var askThrowAway by rememberSaveable { mutableStateOf(false) }
     SousScreen(form.recipeName, onBack = onNotNow, bottomBar = { SaveBar(canSave, onSave) }) { padding ->
@@ -87,7 +91,7 @@ internal fun RatingPage(
     if (askThrowAway) {
         ConfirmDialog(
             title = "Throw away this cooking?",
-            text = "It won't count, and nobody can learn from it.",
+            text = "It won't count, and nobody can learn from it." + if (timerRuns) " Its timer keeps running." else "",
             confirm = "Throw away",
             dismiss = "Keep it",
             danger = true,

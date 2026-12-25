@@ -93,7 +93,7 @@ class RunDraftTest {
     private val planned = listOf(414.0, 100.0, 1.0, 900.0, 180.0)
 
     private fun amounts(scale: Double = 1.0, opened: List<Double> = planned, overrun: Map<Int, Int> = emptyMap(), timed: Set<Int> = emptySet()) =
-        RunAmounts(RecipeText.amounts(steps), planned, opened, scale, AmountFormatter(), overrun, timed)
+        RunAmounts(steps, planned, opened, scale, AmountFormatter(), overrun, timed)
 
     @Test
     fun stepsAreMeasurableAndPassTheAmountOfThePlan() {
@@ -107,7 +107,7 @@ class RunDraftTest {
         assertEquals("temperatures", listOf(185.0, 175.0), listOf(all.step(4, 180.0, up = true)!!, all.step(4, 180.0, up = false)!!))
     }
 
-    private val moonDust = RecipeText.amounts(listOf(Step.Text("Add 3[cups] of moon dust")))
+    private val moonDust = listOf(Step.Text("Add 3[cups] of moon dust"))
 
     @Test
     fun everyTapShowsSomethingNew() {
@@ -159,11 +159,28 @@ class RunDraftTest {
 
     @Test
     fun differencesFromTheRecipe() {
-        val written = RecipeText.amounts(steps)
         val values = listOf(440.0, 100.0, 1.0, 1020.0, 180.0)
-        val double = RunAmounts.differences(written, values, 2.0, AmountFormatter())
+        val double = RunAmounts.differences(steps, values, 2.0, AmountFormatter())
         assertEquals(listOf("Water: 880 g instead of 828 g", "Microwave: 17 min instead of 15 min"), double.map { it.summary })
-        assertTrue("nothing to compare", RunAmounts.differences(written, values.drop(1), 1.0, AmountFormatter()).isEmpty())
+        assertTrue("nothing to compare", RunAmounts.differences(steps, values.drop(1), 1.0, AmountFormatter()).isEmpty())
+    }
+
+    /** "Preheat the oven to 180 °C ... bake at 180 °C" are two places in the text and one oven. Two salts are two salts. */
+    @Test
+    fun everyThingHasOneLine() {
+        val cake = listOf(
+            Step.Text("Preheat the oven to 180[°C]"), Step.Text("Mix 200[g] flour with 2[g] salt"), Step.Text("Bake at 180[°C] for 40[min]"),
+            Step.Text("Sprinkle it with 1[g] salt"),
+        )
+        val usual = RecipeText.values(cake)
+        val all = RunAmounts(cake, usual, usual, 1.0, AmountFormatter())
+        assertEquals(listOf("Oven", "Flour", "Salt (step 2)", "Bake", "Salt (step 4)"), all.rows(usual).map { it.name })
+        val answers = RunAnswers({ all }).also { it.open(RunDraft(values = usual)) }
+        answers.amount(0, up = true)
+        assertEquals("one tap for both places", listOf(185.0, 185.0), listOf(answers.draft!!.values[0], answers.draft!!.values[3]))
+        assertEquals(mapOf(0 to 185.0, 3 to 185.0), answers.corrected)
+        val two = usual.toMutableList().also { it[3] = 200.0 }
+        assertEquals("a run with two temperatures", listOf("180 °C", "200 °C"), all.rows(two).filter { it.name == "Oven" }.map { it.text })
     }
 
     @Test

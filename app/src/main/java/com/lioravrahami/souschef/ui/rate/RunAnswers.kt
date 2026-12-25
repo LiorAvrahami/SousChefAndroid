@@ -66,8 +66,9 @@ internal class RunAnswers(
     override fun comment(text: String) = change { it.copy(comment = text) }
 
     override fun amount(index: Int, up: Boolean) = change { draft ->
-        val next = draft.values.getOrNull(index)?.let { amounts()?.step(index, it, up) } ?: return@change draft
-        corrected = corrected + (index to next)
+        val all = amounts() ?: return@change draft
+        val next = draft.values.getOrNull(index)?.let { all.step(index, it, up) } ?: return@change draft
+        corrected = corrected + all.places(index, draft.values).associateWith { next }
         draft.copy(values = draft.values.correctedBy(corrected))
     }
 }

@@ -130,6 +130,7 @@ class AlarmJumpTest {
         rule.onNodeWithText("Rate it now").performClick()
         waitFor("How was it?")
         rule.onNodeWithText("Throw away this cooking").performScrollTo().performClick()
+        rule.onNodeWithText("Its timer keeps running.", substring = true).assertExists()
         rule.onNodeWithText("Throw away").performClick()
         waitFor("What are we cooking?")
         rule.patientlyWaitUntil { runBlocking { app.repository.trial(cookies)!!.status == TrialStatus.ABORTED } }
@@ -155,6 +156,11 @@ class AlarmJumpTest {
         val cookies = cookiesInTheOven()
         runBlocking { app.repository.deleteForever(app.repository.trial(cookies)!!.recipeId) }
         alarmOpens(cookies)
+        waitFor("This cooking is over.")
+        rule.onNodeWithText("Back").performClick()
+        waitFor("Nothing on the menu yet")
+        Shots.save(rule, "flow-7-only-a-timer")
+        rule.onNodeWithText("Bake the cookies", substring = true).performClick()
         canBeProlongedAndStopped()
     }
 

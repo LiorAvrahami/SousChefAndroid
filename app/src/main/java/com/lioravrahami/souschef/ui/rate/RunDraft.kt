@@ -2,9 +2,13 @@ package com.lioravrahami.souschef.ui.rate
 
 import com.lioravrahami.souschef.core.model.AmountKind
 import com.lioravrahami.souschef.core.model.RecipeDetails
+import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.recipe.Amount
+import com.lioravrahami.souschef.core.recipe.AmountNames
 import com.lioravrahami.souschef.core.recipe.Knobs
+import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.core.recipe.SameOven
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.AmountView
 import kotlin.math.abs
@@ -120,7 +124,7 @@ private val HEBREW_NAME = Regex("""[\u0590-\u08FF](?:[\u0590-\u08FF'"״׳\- ]*[\
  * are for a single batch, like [Trial.values].
  */
 data class RunAmounts(
-    private val amounts: List<Amount>,
+    private val steps: List<Step>,
     /** What the run is compared with: its plan, or the recipe as it is today. */
     private val reference: List<Double>,
     /** The amounts before the cook touched them. */
@@ -132,7 +136,12 @@ data class RunAmounts(
     /** Amounts that a kitchen timer has measured. */
     private val timed: Set<Int> = emptySet(),
 ) {
-    fun rows(values: List<Double>): List<AmountRow> = amounts.map { amount ->
+    private val amounts = RecipeText.amounts(steps)
+    private val leaders = SameOven.leaders(amounts)
+    private val names = AmountNames(steps, amounts)
+
+    /** An oven that stands in two places of the text has one line, unless this run had two temperatures. */
+    fun rows(values: List<Double>): List<AmountRow> = amounts.filter { places(it.index, values).first() == it.index }.map { amount ->
         val i = amount.index
         val value = values[i]
         val view = view(amount, value)
@@ -144,7 +153,7 @@ data class RunAmounts(
         fun text(value: Double) = if (tooClose) AmountFormatter.valueText(value * factor(amount), amount.unit) else view(amount, value).primary
         AmountRow(
             index = i,
-            name = amount.name.ifBlank { amount.kind.nameless }.replaceFirstChar { it.uppercase() },
+            name = amount.name.ifBlank { amount.kind.nameless }.replaceFirstChar { it.uppercase() } + names.step(amount),
             text = text(value),
             detail = view.secondary?.let { if (estimated) "≈ $it" else it },
             insteadOf = if (differs) text(reference[i]) else null,
@@ -153,6 +162,10 @@ data class RunAmounts(
             canBeLess = measurable(amount, value, up = false) != null,
         )
     }
+
+    /** The amounts that are one with that at [index] in a run with these [values], first of all where the recipe names them first. */
+    fun places(index: Int, values: List<Double>): List<Int> =
+        amounts.indices.filter { leaders[it] == leaders[index] && same(values[it], values[index]) }
 
     /**
      * The next amount above or below [value], one that a cook can measure and that looks different from this one. The amounts
@@ -203,11 +216,11 @@ data class RunAmounts(
 
         fun same(a: List<Double>, b: List<Double>): Boolean = a.size == b.size && a.indices.all { same(a[it], b[it]) }
 
-        /** The amounts of a run that are not the ones [written] in the recipe; empty when they do not belong together any more. */
-        fun differences(written: List<Amount>, values: List<Double>, scale: Double, formatter: AmountFormatter): List<AmountRow> {
-            if (written.size != values.size) return emptyList()
-            val usual = written.map { it.value }
-            return RunAmounts(written, reference = usual, opened = usual, scale, formatter).rows(values).filter { it.insteadOf != null }
+        /** The amounts of a run that are not the ones written in the [steps]; empty when they do not belong together any more. */
+        fun differences(steps: List<Step>, values: List<Double>, scale: Double, formatter: AmountFormatter): List<AmountRow> {
+            val usual = RecipeText.values(steps)
+            if (usual.size != values.size) return emptyList()
+            return RunAmounts(steps, reference = usual, opened = usual, scale, formatter).rows(values).filter { it.insteadOf != null }
         }
     }
 }

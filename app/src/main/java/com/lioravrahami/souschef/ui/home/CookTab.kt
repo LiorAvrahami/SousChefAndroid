@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
@@ -142,7 +144,10 @@ fun CookTab(
         val all = recipes
         when {
             all == null -> Loading(Modifier.padding(padding))
-            all.isEmpty() -> NoRecipes(Modifier.padding(padding), onNewRecipe, vm::addSamples)
+            all.isEmpty() -> Column(Modifier.padding(padding).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                open.forEach { cooking -> CookingNowCard(cooking, app.timers.clock, onClick = dropUnlessResumed { onResume(cooking.trialId) }) }
+                NoRecipes(Modifier.weight(1f), onNewRecipe, vm::addSamples)
+            }
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
@@ -305,8 +310,12 @@ internal fun Search(query: String, onChange: (String) -> Unit) {
 
 @Composable
 private fun NoRecipes(modifier: Modifier, onNewRecipe: () -> Unit, onSamples: () -> Unit) {
-    Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(modifier.fillMaxSize().padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Icon(SousIcons.Pot, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(96.dp))
             Text("Nothing on the menu yet", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
             Text(

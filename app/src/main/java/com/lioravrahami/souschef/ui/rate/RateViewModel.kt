@@ -109,7 +109,7 @@ class RateViewModel(private val app: AppContainer, private val trialId: String, 
         val planned = trial.plannedValues
         // The recipe may have been rewritten since; numbers that no longer belong to it are better not shown.
         val amounts = if (listOf(planned, start.values, values).any { it.size != written.size }) null else RunAmounts(
-            amounts = written,
+            steps = steps,
             reference = planned,
             opened = start.values.mapIndexed { i, value -> if (i in answers.corrected) value else values[i] },
             scale = trial.scale,
@@ -121,7 +121,7 @@ class RateViewModel(private val app: AppContainer, private val trialId: String, 
             RunForm(
                 recipeName = details.recipe.name,
                 isExperiment = trial.mode.isExperiment,
-                changes = if (trial.mode.isExperiment) RunAmounts.differences(written, planned, trial.scale, formatter) else emptyList(),
+                changes = if (trial.mode.isExperiment) RunAmounts.differences(steps, planned, trial.scale, formatter) else emptyList(),
                 marks = details.scoreMarks(trialId, trial.cookedAt),
                 axes = details.axes,
                 amounts = amounts?.rows(values).orEmpty(),

@@ -14,7 +14,10 @@ class AmountNames(private val steps: List<Step>, private val amounts: List<Amoun
     /** The steps as they are numbered on the screen: without the list of a pasted recipe, which has no pages of its own. */
     private val numbers: Map<Int, Int> by lazy { pages.map { it.stepIndex }.distinct().withIndex().associate { (i, step) -> step to i + 1 } }
 
-    fun of(amount: Amount): String = Naming.label(amount) + (pageOf(amount)?.let { " (step ${numbers[it.stepIndex]})" } ?: "")
+    fun of(amount: Amount): String = Naming.label(amount) + step(amount)
+
+    /** " (step 5)" if it takes that to tell [amount] from its namesakes, else nothing. */
+    fun step(amount: Amount): String = pageOf(amount)?.let { " (step ${numbers[it.stepIndex]})" } ?: ""
 
     /** What is done with [amount], if it takes that to tell it from its namesakes. */
     fun whereIs(amount: Amount): String? = when (val page = pageOf(amount)) {

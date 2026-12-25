@@ -82,7 +82,7 @@ Every evaluation is a real dinner, so evaluations are treated as infinitely expe
   the cook's word or below a food-safety limit. Only the cook may go lower, by hand.
 
 Measured on 150 simulated kitchens that were not used while building it, with ratings as noisy as real ones and through the complete loop of the app: after six
-experiments it has found 52 % of the possible improvement, after ten 58 %, after twenty 66 %. One meal in a hundred was clearly worse than the original recipe. The first
+experiments it has found 51 % of the possible improvement, after ten 59 %, after twenty 66 %. One meal in a hundred was clearly worse than the original recipe. The first
 version of this app had found 31 % after ten, and every third meal was a bad one.
 `ManyDinnersTest` cooks some of these seasons again with every build.
 
