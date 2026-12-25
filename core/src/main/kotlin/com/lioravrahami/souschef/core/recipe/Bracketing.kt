@@ -56,15 +56,18 @@ internal object Bracketing {
                 found += FoundAmount(fixed.span.first, at, fixed.value, fixed.number, fixed.unit, Units.parse(fixed.unit), isFixed = true)
                 continue
             }
-            val quantity = if (canStart(line, at, found.lastOrNull())) Quantities.at(line, at) else null
+            val canStart = canStart(line, at, found.lastOrNull())
+            val piece = if (canStart) hebrewPiece(line, at) else null
+            val quantity = if (canStart && piece == null) Quantities.at(line, at) else null
+            val end = piece?.end ?: quantity?.end
             // "2-3[cups]" is a plain "2-" and an amount
-            if (quantity == null || existing.keys.any { it in at until quantity.end }) {
+            if (end == null || existing.keys.any { it in at until end }) {
                 at++
                 continue
             }
-            val amount = amountOf(line, quantity)
+            val amount = piece ?: quantity?.let { amountOf(line, it) }
             if (amount != null) found += amount
-            at = maxOf(at + 1, amount?.end ?: quantity.end)
+            at = maxOf(at + 1, amount?.end ?: end)
         }
         return found
     }
@@ -131,7 +134,7 @@ internal object Bracketing {
 
     private fun measured(line: String, quantity: Quantity): FoundAmount? {
         val modifier = MODIFIER.matchAt(line, quantity.end)
-        val unit = unitAt(line, modifier?.let { it.range.last + 1 } ?: quantity.end) ?: return null
+        val unit = unitAt(line, modifier?.let { it.range.last + 1 } ?: quantity.end)?.let { withOne(line, quantity, it) } ?: return null
         if (unit.measure.dimension == Dimension.TEMPERATURE || unit.text == "c") return degreesOrCups(line, quantity, unit)
         if (quantity.isVague && !isMeant(line, quantity, unit) || isVesselSize(line, unit.end)) return null
         minutesBehindHours(line, quantity, unit)?.let { return it }
@@ -142,6 +145,10 @@ internal object Bracketing {
         val whole = if (half == null) quantity else Quantity(quantity.start, end, quantity.value + half.first)
         return amount(whole, end, unit.text, unit.measure, tail)
     }
+
+    /** "כוס אחת סוכר" is a cup of sugar, not of "one sugar". */
+    private fun withOne(line: String, quantity: Quantity, unit: UnitText) =
+        if (quantity.value == 1.0) UnitText(unit.text, Quantities.oneBehind(line, unit.end), unit.measure) else unit
 
     private val OF = Regex("""(?i)$GAP+of$GAP""")
 
@@ -200,7 +207,7 @@ internal object Bracketing {
         val before = line.substring(0, quantity.start)
         if (quantity.isVague || MINUS.containsMatchIn(before)) return null
         if (unit.text.lowercase() == "c" && quantity.value < TOO_MANY_CUPS && !AT_OR_TO.containsMatchIn(before)) {
-            return amount(quantity, unit.end, if (unit.text == "c") "c" else "cups", MeasureUnit.CUP)
+            return amount(quantity, endWithDot(line, quantity, unit), if (unit.text == "c") "c" else "cups", MeasureUnit.CUP)
         }
         val saysScale = unit.text.any { it.lowercaseChar() in "cf℃℉" }
         return if (saysScale) degrees(quantity, unit.end, unit.measure == MeasureUnit.FAHRENHEIT) else degrees(quantity, unit.end)
@@ -223,7 +230,12 @@ internal object Bracketing {
     // ------------------------------------------------------------ things that are counted
 
     private val NOTE = Regex("""^$GAP*\([^()]*\)""")
-    private val CUT_INTO = Regex("""(?i)(?<!\p{L})(?:into|in|makes?|form|shape|create)$GAP+(?:about$GAP+)?$""")
+    private val MAKES = Regex("""(?i)(?<!\p{L})(?:makes?|form|shape|create)$GAP+(?:about$GAP+)?$""")
+    private val INTO = Regex("""(?i)(?<!\p{L})(?:(?:in|into)$GAP+(?:about$GAP+)?|[לב]-?$GAP*)$""")
+
+    /** "Cut into 4 pieces", "bake in 2 batches", "לחלק ל-4 חלקים": what comes out, not what goes in. */
+    private fun isResult(before: String, counted: List<Word>): Boolean =
+        MAKES.containsMatchIn(before) || INTO.containsMatchIn(before) && !Naming.goesIn(Words.split(before), counted)
 
     /** "2 baking sheets", "a few eggs", "a second egg" */
     private val NOT_COUNTED = setOf(
@@ -232,15 +244,17 @@ internal object Bracketing {
     )
 
     private val END_OF_COUNTING = Words.OF + Words.NOT_IN_NAMES + Words.ACTIONS
+    private const val LONGEST_COUNT = 5
 
     private fun counted(line: String, quantity: Quantity): FoundAmount? {
         // "1st"
         if (line.getOrNull(quantity.end)?.isWhitespace() != true) return null
-        if (CUT_INTO.containsMatchIn(line.substring(0, quantity.start))) return null
+        val words = Words.split(line.substring(quantity.end).replaceFirst(NOTE, " "))
+        if (isResult(line.substring(0, quantity.start), words)) return null
         val measure = UNIT.matchAt(line, quantity.end)?.takeIf { Words.singular(it.groupValues[1].lowercase()) in Words.MEASURES }
         if (measure != null && !quantity.isVague) return amount(quantity, measure.range.last + 1, measure.groupValues[1], null)
-        val words = Words.split(line.substring(quantity.end).replaceFirst(NOTE, " "))
-        val phrase = words.take(5).takeWhile { !it.detached && !endsCounting(it) }
+        val end = words.indices.firstOrNull { i -> words[i].detached && !Naming.isDescribedBefore(words, i) || endsCounting(words[i]) }
+        val phrase = words.take(minOf(end ?: words.size, LONGEST_COUNT))
         val isPiece = when {
             quantity.isVague -> isOnePiece(quantity, phrase, words.getOrNull(phrase.size))
             else -> phrase.any { Naming.isFood(it) || Naming.isPortion(it) }
@@ -248,12 +262,26 @@ internal object Bracketing {
         return if (isPiece) amount(quantity, quantity.end, "", null) else null
     }
 
-    /** "an egg", "half an onion", "a can of"; not "an egg wash", "a jar", "a third egg". */
+    /** "an egg", "half an onion", "a can of", "חצי חבילת חמאה"; not "an egg wash", "a jar", "a third egg". */
     private fun isOnePiece(quantity: Quantity, phrase: List<Word>, next: Word?): Boolean {
-        val last = phrase.lastOrNull() ?: return false
-        if (Naming.isPortion(last)) return next?.key in Words.OF
+        // "a red onion", "חצי בצל סגול"
+        val noun = (if (phrase.firstOrNull()?.isHebrew == true) phrase.first() else phrase.lastOrNull()) ?: return false
+        if (Naming.isPortion(noun)) return next?.key in Words.OF || noun.isHebrew && phrase.size > 1
         val isComplete = next == null || next.detached || next.key in Words.GLUE
-        return Naming.isFood(last) && isComplete && quantity.value in setOf(1.0, 0.5, 0.25)
+        return Naming.isFood(noun) && isComplete && quantity.value in setOf(1.0, 0.5, 0.25)
+    }
+
+    private val HEBREW_PIECE = Regex("""([\u05D0-\u05EA]+)((?:$GAP+[\u05D0-\u05EA]+)?)$GAP+(?:אחת|אחד)(?![\p{L}\p{N}])""")
+
+    /** "One" stands behind its noun in Hebrew: "ביצה אחת" (one egg) becomes "1[] ביצה", "בצל גדול אחד" "1[] בצל גדול". */
+    private fun hebrewPiece(line: String, at: Int): FoundAmount? {
+        val match = HEBREW_PIECE.matchAt(line, at) ?: return null
+        val (noun, more) = match.destructured
+        val words = Words.split(noun + more)
+        // "3 ביצים אחת אחרי השנייה" are three eggs, one after the other.
+        val isOne = (Naming.isFood(words[0]) || Naming.isPortion(words[0])) && !Words.isPlural(noun)
+        val isPiece = isOne && Naming.nameEnd(words, 0) == words.size
+        return if (isPiece) FoundAmount(at, match.range.last + 1, 1.0, "1", "", null, tail = " $noun$more") else null
     }
 
     private fun endsCounting(word: Word): Boolean = when {

@@ -13,13 +13,14 @@ internal object Naming {
         """(?i)cm|mm|m|inch(?:es)?|in|w|watts?|kw|%|percent|x|times?|rpm|bar|k?cal|ס"?מ|מ"?מ|ואט|אחוז(?:ים)?|פעמים""",
     )
 
-    private val PERCENTAGE = Regex("""[0-9][0-9.,]*$GAP?%""")
+    /** "3.5 per cent milk", "5% fat minced beef" */
+    private val PERCENTAGE = Regex("""(?i)[0-9][0-9.,]*$GAP?(?:%|(?:per$GAP?cent|אחוז(?:ים)?)(?!\p{L}))(?:$GAP+(?:fat|שומן)(?!\p{L}))?""")
     private val NOTE = Regex("""\([^()]*\)""")
     private val INSIDE = Regex("""(?i)(?<!\p{L})(?:core|internal|thermometer|probe|(?:the|its)$GAP+inside)(?!\p{L})""")
     private val CHANGES_TEMPERATURE = setOf("heat", "preheat", "reheat", "warm", "cool", "chill", "melt")
     private val OVEN_WORK = setOf("bake", "roast", "broil", "preheat")
     private val NOT_A_THING =
-        Words.NOT_IN_NAMES + Words.OF + Words.ACTIONS + Words.LEADS + setOf("step", "heat", "time", "temperature", "total")
+        Words.NOT_IN_NAMES + Words.OF + Words.ACTIONS + Words.LEADS + setOf("step", "heat", "time", "temperature", "total", "ready")
 
     fun kind(unit: String): AmountKind = when (Units.parse(unit)?.dimension) {
         Dimension.TIME -> AmountKind.TIME
@@ -28,11 +29,6 @@ internal object Naming {
     }
 
     fun isSize(unit: String): Boolean = SIZES.matches(unit.trim().replace('״', '"'))
-
-    private val EACH = Regex("""(?i)^$GAP*(?:each|apiece)$GAP*(?:$|[,.;:)])""")
-
-    /** "Shape into balls (85[g] each)": how big one is, not how much there is. */
-    fun isPerPiece(around: Surroundings): Boolean = EACH.containsMatchIn(around.after)
 
     /** See [Amount.name]. */
     fun name(text: StepText, amount: WrittenAmount): String = when (kind(amount.unit)) {
@@ -81,9 +77,9 @@ internal object Naming {
     /** "water" in " of water and", "olive oil" in " olive oil to the pan", "" in " in the microwave". */
     private fun nameAfter(text: String, unit: String): String {
         val words = Words.split(text.replace(NOTE, " ").replace(PERCENTAGE, " "))
-        if (words.isEmpty() || words[0].detached) return ""
         var start = words.indexOfFirst { !isSkipped(it) }
-        if (start < 0) return ""
+        // "50[g] each, let rest": whatever stands behind the comma is something else.
+        if (start < 0 || words.take(start + 1).any { it.detached }) return ""
         // "very finely chopped onion": the preparation is no part of the name when it is described that closely.
         if (start > 0 && words[start - 1].key in Words.ADVERBS && words[start].key in Words.PREPARATION) start++
         // "400[g] can of tomatoes" is an amount of tomatoes, "2[] cans of tomatoes" one of cans.
@@ -91,18 +87,49 @@ internal object Naming {
             start += if (words[start + 1].key in Words.OF) 2 else 1
         }
         val name = words.subList(start, nameEnd(words, start))
-        return if (name.all { it.key in Words.PREPARATION }) "" else name.joinToString(" ") { it.text }
+        return if (name.all { it.key in Words.PREPARATION }) "" else name.joinToString(" ") { it.text }.replace(FROM, "")
     }
+
+    /** "Of the" is glued to its noun in Hebrew: "כף מהשמן" is a spoon of the oil, "כוס ממי הפסטה" a cup of the pasta water. */
+    const val FROM_THE = """מ(?:ה(?=\p{L}{2})|(?=מי$GAP))"""
+    private val FROM = Regex("^$FROM_THE")
 
     private val SKIPPED = Words.OF + Words.DETERMINERS + Words.ADVERBS + Words.FILLINGS + setOf("more", "additional")
 
-    private fun isSkipped(word: Word) = word.isNumber || word.key in SKIPPED
+    fun isSkipped(word: Word) = word.isNumber || word.key in SKIPPED
 
     fun isPortion(word: Word): Boolean = Words.singular(word.key) in Words.PORTIONS
 
     fun isFood(word: Word): Boolean = Words.singular(word.key) in Words.FOODS || word.key.endsWith("berries")
 
-    private fun nameEnd(words: List<Word>, start: Int): Int {
+    /**
+     * What is counted behind "in", "into" or "to" goes into the food ("beat in 2 eggs", "stir in 1 can of beans"), unless it is
+     * what becomes of the food: "cut in 4 pieces", "bake in 2 batches", "divide into 6 buns".
+     */
+    fun goesIn(before: List<Word>, counted: List<Word>): Boolean {
+        val job = before.lastOrNull { Words.verb(it) != null || Words.isAction(it) }
+        if (job != null && job.stem in Words.DIVIDING) return false
+        val things = counted.takeWhile { !it.detached && !it.isNumber && (it.key in OF_OR_HOW || it.key !in Words.NOT_IN_NAMES) }
+        return things.any(::isFood) || things.indices.any { isPortionOfSomething(things, it) }
+    }
+
+    /** "cans of beans", "finely chopped onions" */
+    private val OF_OR_HOW = Words.OF + Words.ADVERBS
+
+    /** "cans" in "cans of beans", "leaves" in "bay leaves"; but not in "small cans" or "pieces". */
+    private fun isPortionOfSomething(things: List<Word>, i: Int): Boolean {
+        val word = Words.singular(things[i].key)
+        val isPortion = word in Words.PORTIONS || word in Words.MEASURES && word !in SHARES
+        return isPortion && (i < things.lastIndex || i > 0 && word in GROWN)
+    }
+
+    /** "Divide into 4 parts": of the measures the one that is no measure when something is divided. */
+    val SHARES = setOf("part", "חלק", "חלקים")
+
+    private val GROWN = setOf("leaf", "clove", "sprig", "stalk", "stick", "head", "ear")
+
+    /** Where the name that begins at [start] ends (exclusive): at [start] itself when no name can begin there. */
+    fun nameEnd(words: List<Word>, start: Int): Int {
         var end = start
         while (end < words.size && end - start < LONGEST_NAME && continuesName(words, start, end)) end++
         return if (end > start && words[end - 1].key in Words.OF) end - 1 else end
@@ -111,18 +138,26 @@ internal object Naming {
     private fun continuesName(words: List<Word>, start: Int, i: Int): Boolean {
         val word = words[i]
         if (i == start) return word.key !in Words.PREPOSITIONS && word.key !in Words.PRONOUNS
-        if (word.detached || word.isNumber || word.key in Words.NOT_IN_NAMES) return false
-        // "cans of chopped tomatoes", "cloves crushed garlic"
-        val isContent = words[i - 1].key in Words.OF || i == start + 1 && isPortion(words[start])
+        if (word.isNumber || word.key in Words.NOT_IN_NAMES) return false
+        if (word.detached) return isDescribedBefore(words, i, start)
+        // "cans of chopped tomatoes", "cloves crushed garlic", "large chopped onion"
+        val isContent = words[i - 1].key in Words.OF || i == start + 1 && isPortion(words[start]) ||
+            words.subList(start, i).all(Words::isAdjective)
         return isContent || word.key !in Words.PREPARATION && !startsNextJob(words, i) && !isHebrewAnd(word)
     }
 
-    /** "water stirring constantly", "water stir well"; but not "whipping cream" or "cake mix". */
+    /** The comma in "boneless, skinless chicken breasts" does not end the name: nobody has said yet of what. */
+    fun isDescribedBefore(words: List<Word>, i: Int, start: Int = 0): Boolean =
+        i > start && words[i].followsComma && words.subList(start, i).all(Words::isAdjective)
+
+    /** "water stirring constantly", "water stir well"; but not "whipping cream", "cake mix" or "אבקת אפייה" (baking powder). */
     private fun startsNextJob(words: List<Word>, i: Int): Boolean {
         val word = words[i]
         val verb = Words.verb(word)
         val isNoun = word.key in Words.NOUNS_TOO || isFood(word) || isPortion(word)
         if (isNoun || verb == null && word.key !in Words.ACTIONS) return false
+        // Hebrew has forms of its own for orders.
+        if (word.isHebrew) return true
         val next = words.getOrNull(i + 1) ?: return verb != null && verb != word.key
         return next.detached || next.key in Words.GLUE
     }
@@ -149,7 +184,7 @@ internal object Naming {
     }
 
     /** True if the words from [start] on already name the amount before them: "2[cups] flour 1[tsp]". */
-    private fun isTaken(words: List<Word>, start: Int): Boolean {
+    fun isTaken(words: List<Word>, start: Int): Boolean {
         val last = words.indexOfLast { it.followsAmount }
         return last in 0..start && words.subList(last, start).all { isSkipped(it) }
     }

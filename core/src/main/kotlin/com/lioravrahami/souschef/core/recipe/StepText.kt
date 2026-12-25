@@ -27,6 +27,9 @@ internal class StepText(val text: String) {
         masked.toString()
     }
 
+    /** Every amount counts as something that stands between two words. */
+    val words: List<Word> by lazy { Words.split(masked) }
+
     private val ends: List<Int> by lazy { SENTENCE_END.findAll(masked).map { it.range.last + 1 }.toList() }
 
     fun around(span: IntRange): Surroundings {

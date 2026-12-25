@@ -30,6 +30,8 @@ internal class Instruction(private val text: StepText, private val amounts: List
         val around = text.around(checkNotNull(amount.span))
         return when {
             !isIngredient(amount, around) -> Place.SENTENCE
+            // A card alone would say "do this once".
+            PerPiece.isPerPiece(amount.unit, around) -> if (PerPiece.isForEach(around)) Place.BOTH else Place.SENTENCE
             // "1[cup] and 2[tbsp] of water" stays together.
             previous != null && previous != Place.CARD && JOINT.containsMatchIn(around.before) -> Place.BOTH
             isMissed(amount, around) -> Place.BOTH
@@ -37,11 +39,15 @@ internal class Instruction(private val text: StepText, private val amounts: List
         }
     }
 
+    private fun isIngredient(amount: Amount, around: Surroundings) = amount.kind == AmountKind.INGREDIENT &&
+        amount.name.isNotBlank() && !Naming.isSize(amount.unit) && !isResult(amount, around)
+
     /** "Cut into 4[] pieces", "bake in 2[] batches": a count, but not of anything to get out of the cupboard. */
-    private fun isIngredient(amount: Amount, around: Surroundings): Boolean {
-        val isSize = Naming.isSize(amount.unit) || Naming.isPerPiece(around)
-        val isResult = isCount(amount) && RESULT.containsMatchIn(around.before)
-        return amount.kind == AmountKind.INGREDIENT && amount.name.isNotBlank() && !isSize && !isResult
+    private fun isResult(amount: Amount, around: Surroundings): Boolean {
+        if (!isCount(amount) && amount.unit.lowercase().let(Words::singular) !in Naming.SHARES) return false
+        val counted = Words.split("${amount.unit} ${around.after}")
+        return RESULT.containsMatchIn(around.before) ||
+            INTO.containsMatchIn(around.before) && !Naming.goesIn(Words.split(around.before), counted)
     }
 
     private fun isCount(amount: Amount) = amount.unit.isEmpty() || Naming.isThing(amount.unit)
@@ -70,45 +76,48 @@ internal class Instruction(private val text: StepText, private val amounts: List
         val sentence = StringBuilder(text.text.replace(AMOUNT_MARK, ' ').replace(MOVED, ' '))
         for ((amount, place) in amounts.zip(places).asReversed()) {
             val span = checkNotNull(amount.span)
-            val hole = if (Naming.isThing(amount.unit)) "$MOVED ${amount.unit}" else "$MOVED"
-            sentence.setRange(span.first, span.last + 1, if (place == Place.CARD) hole else "$AMOUNT_MARK")
+            sentence.setRange(span.first, span.last + 1, if (place == Place.CARD) hole(amount) else "$AMOUNT_MARK")
         }
         val words = tidy(sentence.toString()).capitalized().split(AMOUNT_MARK).map { TextPiece(it) }
         val numbers = amounts.filterIndexed { i, _ -> places[i] != Place.CARD }.map(render)
         return words.zip(numbers + TextPiece("")) { text, number -> listOf(text, number) }.flatten().filter { it.text.isNotEmpty() }
     }
 
-    private companion object {
+    companion object {
         /** Stands where an amount was taken out. */
-        const val MOVED = '\uE000'
+        private const val MOVED = '\uE000'
 
-        val RESULT = Regex("""(?i)(?<!\p{L})(?:into|in|to|by|for|serves?|makes?|yields?|ל-?|ב-?)$GAP+$""")
-        val JOINT = Regex("""(?i)$AMOUNT_MARK$GAP*(?:and|or|to|plus|\+|&|,|/|-|–|—|או|ו-?|עד)?$GAP*$""")
-        val NEEDS_NUMBER_BEFORE = Regex(
+        /** What an [amount] leaves behind when it is taken out; [tidy] closes the hole. */
+        fun hole(amount: Amount): String = if (Naming.isThing(amount.unit)) "$MOVED ${amount.unit}" else "$MOVED"
+
+        private val RESULT = Regex("""(?i)(?<!\p{L})(?:by|for|serves?|makes?|yields?)$GAP+$""")
+        private val INTO = Regex("""(?i)(?<!\p{L})(?:(?:in|into|to)$GAP+|[לב]-?$GAP*)$""")
+        private val JOINT = Regex("""(?i)$AMOUNT_MARK$GAP*(?:and|or|to|plus|\+|&|,|/|-|–|—|או|ו-?|עד)?$GAP*$""")
+        private val NEEDS_NUMBER_BEFORE = Regex(
             """(?i)(?<!\p{L})(?:another|about|around|approximately|approx\.?|roughly|nearly|almost|exactly|only|just|least|most|than|""" +
                 """up to|total of|extra|additional|further|first|last|next|second|per|every|each|x|עוד|בערך|רק|לפחות|עד|כ-?)$GAP*$|""" +
                 """[0-9$AMOUNT_MARK]$GAP*[-–—]?$GAP*$|[0-9$AMOUNT_MARK]$GAP+(?:to|or)$GAP+$|[/×~≈<>]$GAP*$""",
         )
-        val NEEDS_NUMBER_AFTER = Regex(
-            """(?i)^$GAP*(?:\(|(?:of$GAP+(?:the|this|that|these|those|your|it|them)|each|at a time)(?!\p{L})|""" +
-                """(?:or|to|-|–|—|/)$GAP*[0-9$AMOUNT_MARK])""",
+        private val NEEDS_NUMBER_AFTER = Regex(
+            """(?i)^$GAP*(?:\(|(?:of$GAP+(?:the|this|that|these|those|your|it|them|each)|each|at a time)(?!\p{L})|""" +
+                """(?:or|to|-|–|—|/)$GAP*[0-9$AMOUNT_MARK]|${Naming.FROM_THE})""",
         )
-        val GOES_ON = Regex("""(?i)^$GAP*(?:$|[,.;:!?)]|(?:and|then|or|to|into|in|with|until|on|over)(?!\p{L}))""")
+        private val GOES_ON = Regex("""(?i)^$GAP*(?:$|[,.;:!?)]|(?:and|then|or|to|into|in|with|until|on|over)(?!\p{L}))""")
 
-        const val NOTE_FILLING = """(?:$GAP|about|around|approximately|approx\.?|roughly|ca\.?|total|in total|or so|~|≈)*"""
-        val NOTE_START = Regex("""(?i)\($NOTE_FILLING$""")
-        val NOTE_END = Regex("""(?i)^$NOTE_FILLING\)""")
-        val EMPTY_NOTE = Regex("""(?i)$GAP*\($NOTE_FILLING$MOVED$NOTE_FILLING\)""")
-        val HEBREW_PREFIX = Regex("""(?<=[\u05D0-\u05EA])-$MOVED$GAP*""")
-        val SEPARATOR = Regex("""$GAP*[:–—-]$GAP*$MOVED(?=$GAP*(?:[,.;)]|$))|$GAP*,$GAP*$MOVED$GAP*$""")
-        val SENTENCE_START = Regex("""(^|[.!?\n]$GAP*)$MOVED$GAP*(?:(?:of|של)$GAP+)?(\p{L})""")
-        val ARTICLE = Regex("""(?i)(?<!\p{L})(a)n?($GAP+)$MOVED$GAP*(?:of$GAP+)?(\p{L})""")
-        val GONE = Regex("""$MOVED$GAP*(?:(?:of|של)$GAP+)?""")
-        val GAP_BEFORE_PUNCTUATION = Regex("""$GAP+(?=[,.;:!?)])""")
-        val PUNCTUATION_IN_FRONT = Regex("""(?<=\()[\s,;:]+""")
-        val DOUBLE_GAP = Regex("""[ \t\u00A0]{2,}""")
-        val LOOSE_START = Regex("""^[\s,;:.–—-]+""")
-        val LOOSE_END = Regex("""[\s,:–—-]+$""")
+        private const val NOTE_FILLING = """(?:$GAP|about|around|approximately|approx\.?|roughly|ca\.?|total|in total|or so|~|≈)*"""
+        private val NOTE_START = Regex("""(?i)\($NOTE_FILLING$""")
+        private val NOTE_END = Regex("""(?i)^$NOTE_FILLING\)""")
+        private val EMPTY_NOTE = Regex("""(?i)$GAP*\($NOTE_FILLING$MOVED$NOTE_FILLING\)""")
+        private val HEBREW_PREFIX = Regex("""(?<=[\u05D0-\u05EA])-$MOVED$GAP*""")
+        private val SEPARATOR = Regex("""$GAP*[:–—-]$GAP*$MOVED(?=$GAP*(?:[,.;)]|$))|$GAP*,$GAP*$MOVED$GAP*$""")
+        private val SENTENCE_START = Regex("""(^|[.!?\n]$GAP*)$MOVED$GAP*(?:(?:of|של)$GAP+)?(\p{L})""")
+        private val ARTICLE = Regex("""(?i)(?<!\p{L})(a)n?($GAP+)$MOVED$GAP*(?:of$GAP+)?(\p{L})""")
+        private val GONE = Regex("""$MOVED$GAP*(?:(?:of|של)$GAP+)?""")
+        private val GAP_BEFORE_PUNCTUATION = Regex("""$GAP+(?=[,.;:!?)])""")
+        private val PUNCTUATION_IN_FRONT = Regex("""(?<=\()[\s,;:]+""")
+        private val DOUBLE_GAP = Regex("""[ \t\u00A0]{2,}""")
+        private val LOOSE_START = Regex("""^[\s,;:.–—-]+""")
+        private val LOOSE_END = Regex("""[\s,:–—-]+$""")
 
         /** Closes the holes the amounts left. A sentence that lost nothing stays exactly as the cook wrote it. */
         fun tidy(sentence: String): String {

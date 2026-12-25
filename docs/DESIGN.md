@@ -20,6 +20,19 @@ what must never change.
 | Run | One cooking, with the amounts really used, a score, taste answers and a comment. Called `Trial` in code. |
 | Lab note | One line in the notebook of a recipe: a decision of Sous Chef or the app, with an undo. |
 
+## Reading recipes
+
+Recipes are typed or pasted the way people write them, in English and Hebrew. When a text is saved, `Bracketing` marks its amounts. Runs store bare lists of
+numbers in the order of these marks, so a stored text never gains or loses one by itself. `CookPlanner` turns the steps into pages:
+
+- The amount of an ingredient leaves its sentence and becomes a card in grams and cups. What each piece gets ("shape into 40 g balls") is no total: it
+  stays in the sentence and does not grow with the batch (`PerPiece`).
+- A time becomes a timer, unless it only says when ("add the herbs 5 min before the end"). The label of a later timer begins with what to do first ("Take the lid
+  off and bake"), because the alarm of the one before announces it (`WaitLabels`).
+- The list of ingredients of a pasted recipe becomes steps as well ("Get ready: 183 g flour"), because their amounts are what experiments change. They have no
+  pages: their cards are where a later step names them ("Mix in the flour"), and what no step names is on one first page (`GetReady`). In doubt an
+  ingredient stays there, because a wrong amount is worse than none (`IngredientList`).
+
 ## The hybrid loop
 
 The optimizer does the numbers, Claude does the understanding. After every rated run (`Laboratory`):

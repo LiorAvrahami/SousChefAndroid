@@ -3,24 +3,23 @@ package com.lioravrahami.souschef.core.recipe
 import com.lioravrahami.souschef.core.model.AmountKind
 import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.units.AmountFormatter
-import com.lioravrahami.souschef.core.units.AmountView
-import com.lioravrahami.souschef.core.units.Units
-import kotlin.math.roundToInt
 
 /** Compiles recipe steps into the pages of a cooking session. */
 object CookPlanner {
     /**
      * @param steps the version being cooked; its written numbers are "the usual" amounts.
      * @param values this run's amounts (null = as written).
-     * @param scale batch size; multiplies ingredients, never times or temperatures.
+     * @param scale batch size; multiplies ingredients, never times, temperatures or what each piece gets.
      *
      * Rules:
      * - a text step becomes a [CookPage.Do]; ingredient amounts with a name move out of the sentence into
      *   cards, other numbers stay in the sentence as strong pieces ("Bake at **180 °C** for **20 min**");
      * - every time amount in a text step also adds a [CookPage.Wait] right after it, labelled from the
-     *   sentence ("Bake"), except recurring ones ("stir every 5 min") and ones directly followed by a
-     *   wait step of the same duration;
+     *   sentence ("Bake"), except recurring ones ("stir every 5 min"), ones that say when ("5 min before the end")
+     *   and ones directly followed by a wait step of the same duration. "3 min on each side" adds two;
      * - a wait step becomes a [CookPage.Wait];
+     * - the list of ingredients of a pasted recipe ("Get ready: 183[g] flour") has no pages of its own: its amounts are
+     *   cards where a later step names them ("Mix in the flour"), and what no step names is on one first page;
      * - a value that differs from the written one marks its piece as changed / fills `usual`.
      */
     fun plan(
@@ -31,129 +30,104 @@ object CookPlanner {
     ): CookPlan = CookPlanBuilder(steps, values, scale, formatter).build()
 }
 
-private class CookPlanBuilder(
-    private val steps: List<Step>,
-    values: List<Double>?,
-    scale: Double,
-    private val formatter: AmountFormatter,
-) {
+private class CookPlanBuilder(private val steps: List<Step>, values: List<Double>?, scale: Double, formatter: AmountFormatter) {
     private val amounts = RecipeText.amounts(steps)
     private val texts = steps.withIndex().mapNotNull { (i, step) -> (step as? Step.Text)?.let { i to StepText(it.text) } }.toMap()
+    private val batch = Batch(amounts, texts, values, scale, formatter)
+    private val instructions = texts.mapValues { (i, text) -> Instruction(text, amountsOf(i), batch::shown) }
+    private val getReady = GetReady(steps, amounts, batch, formatter.pantry)
 
-    /** What is cooked this time. Values that do not belong to these steps must not end up in somebody's dinner. */
-    private val cooked: List<Double> = values?.takeIf { it.size == amounts.size }
-        ?.mapIndexed { i, value -> RecipeText.usable(value, amounts[i].value) }
-        ?: amounts.map { it.value }
+    fun build() = CookPlan(
+        gather = Cupboard(batch, getReady).gather(steps.indices.flatMap(::ingredientsOf)),
+        pages = steps.indices.flatMap(::pages),
+    )
 
-    private val batch = if (scale.isFinite() && scale > 0) scale else 1.0
-    private val ingredients = ArrayList<Amount>()
+    private fun amountsOf(i: Int): List<Amount> = amounts.filter { it.stepIndex == i }
 
-    fun build(): CookPlan {
-        val pages = steps.flatMapIndexed { i, step ->
-            val own = amounts.filter { it.stepIndex == i }
-            when (step) {
-                is Step.Text -> if (step.text.isBlank()) emptyList() else textPages(i, texts.getValue(i), own)
-                is Step.Wait -> listOf(wait(own.single(), waitLabel(i, step)))
-            }
-        }
-        return CookPlan(gather(), pages)
-    }
+    private fun ingredientsOf(i: Int): List<Amount> = instructions[i]?.ingredients.orEmpty()
 
     // ------------------------------------------------------------ pages
 
-    private fun textPages(stepIndex: Int, text: StepText, own: List<Amount>): List<CookPage> {
-        val instruction = Instruction(text, own) { scaled(it, cooked[it.index]) }
-        ingredients += instruction.ingredients
-        val page = CookPage.Do("do-$stepIndex", stepIndex, instruction.pieces(::piece), instruction.ingredients.map(::card))
-        val timers = own.filter {
-            it.kind == AmountKind.TIME && seconds(it, cooked[it.index]) > 0 && Activities.isDuration(text, checkNotNull(it.span))
+    private fun pages(i: Int): List<CookPage> = when (val step = steps[i]) {
+        is Step.Wait -> listOfNotNull(pageBefore(i, step)) + wait(amountsOf(i).single(), label(i, step))
+        is Step.Text -> when {
+            i in getReady.lines -> if (i == getReady.leftOver.firstOrNull()) firstPages(getReady.leftOver) else emptyList()
+            step.text.isBlank() -> emptyList()
+            else -> listOf(page(i, instructions.getValue(i).pieces(batch::piece), cards(i, step.text))) + waits(i)
+        }
+    }
+
+    private fun page(i: Int, text: List<TextPiece>, cards: List<AmountCard>) = CookPage.Do("do-$i", i, text, cards)
+
+    /** In the order in which the [sentence] names them. */
+    private fun cards(i: Int, sentence: String): List<AmountCard> {
+        val own = ingredientsOf(i).map { checkNotNull(it.span).first to batch.card(it) }
+        return (own + getReady.cardsIn(i, sentence)).sortedBy { it.first }.map { it.second }
+    }
+
+    /** "Soak the rice" is nothing but a wait, but somebody has to weigh the rice first. */
+    private fun pageBefore(i: Int, step: Step.Wait): CookPage.Do? {
+        val cards = cards(i, step.label).ifEmpty { return null }
+        return page(i, listOf(TextPiece("${label(i, step)}, "), batch.piece(amountsOf(i).single())), cards)
+    }
+
+    /** The part of the list that no sentence names: "Get ready: flour, baking powder". Some of it may have to soak first. */
+    private fun firstPages(lines: List<Int>): List<CookPage> {
+        val sentences = lines.map { i ->
+            val pieces = instructions.getValue(i).pieces(batch::piece)
+            listOf(TextPiece(pieces[0].text.substringAfter(':').trimStart())) + pieces.drop(1)
+        }
+        val between = TextPiece(if (sentences.flatten().any { ',' in it.text }) "; " else ", ")
+        val text = listOf(TextPiece(GetReady.PREFIX)) + sentences.reduce { all, next -> all + between + next }
+        val cards = lines.flatMap(::ingredientsOf).map(batch::card)
+        return listOf(page(lines[0], text.filter { it.text.isNotEmpty() }, cards)) + lines.flatMap(::waits)
+    }
+
+    // ------------------------------------------------------------ waits
+
+    private fun waits(i: Int): List<CookPage.Wait> {
+        val text = texts.getValue(i)
+        val timers = amountsOf(i).filter {
+            it.kind == AmountKind.TIME && batch.seconds(it) > 0 && Activities.isDuration(text, checkNotNull(it.span))
         }
         // "Bake for 20 min" followed by a wait of 20 min means one timer, not two.
-        val next = steps.getOrNull(stepIndex + 1) as? Step.Wait
-        val repeated = timers.lastOrNull { seconds(it, it.value) == next?.seconds }
-        return listOf(page) + timers.filter { it != repeated }.map { wait(it, Activities.at(text, checkNotNull(it.span)).label) }
+        val next = steps.getOrNull(i + 1) as? Step.Wait
+        val repeated = timers.lastOrNull { batch.usualSeconds(it) == next?.seconds }
+        return timers.flatMapIndexed { k, timer ->
+            if (timer == repeated) emptyList() else waits(timer, label(text, timer, timers.getOrNull(k - 1)))
+        }
+    }
+
+    /** One wait, or two for "3 min on each side". */
+    private fun waits(timer: Amount, label: String): List<CookPage.Wait> {
+        if (!WaitLabels.isEachSide(batch.around(timer))) return listOf(wait(timer, label))
+        val (first, second) = WaitLabels.ofBothSides(label).map { wait(timer, it) }
+        return listOf(first, second.copy(key = "${second.key}-2"))
     }
 
     private fun wait(amount: Amount, label: String): CookPage.Wait {
-        val seconds = seconds(amount, cooked[amount.index])
+        val seconds = batch.seconds(amount)
         return CookPage.Wait(
             key = "wait-${amount.stepIndex}-${amount.indexInStep}", stepIndex = amount.stepIndex, label = label,
-            seconds = seconds, amountIndex = amount.index, usualSeconds = seconds(amount, amount.value).takeIf { it != seconds },
+            seconds = seconds, amountIndex = amount.index, usualSeconds = batch.usualSeconds(amount).takeIf { it != seconds },
+        )
+    }
+
+    /** What goes on meanwhile. A later wait of the same step says what to do when the one [before] is over. */
+    private fun label(text: StepText, timer: Amount, before: Amount?): String {
+        val span = checkNotNull(timer.span)
+        val activity = Activities.at(text, span)
+        if (timer.stepIndex in getReady.lines) return getReady.label(timer).ifEmpty { activity.label }
+        val last = checkNotNull(before?.span ?: return activity.label)
+        val sentenceEnd = span.last + 1 + text.around(span).after.length
+        return WaitLabels.next(
+            between = batch.written(timer.stepIndex, last.last + 1 until span.first),
+            behind = batch.written(timer.stepIndex, span.last + 1 until sentenceEnd),
+            activity,
         )
     }
 
     /** A wait without a label is about what the step before it said: "Cover and let it rise". */
-    private fun waitLabel(stepIndex: Int, step: Step.Wait): String =
-        step.label.trim().ifEmpty { Activities.of((steps.getOrNull(stepIndex - 1) as? Step.Text)?.text.orEmpty()).label }.capitalized()
-
-    private fun seconds(amount: Amount, value: Double): Int = (value * (Units.parse(amount.unit)?.toBase ?: 1.0)).roundToInt()
-
-    // ------------------------------------------------------------ amounts
-
-    private fun isChanged(amount: Amount) = !Numbers.same(cooked[amount.index], amount.value)
-
-    /** Ingredients grow with the batch; the cubes they are cut into do not. */
-    private fun scaled(amount: Amount, value: Double): Double {
-        val isSize = amount.kind != AmountKind.INGREDIENT || Naming.isSize(amount.unit) || Naming.isPerPiece(around(amount))
-        return if (isSize) value else value * batch
-    }
-
-    private fun around(amount: Amount): Surroundings = texts.getValue(amount.stepIndex).around(checkNotNull(amount.span))
-
-    /** "3[eggs]" is as good as "3[] eggs". */
-    private fun unitOf(amount: Amount) = if (amount.unit == amount.name) "" else amount.unit
-
-    private fun piece(amount: Amount): TextPiece {
-        val view = formatter.view(scaled(amount, cooked[amount.index]), amount.unit, amount.name)
-        return TextPiece(view.written, strong = true, changed = isChanged(amount))
-    }
-
-    private fun card(amount: Amount): AmountCard {
-        val now = formatter.view(scaled(amount, cooked[amount.index]), unitOf(amount), amount.name)
-        val usual = formatter.view(scaled(amount, amount.value), unitOf(amount), amount.name)
-        return AmountCard(amount.index, amount.name, now, usual.takeIf { isChanged(amount) && it != now })
-    }
-
-    // ------------------------------------------------------------ everything to get ready
-
-    private fun gather(): List<AmountCard> {
-        val groups = ArrayList<MutableList<Amount>>()
-        for (amount in ingredients) {
-            val same = groups.filter { Words.ingredient(it[0].name) == Words.ingredient(amount.name) }
-            if (isPartOfEarlier(amount) && (same.isNotEmpty() || Words.ingredient(amount.name).lastOrNull() in MADE_ON_THE_WAY)) continue
-            val group = same.firstOrNull { inUnitOf(it[0], amount, 1.0) != null }
-            if (group == null) groups += mutableListOf(amount) else group += amount
-        }
-        return groups.map { if (it.size == 1) card(it[0]) else sum(it) }
-    }
-
-    /** "100[g] of the flour" was counted when the flour came out of the cupboard. */
-    private fun isPartOfEarlier(amount: Amount): Boolean = OF_THE.containsMatchIn(around(amount).after)
-
-    private fun sum(group: List<Amount>): AmountCard {
-        val name = group.map { it.name }.minWith(compareBy<String> { Words.split(it).size }.thenByDescending { it.length })
-        fun total(value: (Amount) -> Double): AmountView =
-            formatter.view(group.sumOf { inUnitOf(group[0], it, scaled(it, value(it))) ?: 0.0 }, unitOf(group[0]), name)
-        val now = total { cooked[it.index] }
-        val usual = total { it.value }
-        return AmountCard(amountIndex = null, name, now, usual.takeIf { group.any(::isChanged) && it != now })
-    }
-
-    /** [value] of [amount] in the unit of [target], null when they cannot be added up ("3 shakes" and "2 g"). */
-    private fun inUnitOf(target: Amount, amount: Amount, value: Double): Double? {
-        val from = Units.parse(unitOf(amount))
-        val to = Units.parse(unitOf(target))
-        if (from == null || to == null) {
-            return value.takeIf { Words.singular(unitOf(amount).lowercase()) == Words.singular(unitOf(target).lowercase()) }
-        }
-        val density = listOf(target, amount).firstNotNullOfOrNull { formatter.pantry.find(it.name)?.gramsPerMl }
-        return Units.convert(value, from, to, density, formatter.kitchen)
-    }
-
-    private companion object {
-        val OF_THE = Regex("""(?i)^$GAP*of$GAP+(?:the|this|that|these|those|your)(?!\p{L})""")
-
-        /** Nobody finds these in a cupboard. */
-        val MADE_ON_THE_WAY = setOf("mixture", "batter", "dough", "marinade", "sauce", "filling", "glaze", "topping", "liquid", "water")
-    }
+    private fun label(i: Int, step: Step.Wait): String =
+        step.label.trim().ifEmpty { Activities.of((steps.getOrNull(i - 1) as? Step.Text)?.text.orEmpty()).label }.capitalized()
 }
