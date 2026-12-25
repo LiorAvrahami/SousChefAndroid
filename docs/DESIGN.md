@@ -64,8 +64,9 @@ returns by hand; where that is no longer possible, no undo is offered (`Decision
 
 Every evaluation is a real dinner, so evaluations are treated as infinitely expensive and computation as cheap.
 
-- **Numbers.** Every knob is measured in *notches*, changes a cook clearly tastes: a quarter more or less, or 10 °C (`Dial`, `Notebook`). One main
-  ingredient stays fixed, because twice of everything is the same dish (`MainIngredient`).
+- **Numbers.** Every knob is measured in *notches*, changes a cook clearly tastes: a quarter more or less, or 10 °C (`Dial`, `Notebook`). An oven counts
+  once, in however many places the steps name it (`SameOven`). One main ingredient stays fixed, because twice of everything is the same dish
+  (`MainIngredient`).
 - **Worlds.** Everything the ratings could mean is kept as a few hundred complete explanations of the dish (`Worlds`). Most are *stories*: how each amount
   moves each taste ("too dry", "too salty", and one taste nobody asks about) and what every fault costs (`Story`, sampled with sequential Monte Carlo and
   Hamiltonian moves in `StorySampler`). Some are smooth *landscapes* that believe in no such story (`Terrain`, a Gaussian process). The runs decide how much
@@ -73,7 +74,7 @@ Every evaluation is a real dinner, so evaluations are treated as infinitely expe
   usual does not count as soon as something is heated or has to rest, because rice for eight in the time for two says nothing about rice for two (`Batches`).
 - **The next experiment.** Every possible experiment is cooked in all worlds: which rating would come back, how much better would the best recipe be
   then, and how good is the meal itself (`Planner`)? The most valuable one wins. It changes at most a few amounts, enough to be tasted but not too far, and never
-  below a food-safety limit. After "too dry" and "too wet" it lies in between, and nothing is cooked a third time.
+  below a food-safety limit. After "too dry" and "too wet" it lies in between, until a later dinner shows otherwise, and nothing is cooked a third time.
   An amount that has turned out to be steep (from "way too dry" to "way too wet" within a fifth more water) is treated as such from then on.
 - **The recipe** changes only when a run that was really cooked is believed to be better, with the noise of ratings taken into account, and never against
   the cook's word or below a food-safety limit. Only the cook may go lower, by hand.

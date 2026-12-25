@@ -78,6 +78,20 @@ class CarryOverTest {
         assertEquals(mapOf(preheat to 190.0, bake to 190.0), limited(preheat).change())
     }
 
+    /** The page lists what was used, and the cook has corrected only the line of the baking. The word about the oven holds all the same. */
+    @Test
+    fun oneCorrectedLineIsNoWayAroundTheCooksWord() {
+        val cake = recipe(Step.Text("Preheat the oven to 180[°C]"), Step.Text("Mix 250[g] flour with 200[g] sugar"), Step.Text("Bake at 180[°C] for 50[min]"))
+        val (preheat, bake) = RecipeText.amounts(cake.current!!.steps).filter { it.unit == "°C" }.map { it.knobId }
+        val better = cake.betterWith(bake to 200.0)
+        assertEquals("nobody minds", mapOf(bake to 200.0), better.change())
+        for (place in listOf(preheat, bake)) {
+            assertNull(better.fix(place).change())
+            assertNull("Sous Chef may say so as well", better.fix(place, DecidedBy.CHEF).change())
+            assertEquals(mapOf(bake to 185.0), better.withKnob(place) { it.copy(min = 170.0, max = 185.0, decidedBy = DecidedBy.COOK) }.change())
+        }
+    }
+
     @Test
     fun aLockOfTheFirstAppHolds() {
         val rice = recipe(Step.Text("Put 200[g] rice into a bowl"), Step.Text("Add 400[g] water and 3[shakes] of salt", locked = listOf(1)), Step.Wait("Microwave", 900))

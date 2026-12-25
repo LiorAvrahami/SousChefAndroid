@@ -106,6 +106,18 @@ class CooksDecisionsTest {
         assertTrue("and one tap sets it free", oven(second.allowTweaks(ids[0], on = true, "Oven temperature", noon)).tuning)
     }
 
+    /** Sous Chef may have set the limits where the cake is baked, and the page shows the oven where it is preheated. */
+    @Test
+    fun oneOvenHasOneRange() {
+        val bake = RecipeText.amounts(cake().current!!.steps).last { it.unit == "°C" }.knobId
+        val limited = cake().let { d ->
+            d.copy(recipe = d.recipe.copy(brain = d.brain.copy(knobs = d.brain.knobs.map { if (it.id == bake) it.copy(min = 170.0, max = 230.0, decidedBy = DecidedBy.CHEF, reason = "It was pale") else it })))
+        }
+        val oven = describe(limited).tweaks(null, thinking = false).single { "oven" in it.name.lowercase() }
+        assertEquals(170.0 to 230.0, oven.range.low to oven.range.high)
+        assertEquals("It was pale", oven.reason)
+    }
+
     @Test
     fun namesakesSayWhereTheyAre() {
         val salts = describe(cake()).tweaks(null, thinking = false).filter { "salt" in it.name.lowercase() }

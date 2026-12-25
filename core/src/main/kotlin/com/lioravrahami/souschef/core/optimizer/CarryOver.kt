@@ -36,10 +36,9 @@ internal class CarryOver(private val details: RecipeDetails, pantry: Pantry) {
         val allowed = amounts.map { allowed(it, floors[it.index] ?: Double.NEGATIVE_INFINITY) }
         val leaders = SameOven.leaders(amounts)
         return amounts.map { amount ->
-            val used = run.values[amount.index]
-            // What holds for the oven in one place of the text holds for it everywhere.
-            val same = amounts.indices.filter { leaders[it] == leaders[amount.index] && run.values[it] == used }.map(allowed::get)
-            asWritten(amount, used).coerceIn(same.maxOf { it.start }, same.minOf { it.endInclusive })
+            // What holds for the oven in one place of the text holds for it everywhere, even if the run had two temperatures.
+            val same = amounts.indices.filter { leaders[it] == leaders[amount.index] }.map(allowed::get)
+            asWritten(amount, run.values[amount.index]).coerceIn(same.maxOf { it.start }, same.minOf { it.endInclusive })
         }
     }
 
