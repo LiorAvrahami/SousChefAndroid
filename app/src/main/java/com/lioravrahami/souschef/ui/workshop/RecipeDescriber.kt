@@ -127,13 +127,6 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         return (if (own.tuning) all.firstOrNull { !it.tuning } else null)?.let { own.copy(tuning = false, decidedBy = it.decidedBy, reason = it.reason) } ?: own
     }
 
-    /** What is done in the step of [amount], if it takes that to tell it from another one. */
-    private fun whereIs(amount: Amount): String? {
-        names.stepOf(amount) ?: return null
-        val page = CookPlanner.plan(current?.steps.orEmpty(), formatter = formatter).pages.first { it.stepIndex == amount.stepIndex }
-        return if (page is CookPage.Do) page.plainText else (page as CookPage.Wait).label
-    }
-
     private fun describe(knob: Knob, amount: Amount, insight: Insight?, thinking: Boolean): Tweak {
         val hasRuns = details.doneTrials.isNotEmpty()
         val curve = insight?.knobs?.firstOrNull { it.knobId == knob.id && it.fits(amount) }?.takeIf { hasRuns }
@@ -142,7 +135,7 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         return Tweak(
             amount = amount,
             name = names.of(amount).replaceFirstChar { it.uppercase() },
-            where = whereIs(amount),
+            where = names.whereIs(amount),
             view = formatter.view(amount.value, amount.unit, amount.name),
             tuning = knob.tuning,
             range = range(knob, amount),

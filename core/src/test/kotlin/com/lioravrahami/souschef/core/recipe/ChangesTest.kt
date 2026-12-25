@@ -70,6 +70,14 @@ class ChangesTest {
         assertEquals("+1 min fry (step 2)", found[2].short)
     }
 
+    /** The list of a pasted recipe has no pages: its salt is where it is used. */
+    @Test
+    fun namesakesOfAPastedRecipe() {
+        val steps = RecipeText.parsePasted("Schnitzel\nIngredients\n600 g chicken\n6 g salt\nMethod\n1. Season the chicken with the salt.\n2. Dress the salad with 2 g salt.").steps
+        val changed = changes.between(steps, null, listOf(600.0, 7.0, 3.0))
+        assertEquals(listOf("salt (step 1): 6 g → 7 g", "salt (step 2): 2 g → 3 g"), changed.map { it.text })
+    }
+
     @Test
     fun oneOvenIsOneChange() {
         val cake = listOf(Step.Text("Preheat the oven to 180[°C]"), Step.Text("Bake at 180[°C] for 40[min]"))

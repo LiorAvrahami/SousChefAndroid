@@ -9,18 +9,23 @@ import com.lioravrahami.souschef.core.model.Step
 class AmountNames(private val steps: List<Step>, private val amounts: List<Amount>) {
     private val leaders = SameOven.leaders(amounts)
     private val counts = amounts.filter { leaders[it.index] == it.index }.groupingBy(Naming::label).eachCount()
+    private val pages: List<CookPage> by lazy { CookPlanner.plan(steps).pages }
 
-    /** The steps as they are numbered on the screen; the list of a pasted recipe has no pages and no numbers. */
-    private val numbers: Map<Int, Int> by lazy {
-        CookPlanner.plan(steps).pages.map { it.stepIndex }.distinct().withIndex().associate { (i, step) -> step to i + 1 }
+    /** The steps as they are numbered on the screen: without the list of a pasted recipe, which has no pages of its own. */
+    private val numbers: Map<Int, Int> by lazy { pages.map { it.stepIndex }.distinct().withIndex().associate { (i, step) -> step to i + 1 } }
+
+    fun of(amount: Amount): String = Naming.label(amount) + (pageOf(amount)?.let { " (step ${numbers[it.stepIndex]})" } ?: "")
+
+    /** What is done with [amount], if it takes that to tell it from its namesakes. */
+    fun whereIs(amount: Amount): String? = when (val page = pageOf(amount)) {
+        null -> null
+        is CookPage.Do -> page.plainText
+        is CookPage.Wait -> page.label
     }
 
-    fun of(amount: Amount): String {
-        val name = Naming.label(amount)
-        val step = stepOf(amount) ?: return name
-        return "$name (step $step)"
-    }
-
-    /** The number of the step that tells [amount] from its namesakes; null when it has none, or when the number would not help. */
-    fun stepOf(amount: Amount): Int? = if ((counts[Naming.label(amount)] ?: 0) > 1) numbers[amount.stepIndex] else null
+    /** The page that shows [amount]; null when there is no other amount of the same name. An ingredient of a pasted list is shown where it is first used. */
+    private fun pageOf(amount: Amount): CookPage? =
+        if ((counts[Naming.label(amount)] ?: 0) < 2) null
+        else pages.firstOrNull { page -> page is CookPage.Do && page.cards.any { it.amountIndex == amount.index } }
+            ?: pages.firstOrNull { it.stepIndex == amount.stepIndex }
 }
