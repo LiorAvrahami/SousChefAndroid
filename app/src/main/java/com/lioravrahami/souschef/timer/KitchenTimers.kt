@@ -78,7 +78,7 @@ class KitchenTimers(private val context: Context, val clock: TimerClock = PhoneC
         return timer
     }
 
-    /** Removes all timers of a cooking session. */
+    /** Removes all timers of a cooking session, also those that still run: only for a cook who has just been told so. */
     fun stopAllOf(trialId: String) {
         change { all -> all.filterNot { it.trialId == trialId } }
     }

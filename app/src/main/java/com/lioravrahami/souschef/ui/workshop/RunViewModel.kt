@@ -193,9 +193,9 @@ class RunViewModel(
 
     fun undo(noteId: String) = app.brain.undo(recipeId, noteId)
 
-    /** A run that was still waiting for its rating is not cooked or asked about any more. */
+    /** A run that was still waiting for its rating is not asked about any more. What is still in the oven will ring all the same. */
     private fun noLongerOpen(context: Context, id: String) {
-        app.timers.stopAllOf(id)
+        app.timers.stopFinishedOf(id)
         RateReminder.cancel(context.applicationContext, id)
     }
 

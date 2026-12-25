@@ -44,14 +44,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,7 +67,6 @@ import com.lioravrahami.souschef.core.timer.TimerState
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.ui.TestTags
 import com.lioravrahami.souschef.ui.components.AmountCardView
-import com.lioravrahami.souschef.ui.components.AutoSizeText
 import com.lioravrahami.souschef.ui.components.BigButton
 import com.lioravrahami.souschef.ui.components.ButtonRole
 import com.lioravrahami.souschef.ui.components.CardSize
@@ -72,7 +75,9 @@ import com.lioravrahami.souschef.ui.components.GiantButton
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.TimerFace
 import com.lioravrahami.souschef.ui.components.isOnItsSide
+import com.lioravrahami.souschef.ui.components.largestFitting
 import com.lioravrahami.souschef.ui.components.rememberTimerFace
+import com.lioravrahami.souschef.ui.components.sized
 import com.lioravrahami.souschef.ui.components.styled
 import com.lioravrahami.souschef.ui.theme.SousTheme
 import java.util.Date
@@ -141,40 +146,73 @@ internal fun DoPage(
     }) { Instruction(page, it) }
 }
 
+/** As chosen in the settings of the phone. Next to them there is only room for what matters most. */
+@Composable
+private fun lettersAreHuge() = LocalDensity.current.fontScale > 1.3f
+
 /** "Start 15:00", on two lines when it has to share the row. "1 h 15 min" is too long for that and stands below in small letters. */
 @Composable
 private fun StartButton(seconds: Int, onStart: () -> Unit, modifier: Modifier, narrow: Boolean) {
-    if (seconds >= 3600) GiantButton("Start", onStart, modifier, ButtonRole.TIMER, SousIcons.Timer, detail = AmountFormatter.duration(seconds))
-    else GiantButton("Start" + (if (narrow) "\n" else " ") + AmountFormatter.clock(seconds), onStart, modifier, ButtonRole.TIMER, SousIcons.Timer)
+    val icon = SousIcons.Timer.takeUnless { narrow && lettersAreHuge() }
+    if (seconds >= 3600) GiantButton("Start", onStart, modifier, ButtonRole.TIMER, icon, detail = AmountFormatter.duration(seconds))
+    else GiantButton("Start" + (if (narrow) "\n" else " ") + AmountFormatter.clock(seconds), onStart, modifier, ButtonRole.TIMER, icon)
 }
 
-/** The sentence as large as the space allows, the amounts below it; everything scrolls only when there is no other way. */
+/**
+ * The sentence as large as the space allows, and below it the amounts, in the largest cards that leave it enough room. The cards are
+ * measured: how high they are depends on what the recipe calls its ingredients. Everything scrolls only when there is no other way.
+ */
 @Composable
 private fun Instruction(page: CookPage.Do, modifier: Modifier) {
-    BoxWithConstraints(modifier) {
-        val fontScale = LocalDensity.current.fontScale
-        fun height(size: CardSize, sentence: Int): Dp {
-            val cards = page.cards.sumOf { size.height + (if (it.usual != null) size.whenChanged else 0) + (if (it.view.asWritten != null) size.asWritten else 0) }
-            return (cards * fontScale + page.cards.size * size.gap + sentence).dp
+    val text = page.text.styled()
+    val style = MaterialTheme.typography.headlineLarge
+    val measurer = rememberTextMeasurer()
+    val sizes = CardSize.entries.filter { it != CardSize.LARGE || page.cards.size <= 2 }
+    SubcomposeLayout(modifier) { room ->
+        val wide = Constraints.fixedWidth(room.maxWidth)
+        val left = sizes.associateWith { size ->
+            room.maxHeight - subcompose(size) { Cards(page.cards, size, Modifier.clearAndSetSemantics {}) }.sumOf { it.measure(wide).height }
         }
-        // The largest cards that leave room for the sentence.
-        val size = CardSize.entries.firstOrNull { (it != CardSize.LARGE || page.cards.size <= 2) && maxHeight >= height(it, sentence = 120) }
-        val text = page.text.styled()
-        val style = MaterialTheme.typography.headlineLarge
-        if (size != null) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(size.gap.dp)) {
-                AutoSizeText(text, style, Modifier.weight(1f).fillMaxWidth())
-                page.cards.forEach { AmountCardView(it, size = size) }
-            }
-        } else {
-            val scroll = rememberScrollState()
-            Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(CardSize.SMALL.gap.dp)) {
-                Text(text, style = style.copy(fontSize = 28.sp, lineHeight = 34.sp, textDirection = TextDirection.Content))
-                page.cards.forEach { AmountCardView(it, size = CardSize.SMALL) }
-            }
-            if (scroll.canScrollForward) MoreBelow(scroll, Modifier.align(Alignment.BottomCenter))
-        }
+        fun sentence(size: CardSize, minSp: Float) = measurer.largestFitting(text, style, room.maxWidth, left.getValue(size), minSp)
+        val size = sizes.firstOrNull { sentence(it, GOOD_SP) != null } ?: sizes.last()
+        val fitted = sentence(size, SMALLEST_SP)
+        val shown = subcompose(Unit) {
+            if (fitted != null) FittingInstruction(text, fitted, page.cards, size)
+            else ScrollingInstruction(text, style.sized(28f), page.cards)
+        }.map { it.measure(room) }
+        layout(room.maxWidth, room.maxHeight) { shown.forEach { it.place(0, 0) } }
     }
+}
+
+/** Smaller letters than these cannot be read from across the kitchen. */
+private const val SMALLEST_SP = 26f
+
+/** Before the sentence gets smaller than this, the cards do. */
+private const val GOOD_SP = 32f
+
+@Composable
+private fun FittingInstruction(text: AnnotatedString, style: TextStyle, cards: List<AmountCard>, size: CardSize) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) { Text(text, Modifier.fillMaxWidth(), style = style) }
+        Cards(cards, size)
+    }
+}
+
+@Composable
+private fun ScrollingInstruction(text: AnnotatedString, style: TextStyle, cards: List<AmountCard>) {
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            Text(text, style = style)
+            Cards(cards, CardSize.SMALL)
+        }
+        if (scroll.canScrollForward) MoreBelow(scroll, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+@Composable
+private fun Cards(cards: List<AmountCard>, size: CardSize, modifier: Modifier = Modifier) {
+    Column(modifier) { cards.forEach { AmountCardView(it, Modifier.padding(top = size.gap.dp), size) } }
 }
 
 /** An ingredient out of sight would be forgotten, so it is announced. */
@@ -282,14 +320,19 @@ private fun RestingWait(
             if (isOver) {
                 Icon(Icons.Default.Check, "Done", Modifier.size(120.dp), tint = SousTheme.accents.good)
             } else {
-                Text(AmountFormatter.duration(page.seconds), style = MaterialTheme.typography.displayLarge, textAlign = TextAlign.Center)
-                Usually(page)
+                // It is on the button as well, so where only half of it would fit, it is left out.
+                BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                    val time = MaterialTheme.typography.displayLarge
+                    if (maxHeight >= with(LocalDensity.current) { time.lineHeight.toDp() }) {
+                        Text(AmountFormatter.duration(page.seconds), style = time, textAlign = TextAlign.Center)
+                    }
+                }
+                Usually(page.usualSeconds)
             }
         }
     }
 }
 
-/** The page empties like an hourglass while the time runs. */
 @Composable
 private fun RunningWait(
     page: CookPage.Wait,
@@ -301,42 +344,76 @@ private fun RunningWait(
     onBack: (() -> Unit)?,
     onNext: () -> Unit,
 ) {
-    var askStop by remember { mutableStateOf(false) }
-    val sand = SousTheme.accents.timerContainer
-    val context = LocalContext.current
-    PageFrame(Modifier.drawBehind { drawRect(sand, topLeft = Offset(0f, size.height * (1 - face.fraction))) }, buttons = {
-        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigButton("−1 min", { onExtend(timer, -60) }, Modifier.weight(1f), ButtonRole.QUIET, enabled = face.left > 60, tight = true)
-            BigButton("+1 min", { onExtend(timer, 60) }, Modifier.weight(1f), ButtonRole.QUIET, tight = true)
-            BigButton(
-                "Done",
-                // A wet finger must not end a long wait by accident.
-                onClick = { if (face.left > 60) askStop = true else onEnd() },
-                modifier = Modifier.weight(1f).testTag(TestTags.WAIT_SKIP),
-                role = ButtonRole.QUIET,
-                tight = true,
-            )
-        }
+    PageFrame(Modifier.hourglass(face), buttons = {
+        MoreOrLess(face, "Done", onExtend = { onExtend(timer, it) }, onEnd)
         Then(then)
-        PageButtons(onBack) { GiantButton("Go on", onNext, it, detail = "timer keeps running") }
-    }) { place ->
-        Centered(place, gap = 4.dp) {
-            Label(page.label, maxLines = 2)
+        PageButtons(onBack) { GiantButton("Go on", onNext, it, detail = "timer keeps running".takeUnless { lettersAreHuge() }) }
+    }) { RunningTime(page.label, timer, face, it, page.usualSeconds) }
+}
+
+/** A timer that has outlived its cooking: it can be stopped and gets more time as before, but there is nowhere to go on to. */
+@Composable
+internal fun OutlivingTimer(timer: KitchenTimer, clock: TimerClock, onExtend: (KitchenTimer, Int) -> Unit, onEnd: () -> Unit, onLeave: () -> Unit) {
+    val face = rememberTimerFace(timer, clock)
+    if (face.done) {
+        TimeIsUp(timer, face, timer.next, onStop = onEnd, onMore = { onExtend(timer, 60) })
+        return
+    }
+    PageFrame(Modifier.hourglass(face), buttons = {
+        MoreOrLess(face, "Stop", onExtend = { onExtend(timer, it) }, onEnd)
+        GiantButton("Back", onLeave, detail = "timer keeps running")
+    }) { RunningTime(timer.label, timer, face, it) }
+}
+
+/** The page empties while the time runs. */
+@Composable
+private fun Modifier.hourglass(face: TimerFace): Modifier {
+    val sand = SousTheme.accents.timerContainer
+    return drawBehind { drawRect(sand, topLeft = Offset(0f, size.height * (1 - face.fraction))) }
+}
+
+@Composable
+private fun MoreOrLess(face: TimerFace, end: String, onExtend: (seconds: Int) -> Unit, onEnd: () -> Unit) {
+    var askStop by remember { mutableStateOf(false) }
+    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BigButton("−1 min", { onExtend(-60) }, Modifier.weight(1f), ButtonRole.QUIET, enabled = face.left > 60, tight = true)
+        BigButton("+1 min", { onExtend(60) }, Modifier.weight(1f), ButtonRole.QUIET, tight = true)
+        BigButton(
+            end,
+            // A wet finger must not end a long wait by accident.
+            onClick = { if (face.left > 60) askStop = true else onEnd() },
+            modifier = Modifier.weight(1f).testTag(TestTags.WAIT_SKIP),
+            role = ButtonRole.QUIET,
+            tight = true,
+        )
+    }
+    if (askStop) AskStop(face, onStop = { askStop = false; onEnd() }, onDismiss = { askStop = false })
+}
+
+@Composable
+internal fun AskStop(face: TimerFace, onStop: () -> Unit, onDismiss: () -> Unit) = ConfirmDialog(
+    title = "Done already?",
+    text = "The timer has ${AmountFormatter.clock(face.left)} left.",
+    confirm = "Stop it",
+    dismiss = "Keep it running",
+    onConfirm = onStop,
+    onDismiss = onDismiss,
+)
+
+/** What is running and how long it still takes. The digits come first: on a small phone with huge letters they are all there is room for. */
+@Composable
+private fun RunningTime(label: String, timer: KitchenTimer, face: TimerFace, modifier: Modifier, usualSeconds: Int? = null) {
+    val context = LocalContext.current
+    BoxWithConstraints(modifier) {
+        val (digits, name, line) = with(LocalDensity.current) { Triple(56.sp.toDp(), 46.sp.toDp(), 34.sp.toDp()) }
+        val spare = maxHeight - digits - name * 2
+        Centered(Modifier.fillMaxSize(), gap = 4.dp) {
+            Label(label, maxLines = if (spare >= 0.dp) 2 else 1)
             // Measured last, so the digits take what the other lines leave.
             Countdown(face.left, Modifier.weight(1f, fill = false))
-            Text("ready at " + DateFormat.getTimeFormat(context).format(Date(timer.endWall)), style = MaterialTheme.typography.titleLarge)
-            Usually(page)
+            if (spare >= line) Text("ready at " + DateFormat.getTimeFormat(context).format(Date(timer.endWall)), style = MaterialTheme.typography.titleLarge)
+            if (spare >= line * 2) Usually(usualSeconds)
         }
-    }
-    if (askStop) {
-        ConfirmDialog(
-            title = "Done already?",
-            text = "The timer has ${AmountFormatter.clock(face.left)} left.",
-            confirm = "Stop it",
-            dismiss = "Keep it running",
-            onConfirm = { askStop = false; onEnd() },
-            onDismiss = { askStop = false },
-        )
     }
 }
 
@@ -368,13 +445,15 @@ private fun TimeIsUp(timer: KitchenTimer, face: TimerFace, then: String, onStop:
             if (face.ago >= 60) {
                 Text("${AmountFormatter.duration(face.ago / 60 * 60)} ago", style = MaterialTheme.typography.headlineSmall)
             }
-            Text(
-                "Then: $then",
-                style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Content),
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (then.isNotBlank()) {
+                Text(
+                    "Then: $then",
+                    style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Content),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -392,11 +471,11 @@ private fun ColumnScope.Label(text: String, maxLines: Int = 3) {
 }
 
 @Composable
-private fun Usually(page: CookPage.Wait) {
-    val usual = page.usualSeconds ?: return
+private fun Usually(seconds: Int?) {
+    if (seconds == null) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(SousIcons.Flask, contentDescription = "Experiment", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(26.dp))
-        Text("usually ${AmountFormatter.duration(usual)}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.tertiary)
+        Text("usually ${AmountFormatter.duration(seconds)}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.tertiary)
     }
 }
 

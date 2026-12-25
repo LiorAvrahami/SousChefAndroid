@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -26,6 +27,7 @@ import com.lioravrahami.souschef.show
 import com.lioravrahami.souschef.ui.cook.CookingActions
 import com.lioravrahami.souschef.ui.cook.CookingSession
 import com.lioravrahami.souschef.ui.cook.CookingState
+import com.lioravrahami.souschef.ui.cook.OverPage
 import com.lioravrahami.souschef.ui.cook.OverviewContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -138,7 +140,7 @@ class CookShotsTest(private val phone: String, private val qualifiers: String) {
 
     @Test
     fun notDoneYet() {
-        shoot("13-wait-is-over", session.copy(currentPage = 4, waited = setOf("wait-3-0"), timed = mapOf(4 to 17 * 60)))
+        shoot("13-wait-is-over", session.copy(currentPage = 4, waited = setOf("wait-3-0"), timed = mapOf("wait-3-0" to 17 * 60)))
         rule.onNodeWithText("Not done", substring = true).performClick()
         rule.onNodeWithText("Next batch", substring = true).performClick()
         assertEquals(listOf("start wait-3-0 then Fluff it with a fork, 180 s more", "start wait-3-0 then Fluff it with a fork"), done)
@@ -177,6 +179,35 @@ class CookShotsTest(private val phone: String, private val qualifiers: String) {
         rule.onNodeWithText("Back to the timer").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Go on").assertIsDisplayed()
+    }
+
+    @Test
+    fun aTimerOutlivesItsCooking() {
+        val soup = timer(42 * 60, "Tomato soup", "other", "wait-1-0", "Simmer")
+        val timers = mutableStateListOf(timer(11 * 60 + 38), soup)
+        show {
+            OverPage(
+                "t", timers, clock, onExtend = { _, seconds -> done += "extend $seconds" }, onStop = { done += "stop ${it.label}" },
+                onOpen = { done += "open ${it.title}" }, onLeave = { done += "leave" },
+            )
+        }
+        Shots.save(rule, "cook-14-over-$phone")
+        rule.onNodeWithText("11:38").assertIsDisplayed()
+        rule.onNodeWithText("+1 min").performClick()
+        rule.onNodeWithText("Stop").performClick()
+        assertEquals("asks first", listOf("extend 60"), done)
+        rule.onNodeWithText("Stop it").performClick()
+        rule.onNodeWithText("Tomato soup: Simmer").performClick()
+        rule.onNodeWithText("Back").performClick()
+        assertEquals(listOf("extend 60", "stop Microwave", "open Tomato soup", "leave"), done)
+
+        rule.runOnUiThread { timers[0] = timer(-130) }
+        rule.mainClock.advanceTimeBy(1_000)
+        Shots.save(rule, "cook-15-over-ringing-$phone")
+        rule.onNodeWithText("STOP").performClick()
+        assertEquals("stop Microwave", done.last())
+        rule.runOnUiThread { timers.removeAt(0) }
+        rule.onNodeWithText("All done").assertIsDisplayed()
     }
 
     @Test

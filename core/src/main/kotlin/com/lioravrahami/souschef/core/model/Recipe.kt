@@ -184,6 +184,8 @@ data class TrialExtra(
     val waited: Set<String> = emptySet(),
     /** The longest time a wait really took, in seconds, by amount index. "3 minutes on each side" is timed more than once. */
     val timed: Map<Int, Int> = emptyMap(),
+    /** How long the last batch (or this side of the steak) has had so far, in seconds, by page: "not done yet" adds to that. */
+    val lastBatch: Map<String, Int> = emptyMap(),
 )
 
 /** A recipe with everything that belongs to it. */

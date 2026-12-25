@@ -3,6 +3,7 @@ package com.lioravrahami.souschef.ui.rate
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.lioravrahami.souschef.session.correctedBy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +31,10 @@ internal class RunAnswers(
     var draft by mutableStateOf<RunDraft?>(null)
         private set
 
+    /** The amounts the cook has corrected here, by index. All others are only shown. */
+    var corrected = emptyMap<Int, Double>()
+        private set
+
     private val currentValues = MutableStateFlow<List<Double>?>(null)
 
     /** The amounts alone: the only answers that other texts on the page are made of. */
@@ -38,6 +43,12 @@ internal class RunAnswers(
     fun open(draft: RunDraft) {
         this.draft = draft
         currentValues.value = draft.values
+    }
+
+    /** A timer went on while the page was open and has [measured] something. What the cook has corrected stays. */
+    fun follow(measured: List<Double>) {
+        val shown = draft?.takeIf { it.values.size == measured.size } ?: return
+        open(shown.copy(values = measured.correctedBy(corrected)))
     }
 
     fun change(block: (RunDraft) -> RunDraft) {
@@ -56,6 +67,7 @@ internal class RunAnswers(
 
     override fun amount(index: Int, up: Boolean) = change { draft ->
         val next = draft.values.getOrNull(index)?.let { amounts()?.step(index, it, up) } ?: return@change draft
-        draft.copy(values = draft.values.toMutableList().also { it[index] = next })
+        corrected = corrected + (index to next)
+        draft.copy(values = draft.values.correctedBy(corrected))
     }
 }

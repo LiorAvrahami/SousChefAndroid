@@ -38,8 +38,8 @@ sealed interface CookingState {
         val pages: List<CookPage>,
         /** Pages whose wait is over. */
         val waited: Set<String>,
-        /** How long waits have taken so far, in seconds, by amount index. */
-        val timed: Map<Int, Int>,
+        /** How long the last batch of a wait has taken so far, in seconds, by page. */
+        val timed: Map<String, Int>,
         /** Where the cook was when the session was last seen; [pages].size is the "enjoy" page. */
         val currentPage: Int,
     ) : CookingState
@@ -64,7 +64,7 @@ class CookingViewModel(private val app: AppContainer, private val trialId: Strin
             isExperiment = trial.mode.isExperiment,
             pages = pages,
             waited = trial.extra.waited,
-            timed = trial.extra.timed,
+            timed = trial.extra.lastBatch,
             currentPage = trial.currentStep.coerceIn(0, pages.size),
         )
     }

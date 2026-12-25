@@ -67,7 +67,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** A cooking that is not over. */
+/** A cooking that is not over, or one whose timer still runs. */
 data class OpenCooking(
     val trialId: String,
     val recipeName: String,
@@ -82,14 +82,21 @@ class CookTabViewModel(private val app: AppContainer) : ViewModel() {
 
     val open = combine(app.repository.openTrials, app.repository.summaries, app.timers.timers) { trials, recipes, timers ->
         val names = recipes.associate { it.recipe.id to it.recipe.name }
-        trials.mapNotNull { t ->
+        val open = trials.mapNotNull { t ->
             val timer = timers.firstOrNull { it.trialId == t.id }
             names[t.recipeId]?.let { name -> OpenCooking(t.id, name, eaten = t.finishedAt != null && timer == null, timer) }
         }
+        open + timers.outliving(open)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** The cooking is rated, thrown away or deleted, but something is still in the oven. */
+    private fun List<KitchenTimer>.outliving(open: List<OpenCooking>): List<OpenCooking> =
+        filter { timer -> timer.trialId.isNotEmpty() && open.none { it.trialId == timer.trialId } }
+            .distinctBy { it.trialId }
+            .map { OpenCooking(it.trialId, it.title, eaten = false, it) }
+
     fun skipRating(trialId: String) {
-        viewModelScope.launch { app.sessions.discard(trialId) }
+        viewModelScope.launch { app.sessions.skipRating(trialId) }
     }
 
     /** "Finish" was pressed too early. */

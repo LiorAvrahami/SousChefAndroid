@@ -16,6 +16,7 @@ import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.session.RateReminder
 import com.lioravrahami.souschef.session.Rating
+import com.lioravrahami.souschef.session.measuredValues
 import com.lioravrahami.souschef.session.plannedValues
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,17 +63,17 @@ class RateViewModel(private val app: AppContainer, private val trialId: String, 
     private val savedAt = memory.getStateFlow<Long?>(SAVED_AT, null)
     private var keeping: Job? = null
 
-    /** The answers as they were when the page was opened, maybe half finished at an earlier visit. */
+    /** The recipe, the steps that were cooked, and the answers when the page was opened, maybe half finished at an earlier visit. */
     private val opened = viewModelScope.async(Dispatchers.Default) {
         val trial = app.repository.trial(trialId) ?: return@async null
         // Rated long ago, or the app was closed right after saving: make sure that the next experiment does get planned.
         if (trial.status == TrialStatus.DONE) app.scope.launch { app.laboratory.nextExperiment(trial.recipeId) }
         val steps = app.repository.details(trial.recipeId)?.version(trial.versionId)?.steps.orEmpty()
-        trial.recipeId to RunDraft.of(trial).copy(values = trial.measuredValues(steps))
+        Triple(trial.recipeId, steps, RunDraft.of(trial).copy(values = trial.measuredValues(steps)))
     }
 
     val state: StateFlow<RateState> = flow {
-        val (recipeId, start) = opened.await() ?: return@flow emit(RateState.Gone)
+        val (recipeId, _, start) = opened.await() ?: return@flow emit(RateState.Gone)
         val line = combine(app.repository.allErrands, app.settings.choices, app.brain.problem, ::ChefLine)
         emitAll(
             combine(app.repository.observe(recipeId), answers.values.filterNotNull(), app.formatter, line) { details, values, formatter, chef ->
@@ -83,7 +84,12 @@ class RateViewModel(private val app: AppContainer, private val trialId: String, 
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RateState.Loading)
 
     init {
-        viewModelScope.launch { opened.await()?.let { (_, start) -> answers.open(start) } }
+        viewModelScope.launch {
+            val (_, steps, start) = opened.await() ?: return@launch
+            answers.open(start)
+            // Something may still be in the oven, and its timer will know how long it really took.
+            app.repository.observeTrial(trialId).filterNotNull().collect { answers.follow(it.measuredValues(steps)) }
+        }
     }
 
     private fun describe(details: RecipeDetails?, start: RunDraft, values: List<Double>, formatter: AmountFormatter, line: ChefLine): RateState {
@@ -105,7 +111,7 @@ class RateViewModel(private val app: AppContainer, private val trialId: String, 
         val amounts = if (listOf(planned, start.values, values).any { it.size != written.size }) null else RunAmounts(
             amounts = written,
             reference = planned,
-            opened = start.values,
+            opened = start.values.mapIndexed { i, value -> if (i in answers.corrected) value else values[i] },
             scale = trial.scale,
             formatter = formatter,
             overrun = trial.extra.overrun,
@@ -127,11 +133,11 @@ class RateViewModel(private val app: AppContainer, private val trialId: String, 
 
     fun save(context: Context) {
         val draft = answers.draft ?: return
-        val score = draft.score ?: return
+        val rating = Rating(draft.score ?: return, draft.axes, draft.comment, answers.corrected)
         once {
             memory[SAVED_AT] = System.currentTimeMillis()
             app.scope.launch {
-                app.sessions.rate(trialId, Rating(score, draft.axes, draft.comment, draft.values))
+                app.sessions.rate(trialId, rating)
                 RateReminder.cancel(context.applicationContext, trialId)
             }
         }
@@ -141,7 +147,7 @@ class RateViewModel(private val app: AppContainer, private val trialId: String, 
         thrownAway = true
         viewModelScope.launch {
             withContext(NonCancellable) {
-                app.sessions.discard(trialId)
+                app.sessions.skipRating(trialId)
                 RateReminder.cancel(context.applicationContext, trialId)
             }
             ensureActive()
@@ -169,7 +175,8 @@ class RateViewModel(private val app: AppContainer, private val trialId: String, 
 
     private fun keep() {
         val draft = answers.draft ?: return
-        app.scope.launch { app.repository.updateTrial(trialId) { it.withHalfFinished(draft) } }
+        val corrected = answers.corrected
+        app.scope.launch { app.repository.updateTrial(trialId) { it.withHalfFinished(draft, corrected) } }
     }
 
     override fun onCleared() = keep()

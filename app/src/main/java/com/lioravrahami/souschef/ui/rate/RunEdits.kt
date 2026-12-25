@@ -4,15 +4,13 @@ import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.LabChange
 import com.lioravrahami.souschef.core.model.LabNote
 import com.lioravrahami.souschef.core.model.RecipeDetails
-import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.model.TrialStatus
 import com.lioravrahami.souschef.core.recipe.Changes
-import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.AmountFormatter
-import com.lioravrahami.souschef.session.plannedValues
+import com.lioravrahami.souschef.session.correctedBy
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -27,20 +25,12 @@ import java.util.Locale
 // ---------------------------------------------------------------- a run that waits for its rating
 
 /**
- * What was really used. Times measured by a timer are rounded to what one would write into a recipe (17 min, not 17 min 8 s),
- * because they become the recipe if this turns out to be the best run.
+ * Keeps answers with an open run without rating it. Of the amounts only those the cook has [corrected] (by index): a timer that
+ * still runs may know the others better than the page. A run that is over is left as it is.
  */
-internal fun Trial.measuredValues(steps: List<Step>): List<Double> {
-    val written = RecipeText.amounts(steps)
-    if (written.size != values.size) return values
-    val planned = plannedValues
-    return written.map { a -> values[a.index].let { if (RunAmounts.same(it, planned[a.index])) it else Knobs.snap(it, a.unit, a.kind) } }
-}
-
-/** Keeps answers with an open run without rating it. A run that is over is left as it is. */
-internal fun Trial.withHalfFinished(draft: RunDraft): Trial {
+internal fun Trial.withHalfFinished(draft: RunDraft, corrected: Map<Int, Double>): Trial {
     if (status != TrialStatus.IN_PROGRESS) return this
-    val used = draft.values.takeIf { it.size == values.size } ?: values
+    val used = values.correctedBy(corrected)
     return copy(
         overallScore = draft.score,
         axes = draft.axes,
