@@ -96,6 +96,7 @@ class CooksDecisionsTest {
         val fixed = cake().allowTweaks(oven(cake()).amount.knobId, on = false, "Oven temperature", noon)
         assertFalse(oven(fixed).tuning)
         assertEquals(DecidedBy.COOK, oven(fixed).decidedBy)
+        assertEquals("the word counts for both places", listOf(DecidedBy.COOK to false, DecidedBy.COOK to false), ids.map { fixed.knob(it)!!.decidedBy to fixed.knob(it)!!.tuning })
         val free = fixed.allowTweaks(oven(fixed).amount.knobId, on = true, "Oven temperature", noon + 1)
         assertTrue(oven(free).tuning)
 
