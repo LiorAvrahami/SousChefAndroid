@@ -129,7 +129,7 @@ internal fun RecipeDetails.withRecipeFrom(trialId: String, now: Long, formatter:
             createdAt = now,
             by = DecidedBy.COOK,
             text = "You chose the run of ${trial.cookedAt.shortDay()}. $what" + (if (changes.isEmpty()) "." else ": $changes."),
-            change = LabChange.RecipeImproved(version.id, before, trial.values, current?.id?.takeIf { otherVersion }),
+            change = LabChange.RecipeImproved(version.id, before, trial.values, current?.id?.takeIf { otherVersion }, wasPutAway = version.archived),
         ),
     )
 }

@@ -170,7 +170,7 @@ internal class RecipeViewModel(private val app: AppContainer, private val recipe
     fun limitTweaks(tweak: Tweak, low: Double, high: Double) {
         val formatter = app.formatter.value
         val (from, to) = listOf(low, high).map { formatter.view(it, tweak.amount.unit, tweak.amount.name).primary }
-        change { it.limitTweaks(tweak.amount.knobId, low, high, "${tweak.name}: between $from and $to.", now()) }
+        change { it.limitTweaks(tweak.amount.knobId, low, high, "${tweak.name}: between $from and $to.", now(), tweak.amount.unit) }
     }
 
     fun usualLimits(tweak: Tweak) = change { it.limitTweaks(tweak.amount.knobId, null, null, "${tweak.name}: back to the usual range.", now()) }

@@ -10,6 +10,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lioravrahami.souschef.AppContainer
+import com.lioravrahami.souschef.core.chef.DecisionRules
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.LabChange
 import com.lioravrahami.souschef.core.model.RecipeDetails
@@ -150,8 +151,8 @@ class RunViewModel(
     }
 
     /** The note about this run having been made the recipe by hand, while it can be undone. */
-    private fun RecipeDetails.choiceOf(trialId: String?): String? =
-        labNotes.lastOrNull { it.change is LabChange.RecipeImproved && !it.undone }?.takeIf { it.by == DecidedBy.COOK && it.trialId == trialId }?.id
+    private fun RecipeDetails.choiceOf(trialId: String?): String? = labNotes.lastOrNull { it.change is LabChange.RecipeImproved && !it.undone }
+        ?.takeIf { it.by == DecidedBy.COOK && it.trialId == trialId && it.id in DecisionRules.undoable(this) }?.id
 
     /** [day] is midnight UTC, the way date pickers count. */
     fun cookedOn(day: Long) = answers.change { it.copy(cookedAt = it.cookedAt.movedToDay(day)) }

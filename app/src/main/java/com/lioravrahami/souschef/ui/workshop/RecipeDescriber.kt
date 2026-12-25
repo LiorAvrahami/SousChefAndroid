@@ -1,6 +1,6 @@
 package com.lioravrahami.souschef.ui.workshop
 
-import com.lioravrahami.souschef.core.chef.measuredLike
+import com.lioravrahami.souschef.core.chef.DecisionRules
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.ExperimentPlan
 import com.lioravrahami.souschef.core.model.Insight
@@ -23,7 +23,6 @@ import com.lioravrahami.souschef.core.recipe.Safety
 import com.lioravrahami.souschef.core.recipe.TextPiece
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.ui.rate.NextExperiment
-import com.lioravrahami.souschef.ui.rate.RunAmounts
 import com.lioravrahami.souschef.ui.rate.cookedAt
 import kotlin.math.abs
 import kotlin.math.max
@@ -53,7 +52,8 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
 
     fun notebook(): List<NotebookEntry> {
         val runs = details.trials.filter { it.status == TrialStatus.DONE }.map(::describe)
-        val entries = (runs + details.labNotes.map(::describe)).sortedByDescending { it.at }
+        val undoable = DecisionRules.undoable(details)
+        val entries = (runs + details.labNotes.map { describe(it, canUndo = it.id in undoable) }).sortedByDescending { it.at }
         return entries.mapIndexed { i, entry ->
             val above = entries.getOrNull(i - 1)
             if (entry is NotebookEntry.Note && above is NotebookEntry.Note && entry.follows(above)) entry.copy(introduced = false) else entry
@@ -88,33 +88,15 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
 
     private fun sameToday(amount: Amount): Amount? = today.firstOrNull { it.knobId == amount.knobId && it.unit == amount.unit }
 
-    private fun describe(note: LabNote) = NotebookEntry.Note(
+    private fun describe(note: LabNote, canUndo: Boolean) = NotebookEntry.Note(
         noteId = note.id,
         at = note.createdAt,
         by = note.by,
         text = note.text,
         undone = note.undone,
-        canUndo = !note.undone && note.change?.let(::isInForce) == true,
+        canUndo = canUndo,
         isNewBest = note.by == DecidedBy.APP && note.change is LabChange.RecipeImproved,
     )
-
-    /** Taking back something that was changed again since would silently throw away the later change as well. */
-    private fun isInForce(change: LabChange): Boolean = when (change) {
-        is LabChange.KnobChanged -> details.knob(change.after.id)?.sameLimits(change.after) == true
-        is LabChange.RecipeImproved ->
-            amounts[change.versionId]?.let { stillHas(it, change) } == true && (change.previousVersionId == null || current?.id == change.versionId)
-        is LabChange.TrustChanged -> details.trial(change.trialId)?.extra?.trust == change.after
-        is LabChange.VersionAdded -> details.version(change.versionId)?.archived == false
-        is LabChange.AxisAdded -> change.axis in details.recipe.customAxes
-        is LabChange.WeightLearned -> true
-    }
-
-    private fun Knob.sameLimits(other: Knob) = tuning == other.tuning && unit == other.unit && min == other.min && max == other.max
-
-    /** Whether the recipe still has the numbers that [change] brought. Other amounts may have moved on. */
-    private fun stillHas(now: List<Amount>, change: LabChange.RecipeImproved): Boolean =
-        now.size == change.before.size && now.size == change.after.size &&
-            now.all { change.before[it.index] == change.after[it.index] || RunAmounts.same(it.value, change.after[it.index]) }
 
     // ---------------------------------------------------------------- Tweaks
 
@@ -160,7 +142,7 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
     }
 
     private fun range(stored: Knob, amount: Amount): TweakRange {
-        val knob = stored.measuredLike(amount, formatter.pantry)
+        val knob = Knobs.inUnitOf(amount, stored, formatter)
         val range = Knobs.range(knob, amount.value)
         val floor = floors[amount.index]
         val low = max(snapped(range.start, amount), floor ?: Double.NEGATIVE_INFINITY)

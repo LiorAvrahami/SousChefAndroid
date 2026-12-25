@@ -65,6 +65,8 @@ class Backups(
     private val settings: AppSettings,
     private val scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Called when recipes or runs have come in: time for the laboratory to look at them. */
+    private val onRestored: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow<BackupState>(BackupState.Idle)
     val state: StateFlow<BackupState> = _state.asStateFlow()
@@ -110,6 +112,7 @@ class Backups(
             throw Refusal(e.message.orEmpty(), e)
         }
         repository.add(plan)
+        onRestored()
         BackupState.Restored(plan.added(trashInUse = existing.recipes.any { it.deletedAt != null }))
     }
 

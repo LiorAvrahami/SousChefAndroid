@@ -74,7 +74,10 @@ interface KitchenDao {
     @Query("SELECT * FROM trials WHERE id = :id")
     fun observeTrial(id: String): Flow<TrialRow?>
 
-    @Query("SELECT * FROM trials WHERE status = 'IN_PROGRESS' ORDER BY createdAt DESC")
+    @Query(
+        "SELECT * FROM trials WHERE status = 'IN_PROGRESS' AND recipeId IN (SELECT id FROM recipes WHERE deletedAt IS NULL) " +
+            "ORDER BY createdAt DESC",
+    )
     fun observeOpenTrials(): Flow<List<TrialRow>>
 
     @Query(

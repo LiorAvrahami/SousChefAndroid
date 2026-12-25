@@ -11,6 +11,7 @@ import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.recipe.Safety
 import com.lioravrahami.souschef.core.recipe.SameOven
+import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.Pantry
 import com.lioravrahami.souschef.core.units.Units
 import kotlin.math.abs
@@ -98,11 +99,14 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
     /** The version that normal cooking uses. */
     val current: Sheet? get() = sheets.firstOrNull { it.version.id == details.current?.id }
 
+    /** Whether experiments may cook a version. The others are only there for what their runs have taught. */
+    fun isInUse(sheet: Sheet): Boolean = details.mayBeCooked(sheet.version)
+
     init {
         val batches = Batches(details)
         val ratedRuns = details.doneTrials.filter { it.extra.trust > 0 && batches.isUsual(it) }
         val inUse = details.versions.sortedBy { it.createdAt }
-            .filter { v -> !v.archived || v.id == details.current?.id || ratedRuns.any { it.versionId == v.id } }
+            .filter { v -> details.mayBeCooked(v) || ratedRuns.any { it.versionId == v.id } }
         val origins = LinkedHashMap<String, Origin>()
         sheets = inUse.map { version ->
             val amounts = RecipeText.amounts(version.steps)
@@ -117,7 +121,7 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
         val knobColumns = ArrayList<Column>()
         for (sheet in sheets) for (amount in sheet.amounts) {
             if (amount.knobId in columnOf) continue
-            val matters = sheets.any { s -> !s.version.archived && s.amounts.any { it.knobId == amount.knobId && s.free[it.index] } } ||
+            val matters = sheets.any { s -> isInUse(s) && s.amounts.any { it.knobId == amount.knobId && s.free[it.index] } } ||
                 cooked.any { (trial, s) -> s.amounts.any { it.knobId == amount.knobId && abs(s.notches(it, trial.values[it.index])) > SAME } } ||
                 sheets.any { s -> s.amounts.any { it.knobId == amount.knobId && abs(s.notches(it, it.value)) > SAME } }
             if (!matters) continue
@@ -173,13 +177,9 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
             ?: if (amount.kind == AmountKind.INGREDIENT) KitchenSense.effect(scales[i], amount.name) else 0.0
     }
 
-    /** The knob of [amount] with its limits in the unit of [amount]; without limits if the units cannot be compared. */
-    private fun knobIn(amount: Amount): Knob {
-        val knob = details.knob(amount.knobId) ?: Knob(amount.knobId, amount.name, amount.kind, amount.unit)
-        if (knob.unit == amount.unit) return knob
-        fun convert(limit: Double?) = limit?.let { convert(it, knob.unit, amount) }
-        return knob.copy(unit = amount.unit, min = convert(knob.min), max = convert(knob.max))
-    }
+    /** The knob of [amount], with its limits in the unit of [amount]: another version may measure the same thing in another way. */
+    private fun knobIn(amount: Amount): Knob =
+        Knobs.inUnitOf(amount, details.knob(amount.knobId) ?: Knob(amount.knobId, amount.name, amount.kind, amount.unit), AmountFormatter(pantry))
 
     private fun convert(value: Double, unit: String, to: Amount): Double? {
         if (unit == to.unit) return value

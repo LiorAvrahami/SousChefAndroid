@@ -9,6 +9,7 @@ import com.lioravrahami.souschef.core.recipe.RecipeText
  *
  * On the way back [RecipeText.bracket] finds nearly every amount by itself. The others got their brackets by hand, from a cook
  * who wanted them there ("3[zorks] of salt", "Divide into 4[] balls"): those are recognised by their unit or by the word behind them.
+ * And what the cook has not touched is not looked at anew, see [Untouched].
  */
 internal object PlainText {
     // Written out instead of \d and \s, which mean different things on a phone and on a PC.
@@ -34,9 +35,9 @@ internal object PlainText {
     /** [stored] as the cook reads it. Brackets that could not be found again stay visible, so that no edit can lose an amount. */
     fun of(stored: String): String {
         val amounts = amountsIn(stored)
-        val plain = hide(stored, amounts)
-        val lost = missing(amounts, amountsIn(bracket(plain, stored)))
-        return if (lost.isEmpty()) plain else hide(stored, amounts - lost.toSet())
+        val plain = Plain(stored, amounts).text
+        val lost = missing(amounts, amountsIn(RecipeText.bracket(withOwnAmounts(plain, stored))))
+        return if (lost.isEmpty()) plain else Plain(stored, amounts - lost.toSet()).text
     }
 
     /** [typed] as it is stored. [source] is the stored text the cook started from; untouched it comes back exactly as it was. */
@@ -45,12 +46,16 @@ internal object PlainText {
         return if (source.isNotEmpty() && text == of(source).trim()) source else bracket(text, source)
     }
 
-    private fun bracket(text: String, source: String): String =
-        RecipeText.bracket(ownAmounts(source).fold(text) { t, own -> own.bracketIn(t) })
+    private fun bracket(text: String, source: String): String {
+        val untouched = Untouched(source)
+        return untouched.bracketOthers(withOwnAmounts(untouched.withAmounts(text), source))
+    }
+
+    private fun withOwnAmounts(text: String, source: String): String = ownAmounts(source).fold(text) { t, own -> own.bracketIn(t) }
 
     private fun ownAmounts(source: String): List<OwnAmount> {
         val amounts = amountsIn(source)
-        val plain = hide(source, amounts)
+        val plain = Plain(source, amounts).text
         return missing(amounts, amountsIn(RecipeText.bracket(plain)))
             .mapNotNull { ownAmount(it, source) }
             .groupingBy { it }.eachCount()
@@ -65,27 +70,40 @@ internal object PlainText {
         return OwnAmount(word.groupValues[1].lowercase(), isCount = true)
     }
 
-    private fun hide(stored: String, amounts: List<Amount>): String {
-        val result = StringBuilder(stored)
-        amounts.asReversed().forEach { amount ->
-            val span = checkNotNull(amount.span)
-            val number = stored.substring(span).substringBefore('[').trim()
-            // "3[]eggs" must not melt into one word.
-            val gap = if (stored.getOrNull(span.last + 1)?.isLetterOrDigit() == true) " " else ""
-            result.setRange(span.first, span.last + 1, "$number ${amount.unit}".trim() + gap)
-        }
-        return result.toString()
-    }
-
-    private fun amountsIn(text: String): List<Amount> = RecipeText.amounts(listOf(Step.Text(text)))
+    fun amountsIn(text: String): List<Amount> = RecipeText.amounts(listOf(Step.Text(text)))
 
     /** Those of [wanted] that do not turn up, in the same order, among [found]. */
-    private fun missing(wanted: List<Amount>, found: List<Amount>): List<Amount> {
+    fun missing(wanted: List<Amount>, found: List<Amount>): List<Amount> {
         var next = 0
         return wanted.filter { amount ->
             val at = (next until found.size).firstOrNull { found[it].value == amount.value && found[it].unit == amount.unit }
             if (at != null) next = at + 1
             at == null
+        }
+    }
+
+    /** A stored text whose [amounts] have lost their brackets. */
+    class Plain(stored: String, amounts: List<Amount>) {
+        val text: String
+
+        /** Where the amounts stand in it now. */
+        val places: List<IntRange>
+
+        init {
+            val result = StringBuilder()
+            var done = 0
+            places = amounts.map { amount ->
+                val span = checkNotNull(amount.span)
+                result.append(stored, done, span.first)
+                done = span.last + 1
+                val start = result.length
+                result.append("${stored.substring(span).substringBefore('[').trim()} ${amount.unit}".trim())
+                val place = start until result.length
+                // "3[]eggs" must not melt into one word.
+                if (stored.getOrNull(done)?.isLetterOrDigit() == true) result.append(' ')
+                place
+            }
+            text = result.append(stored, done, stored.length).toString()
         }
     }
 }

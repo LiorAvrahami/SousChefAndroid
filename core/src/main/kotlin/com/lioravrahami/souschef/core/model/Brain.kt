@@ -2,6 +2,8 @@ package com.lioravrahami.souschef.core.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.math.abs
+import kotlin.math.max
 
 /** What an amount measures. Decides how it is displayed, scaled and searched. */
 @Serializable
@@ -18,7 +20,10 @@ data class Knob(
     val id: String,
     val name: String,
     val kind: AmountKind,
-    /** Unit as written in the recipe, which is also the unit of [min] and [max] ("s" for waits). */
+    /**
+     * Unit as written in today's recipe ("s" for waits), and always the unit of [min] and [max]. Limits that cannot be converted
+     * (from cups to shakes) keep their own; they count again when the recipe does. See `Knobs.settle`.
+     */
     val unit: String,
     /** True = experiments may change it; false = it always stays as in the current recipe. */
     val tuning: Boolean = true,
@@ -102,6 +107,8 @@ data class Brain(
     val next: ExperimentPlan? = null,
     /** Fingerprint of the steps Sous Chef has already looked at (ranges, links, what not to touch); null = never. */
     val studied: String? = null,
+    /** Versions the cook has rewritten: the id of the old one to the id of the one that took its place. */
+    val rewritten: Map<String, String> = emptyMap(),
     /** The same for other steps it has seen, the latest first: older ones, and those of the other versions. They are not worth a question of their own. */
     val known: List<String> = emptyList(),
     /** What Sous Chef is not asked about any more, because no answer was of any use. Something new, or the cook, starts afresh. */
@@ -158,7 +165,15 @@ sealed class LabChange {
         val after: List<Double>,
         /** The version that was current before, when that changed too. */
         val previousVersionId: String? = null,
-    ) : LabChange()
+        /** The version had been put away before it became the recipe. */
+        val wasPutAway: Boolean = false,
+        /** When the cook took it back. Runs that were known by then do not bring it back. */
+        val takenBackAt: Long? = null,
+    ) : LabChange() {
+        /** Whether [values] have everything that was changed. Other amounts may have moved on, and numbers in a text are rounded a little. */
+        fun isIn(values: List<Double>): Boolean = values.size == before.size && values.size == after.size &&
+            values.indices.all { before[it] == after[it] || abs(values[it] - after[it]) <= 1e-3 * max(1.0, abs(after[it])) }
+    }
 
     /** A run is ignored or counts less. */
     @Serializable

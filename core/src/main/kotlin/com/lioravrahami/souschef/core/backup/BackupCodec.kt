@@ -69,18 +69,17 @@ object BackupCodec {
 
     /**
      * Works out what importing [text] would add. Understands this app's backups (version 1 and 2), a single
-     * shared recipe (same format) and the original web app's `recipes.json`. Imported recipes are already brought into shape
-     * with `Knobs.sync`; runs that were in progress come in as aborted.
+     * shared recipe (same format) and the original web app's `recipes.json`. What comes in is already in shape
+     * (`Knobs.sync`), also further versions of a recipe that is here; runs that were in progress come in as aborted.
      * @throws IllegalArgumentException with a readable message if the file is not understood.
      */
     fun planImport(text: String, existing: ExistingData, now: Long = System.currentTimeMillis()): ImportPlan {
         val root = parse(text)
-        val plan = when {
+        return when {
             root is JsonObject && (root["format"] as? JsonPrimitive)?.contentOrNull == FORMAT -> native(root, existing)
-            LegacyImport.looksLikeLegacy(root) -> LegacyImport.plan(root as JsonArray, existing.recipes, now)
+            LegacyImport.looksLikeLegacy(root) -> LegacyImport.plan(root as JsonArray, existing.recipes, now).let { inShape(it, it.recipes, it.versions) }
             else -> throw IllegalArgumentException(NOT_A_BACKUP)
         }
-        return inShape(plan)
     }
 
     private fun parse(text: String): JsonElement {
@@ -113,7 +112,7 @@ object BackupCodec {
             .distinctBy { it.id }
             // A session that was going on elsewhere cannot be continued here.
             .map { if (it.status == TrialStatus.IN_PROGRESS) it.copy(status = TrialStatus.ABORTED) else it }
-        return ImportPlan(
+        val plan = ImportPlan(
             recipes = recipes,
             versions = versions,
             trials = trials,
@@ -121,13 +120,17 @@ object BackupCodec {
             ingredients = file.ingredients.filter { it.name !in existing.ingredientNames }.distinctBy { it.name },
             recipesSkipped = file.recipes.map { it.id }.distinct().count { it in knownRecipes },
         )
+        // The amounts of a recipe that is here already are recognised by the versions the file has of it.
+        return inShape(plan, existing.recipes + recipes, file.versions.distinctBy { it.id })
     }
 
-    /** Knobs, current version and so on for recipes from older formats. Versions added to an existing recipe are left alone. */
-    private fun inShape(plan: ImportPlan): ImportPlan {
+    /** Knobs, current version and so on. [recipes] are all that get something new, [versions] everything the file knows of them. */
+    private fun inShape(plan: ImportPlan, recipes: List<Recipe>, versions: List<RecipeVersion>): ImportPlan {
         val pantry = Pantry(plan.ingredients)
-        val synced = plan.recipes.map { recipe -> Knobs.sync(recipe, plan.versions.filter { it.recipeId == recipe.id }, pantry) }
-        val own = synced.flatMap { it.second }.associateBy { it.id }
-        return plan.copy(recipes = synced.map { it.first }, versions = plan.versions.map { own[it.id] ?: it })
+        val byRecipe = versions.groupBy { it.recipeId }
+        val touched = plan.versions.mapTo(HashSet()) { it.recipeId } + plan.recipes.map { it.id }
+        val synced = recipes.filter { it.id in touched }.associate { it.id to Knobs.sync(it, byRecipe[it.id].orEmpty(), pantry) }
+        val shaped = synced.values.flatMap { it.second }.associateBy { it.id }
+        return plan.copy(recipes = plan.recipes.map { synced.getValue(it.id).first }, versions = plan.versions.map { shaped[it.id] ?: it })
     }
 }

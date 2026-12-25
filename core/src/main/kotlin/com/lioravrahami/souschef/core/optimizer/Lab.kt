@@ -14,7 +14,6 @@ import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.recipe.Changes
 import com.lioravrahami.souschef.core.recipe.RecipeText
-import com.lioravrahami.souschef.core.recipe.Safety
 import com.lioravrahami.souschef.core.recipe.capitalized
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.Pantry
@@ -97,37 +96,61 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
         return Insight(known.notebook.runs.size, now, possible, curves.map { (swing, curve) -> curve.copy(importance = swing / most) })
     }
 
+    /** A run that should become the recipe, and the amounts the recipe gets from it. They are not always all of its own, see [CarryOver]. */
+    class Winner(val run: Trial, val values: List<Double>) {
+        val id: String get() = run.id
+    }
+
     /**
-     * The run whose amounts should become the recipe: believed (with the noise of ratings taken into account, not just by its raw
-     * score) to be better than the current recipe, and tried for real. Never one that was known already when the cook set the
-     * amounts by hand or took an improvement back, and never one that was cooked shorter or cooler than is known to be safe: that
-     * is for the cook to decide. Null = keep the recipe.
+     * The run that should become the recipe. It is carried over amount by amount, because what was decided about an amount and what is
+     * safe to eat stand against every rating; and what is left of it has to be believed better than today's recipe, with the
+     * noise of ratings taken into account. Never a run that was known already when the cook had the last word, and never what the cook
+     * has taken back: that only returns by hand. Null = keep the recipe.
      */
-    fun winner(details: RecipeDetails): Trial? {
+    fun winner(details: RecipeDetails): Winner? {
         val current = details.current ?: return null
-        val improvements = details.labNotes.filter { it.change is LabChange.RecipeImproved }
-        val refused = improvements.filter { it.undone }.mapNotNull { note -> details.trial(note.trialId) }
-        val decidedAt = improvements.filter { it.by == DecidedBy.COOK || it.undone }.maxOfOrNull { it.createdAt } ?: Long.MIN_VALUE
         val now = RecipeText.values(current.steps)
+        val decidedAt = lastWordOfTheCook(details)
+        val takenBack = details.labNotes.filter { it.undone }.mapNotNull { it.change as? LabChange.RecipeImproved }
         // Numbers in a text are rounded a little.
         fun same(a: List<Double>, b: List<Double>) = a.size == b.size && a.indices.all { abs(a[it] - b[it]) <= 1e-3 * maxOf(1.0, abs(b[it])) }
 
-        val candidates = details.doneTrials.filter { run ->
-            val version = details.version(run.versionId)
-            version != null && !version.archived && run.extra.trust >= 0.5 && (run.finishedAt ?: run.createdAt) > decidedAt &&
-                !(run.versionId == current.id && same(run.values, now)) &&
-                refused.none { it.versionId == run.versionId && same(it.values, run.values) } &&
-                Safety.floors(version).none { (index, floor) -> run.values.getOrNull(index)?.let { it < floor * (1 - 1e-3) } == true }
-        }
+        val carryOver = CarryOver(details, pantry)
+        val candidates = details.doneTrials
+            .filter { it.extra.trust >= 0.5 && (it.finishedAt ?: it.createdAt) > decidedAt }
+            .mapNotNull { run -> carryOver.from(run)?.let { Winner(run, it) } }
+            .filterNot { it.run.versionId == current.id && same(it.values, now) }
+            .filter { new ->
+                takenBack.filter { it.versionId == new.run.versionId }.none {
+                    // Unless the cook has thought better of it: then today's recipe has it already.
+                    if (it.versionId == current.id) it.isIn(new.values) && !it.isIn(now) else it.previousVersionId != null || it.isIn(new.values)
+                }
+            }
         if (candidates.isEmpty()) return null
         val known = knowledge(details)
-        val sheet = known.notebook.current ?: return null
-        val eligible = candidates.mapNotNull { run -> known.notebook.runs.firstOrNull { it.trial.id == run.id } }
-        val scores = known.worlds.scores(listOf(sheet.position(sheet.now)) + eligible.map { it.at })
+        // A run that teaches nothing about the recipe cannot improve it either.
+        val eligible = candidates.filter { new -> known.notebook.runs.any { it.trial.id == new.id } }
+        val sheets = known.notebook.sheets.associateBy { it.version.id }
+        fun position(versionId: String, values: List<Double>) = sheets.getValue(versionId).position(values)
+        val scores = known.worlds.scores(listOf(position(current.id, now)) + eligible.map { position(it.run.versionId, it.values) })
         val chances = known.worlds.chances
         fun gain(i: Int) = scores.indices.sumOf { chances[it] * (scores[it][i + 1] - scores[it][0]) }
         fun surely(i: Int) = scores.indices.sumOf { if (scores[it][i + 1] > scores[it][0]) chances[it] else 0.0 }
-        return eligible.indices.filter { gain(it) >= WORTH_CHANGING && surely(it) >= SURE_ENOUGH }.maxByOrNull(::gain)?.let { eligible[it].trial }
+        return eligible.indices.filter { gain(it) >= WORTH_CHANGING && surely(it) >= SURE_ENOUGH }.maxByOrNull(::gain)?.let { eligible[it] }
+    }
+
+    /** When the cook last decided by hand what the recipe is: wrote it anew, wrote or chose its amounts, or took an improvement back. */
+    private fun lastWordOfTheCook(details: RecipeDetails): Long {
+        val rewritten = details.current?.takeIf { it.id in details.brain.rewritten.values }?.createdAt
+        val decided = details.labNotes.mapNotNull { note ->
+            val change = note.change as? LabChange.RecipeImproved
+            when {
+                change == null -> null
+                note.undone -> maxOf(note.createdAt, change.takenBackAt ?: note.createdAt)
+                else -> note.createdAt.takeIf { note.by == DecidedBy.COOK }
+            }
+        }
+        return (decided + listOfNotNull(rewritten)).maxOrNull() ?: Long.MIN_VALUE
     }
 
     /**
@@ -154,7 +177,7 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
     private fun state(details: RecipeDetails): String = listOf(
         LAB_VERSION, details.recipe.id, details.recipe.currentVersionId, details.recipe.customAxes,
         details.versions.map { listOf(it.id, it.steps, it.original, it.archived) },
-        details.brain.knobs.map { listOf(it.id, it.unit, it.tuning, it.min, it.max) }, details.brain.links, details.brain.beliefs,
+        details.brain.knobs.map { listOf(it.id, it.unit, it.tuning, it.min, it.max, it.decidedBy) }, details.brain.links, details.brain.beliefs,
         details.doneTrials.map { listOf(it.id, it.versionId, it.values, it.scale, it.overallScore, it.axes, it.extra.readAxes, it.extra.trust) },
     ).toString()
 

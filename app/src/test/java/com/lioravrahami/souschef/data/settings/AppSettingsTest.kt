@@ -42,6 +42,31 @@ class AppSettingsTest {
         assertEquals(ClaudeTaskLink.Found(null, null), AppSettings(context).knownOfClaude())
     }
 
+    /** The first app had other words for the same things. The cook has chosen them once and does not want to do it again. */
+    @Test
+    fun whatWasChosenInTheFirstAppCounts() {
+        fun first(boldness: Float, seconds: Int): Choices {
+            context.getSharedPreferences(AppSettings.PREFS_NAME, Context.MODE_PRIVATE).edit().clear()
+                .putFloat("boldness", boldness).putInt("alarm_max_seconds", seconds).putBoolean("keep_screen_on", false).putString("openrouter_model", "anthropic/claude-sonnet-4.5").commit()
+            return AppSettings(context).now
+        }
+        val careful = first(boldness = 0.02f, seconds = 60)
+        assertEquals(listOf(Boldness.CAREFUL, 1, false, "anthropic/claude-sonnet-4.5"), careful.run { listOf(boldness, alarmMinutes, keepScreenOn, openRouterModel) })
+        assertEquals("the slider was never touched", Boldness.BALANCED, first(0.15f, 300).boldness)
+        assertEquals(Boldness.BOLD to 2, first(0.5f, 90).run { boldness to alarmMinutes })
+        assertEquals("never silent, never endless", listOf(1, 60), listOf(first(0.15f, 10), first(0.15f, 36_000)).map { it.alarmMinutes })
+    }
+
+    @Test
+    fun aNewChoiceReplacesTheOldOne() {
+        context.getSharedPreferences(AppSettings.PREFS_NAME, Context.MODE_PRIVATE).edit().putFloat("boldness", 0.02f).putInt("alarm_max_seconds", 60).commit()
+        AppSettings(context).change { it.copy(boldness = Boldness.BOLD) }
+        val restarted = AppSettings(context).now
+        assertEquals(Boldness.BOLD, restarted.boldness)
+        assertEquals("the others stay as they were", 1, restarted.alarmMinutes)
+        assertEquals("nothing chosen, nothing taken over", "auto:cheap", restarted.openRouterModel)
+    }
+
     @Test
     fun secretsAreNeverWrittenDownInPlainText() {
         val key = "sk-or-v1-0123456789abcdef0123456789abcdef"

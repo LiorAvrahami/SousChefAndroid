@@ -98,18 +98,35 @@ class AppSettings(context: Context) {
         val token = secrets.get(CLAUDE_TOKEN).orEmpty()
         val openRouterKey = secrets.get(OPENROUTER_KEY).orEmpty()
         return Choices(
-            boldness = Boldness.entries.firstOrNull { it.name == prefs.getString(BOLDNESS, null) } ?: defaults.boldness,
+            boldness = Boldness.entries.firstOrNull { it.name == prefs.getString(BOLDNESS, null) } ?: boldnessOfTheFirstApp() ?: defaults.boldness,
             cupMl = prefs.getFloat(CUP_ML, defaults.cupMl.toFloat()).toDouble(),
             keepScreenOn = prefs.getBoolean(KEEP_SCREEN_ON, defaults.keepScreenOn),
             readAloud = prefs.getBoolean(READ_ALOUD, defaults.readAloud),
-            alarmMinutes = prefs.getInt(ALARM_MINUTES, defaults.alarmMinutes),
+            alarmMinutes = prefs.getInt(ALARM_MINUTES, alarmOfTheFirstApp() ?: defaults.alarmMinutes),
             brain = BrainKind.entries.firstOrNull { it.name == prefs.getString(BRAIN, null) }
                 // Whoever already used an OpenRouter key keeps using it.
                 ?: if (openRouterKey.isNotBlank()) BrainKind.OPENROUTER else defaults.brain,
             claude = if (url.isNotBlank() && token.isNotBlank()) ClaudeTaskLink(url, token) else null,
             openRouterKey = openRouterKey,
-            openRouterModel = prefs.getString(OPENROUTER_MODEL, null)?.takeIf { it.isNotBlank() } ?: defaults.openRouterModel,
+            openRouterModel = listOf(OPENROUTER_MODEL, FIRST_APP_MODEL)
+                .firstNotNullOfOrNull { key -> prefs.getString(key, null)?.takeIf { it.isNotBlank() } }
+                ?: defaults.openRouterModel,
         )
+    }
+
+    // What the cook had chosen in the first app counts until they choose something here: then all of it is written down in the new words.
+
+    /** It had a slider from 2 to 50 %, by how much an experiment changes an amount; untouched it stood at 15 %. */
+    private fun boldnessOfTheFirstApp(): Boldness? {
+        if (!prefs.contains(FIRST_APP_BOLDNESS)) return null
+        val change = prefs.getFloat(FIRST_APP_BOLDNESS, 0f)
+        return if (change < 0.1f) Boldness.CAREFUL else if (change > 0.3f) Boldness.BOLD else Boldness.BALANCED
+    }
+
+    /** It counted seconds. An alarm that rings a little longer is better than one that is too short. */
+    private fun alarmOfTheFirstApp(): Int? {
+        if (!prefs.contains(FIRST_APP_ALARM_SECONDS)) return null
+        return ((prefs.getInt(FIRST_APP_ALARM_SECONDS, 0) + 59) / 60).coerceIn(1, 60)
     }
 
     private fun SharedPreferences.Editor.write(c: Choices) = this
@@ -138,6 +155,9 @@ class AppSettings(context: Context) {
         private const val BRAIN = "brain"
         private const val OPENROUTER_MODEL = "openrouter_choice"
         private const val OPENROUTER_KEY = "openrouter_api_key"
+        private const val FIRST_APP_BOLDNESS = "boldness"
+        private const val FIRST_APP_ALARM_SECONDS = "alarm_max_seconds"
+        private const val FIRST_APP_MODEL = "openrouter_model"
         private const val CLAUDE_URL = "claude_fire_url"
         private const val CLAUDE_TOKEN = "claude_fire_token"
     }

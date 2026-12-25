@@ -5,9 +5,9 @@ import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Step
 
 /**
- * Hard limits an experiment may never cross, no matter what the optimizer or the AI thinks:
- * cooking times and temperatures of steps where undercooking is dangerous (poultry, meat, fish, eggs, kidney beans ...)
- * are not reduced below what the cook originally wrote.
+ * Hard limits that no experiment, no rating and no idea of the AI may cross: cooking times and temperatures of steps where
+ * undercooking is dangerous (poultry, meat, fish, eggs, kidney beans ...) are not reduced below what the cook originally wrote.
+ * Only the cook may go lower, by hand.
  *
  * In doubt there is a limit: it only costs the optimizer a little freedom. The exception are eggs, which are in
  * every cake: they only count where they are what is being cooked.
@@ -19,7 +19,7 @@ object Safety {
         val original = version.original?.let(RecipeText::amounts)?.takeIf { it.size == amounts.size }
         return risks(version.steps, amounts).mapValues { (index, _) ->
             val now = amounts[index]
-            // Only the cook can have gone below the original; then the cook's new number is the limit.
+            // Whatever changes a recipe by itself respects this limit. So if the number is below the original, the cook has put it there.
             original?.get(index)?.takeIf { it.unit == now.unit }?.let { minOf(it.value, now.value) } ?: now.value
         }
     }

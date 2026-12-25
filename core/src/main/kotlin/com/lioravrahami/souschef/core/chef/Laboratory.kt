@@ -1,7 +1,6 @@
 package com.lioravrahami.souschef.core.chef
 
 import com.lioravrahami.souschef.core.chef.WeightEstimates.Companion.withWeights
-import com.lioravrahami.souschef.core.model.AmountKind
 import com.lioravrahami.souschef.core.model.Boldness
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.ExperimentPlan
@@ -9,14 +8,14 @@ import com.lioravrahami.souschef.core.model.LabChange
 import com.lioravrahami.souschef.core.model.LabNote
 import com.lioravrahami.souschef.core.model.PlanKind
 import com.lioravrahami.souschef.core.model.RecipeDetails
-import com.lioravrahami.souschef.core.model.Step
+import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.optimizer.Lab
 import com.lioravrahami.souschef.core.optimizer.MainIngredient
 import com.lioravrahami.souschef.core.recipe.Changes
-import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.PastedRecipe
 import com.lioravrahami.souschef.core.recipe.RecipeText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -28,11 +27,15 @@ import kotlinx.serialization.json.JsonObject
 interface LabStore {
     suspend fun details(recipeId: String): RecipeDetails?
 
+    /** Ids of all recipes outside of the trash, the one that was used last first. */
+    suspend fun recipes(): List<String>
+
     /** Ids of the recipes whose [RecipeDetails.needsReading] is true, the most recently cooked first. */
     suspend fun unread(): List<String>
 
     /**
-     * Atomically replaces a recipe's state: reads it fresh, applies [change] and stores the difference.
+     * Atomically replaces a recipe's state: reads it fresh, applies [change], puts the result in order
+     * ([com.lioravrahami.souschef.core.recipe.Knobs.settle]) and stores the difference.
      * Returns the new state, or null when the recipe is gone. [change] must be quick and may run twice.
      */
     suspend fun update(recipeId: String, change: (RecipeDetails) -> RecipeDetails): RecipeDetails?
@@ -88,6 +91,8 @@ class Laboratory(
     private val now: () -> Long = System::currentTimeMillis,
     /** Told about every question that was taken but not answered in all this time. */
     private val onSilence: (Errand) -> Unit = {},
+    /** Hears of what went wrong while an experiment was worked out. Nobody has to do anything about it: cooking goes on without. */
+    private val onTrouble: (Exception) -> Unit = {},
 ) {
     private val errands = ErrandBook(store, lab, now)
 
@@ -114,13 +119,20 @@ class Laboratory(
 
     /**
      * The experiment to cook right now: the prepared plan if it still fits, else a fresh one computed on the
-     * spot (never waits for the AI). Null when the recipe does not exist or has no steps.
+     * spot (never waits for the AI). Null when the recipe does not exist or has no steps. Never throws except for cancellation: when
+     * nothing can be worked out, there is always the recipe as it is.
      */
     suspend fun nextExperiment(recipeId: String): ExperimentPlan? {
         val details = store.details(recipeId) ?: return null
-        if (details.current?.steps.isNullOrEmpty()) return null
-        return prepared(details) ?: plan(recipeId)
+        val current = details.current?.takeIf { it.steps.isNotEmpty() } ?: return null
+        prepared(details)?.let { return it }
+        // Without a plan that fits, a round is missing: the app was closed too early.
+        promoteWinner(recipeId)
+        return plan(recipeId) ?: noExperiment(current)
     }
+
+    private fun noExperiment(recipe: RecipeVersion) =
+        ExperimentPlan(recipe.id, RecipeText.values(recipe.steps), "I could not work out an experiment this time.", PlanKind.NOTHING_TO_TRY, madeAt = now())
 
     /**
      * The next experiment if it is ready and still fits the recipe; never computes one. For screens that watch the recipe. What the cook has
@@ -128,65 +140,82 @@ class Laboratory(
      */
     fun prepared(details: RecipeDetails): ExperimentPlan? {
         val plan = details.brain.next ?: return null
-        val pantry = lab().formatter.pantry
-        return if (plan.kind == PlanKind.REQUESTED) WishRules(details, pantry).today(plan)
-        else plan.takeIf { it.basis == lab().basis(details.withoutIdeasAgainstTheCook(pantry), boldness()) }
+        return if (plan.kind == PlanKind.REQUESTED) WishRules(details, lab().formatter.pantry).today(plan) else plan.takeIf { isUpToDate(details) }
     }
 
-    /** Computes and stores the next experiment, unless the cook has asked for a certain one that was not cooked yet. */
-    private suspend fun plan(recipeId: String): ExperimentPlan? {
+    /** Whether the last round has seen the recipe, its runs and its knobs as they are now: the plan it leaves behind carries their fingerprint. */
+    private fun isUpToDate(details: RecipeDetails): Boolean = details.brain.next?.basis == basisOf(details, boldness())
+
+    private fun basisOf(details: RecipeDetails, daring: Boldness): String =
+        lab().let { it.basis(details.withoutIdeasAgainstTheCook(it.formatter.pantry), daring) }
+
+    /**
+     * Computes and stores the next experiment, unless there is one that fits, or the cook has asked for a certain one that was not cooked
+     * yet. Null when that is not possible.
+     */
+    private suspend fun plan(recipeId: String): ExperimentPlan? = attempt {
         val planner = lab()
         val pantry = planner.formatter.pantry
-        val details = store.update(recipeId) { MainIngredient.hold(it, pantry) } ?: return null
-        if (details.current?.steps.isNullOrEmpty()) return null
-        if (details.brain.next?.kind == PlanKind.REQUESTED) prepared(details)?.let { return it }
+        val details = store.update(recipeId) { MainIngredient.hold(it, pantry) } ?: return@attempt null
+        if (details.current?.steps.isNullOrEmpty()) return@attempt null
         val daring = boldness()
-        // Takes a second or two, so it happens outside of the transaction; a plan for an outdated state is not stored.
-        val plan = planner.plan(details.withoutIdeasAgainstTheCook(pantry), daring).copy(madeAt = now())
+        val basis = basisOf(details, daring)
+        val ready = prepared(details)?.copy(basis = basis)
+        // Takes a second or two, so it happens outside of the transaction; a plan for an outdated state is not stored. A wish is kept as it
+        // was made, not only what is possible of it today.
+        val plan = details.brain.next?.takeIf { ready != null }?.copy(basis = basis)
+            ?: planner.plan(details.withoutIdeasAgainstTheCook(pantry), daring).copy(madeAt = now())
         store.update(recipeId) { fresh ->
-            if (planner.basis(fresh.withoutIdeasAgainstTheCook(pantry), daring) == plan.basis) fresh.withPlan(plan) else fresh
+            if (fresh.brain.next == details.brain.next && basisOf(fresh, daring) == basis) fresh.withPlan(plan) else fresh
         }
-        return plan
+        ready ?: plan
     }
 
     private fun RecipeDetails.withPlan(plan: ExperimentPlan?) = copy(recipe = recipe.copy(brain = brain.copy(next = plan)))
 
     /** Makes the amounts of a better run the recipe. Returns the id of that run. */
-    private suspend fun promoteWinner(recipeId: String): String? {
-        val winner = store.details(recipeId)?.let { lab().winner(it) } ?: return null
-        var done = false
-        store.update(recipeId) { d ->
-            done = false
-            val version = d.version(winner.versionId)
-            if (version == null || d.trial(winner.id)?.values != winner.values) return@update d
-            val before = RecipeText.values(version.steps)
-            if (before.size != winner.values.size) return@update d
-            val after = asWritten(version.steps, winner.values)
-            if (before == after && d.current?.id == version.id) return@update d
-            val improved = version.copy(steps = RecipeText.withValues(version.steps, after), original = version.original ?: version.steps)
-            // However good it was: the cook has decided about one of these amounts since.
-            if (IdeaCheck(d, version, improved, lab().formatter.pantry).againstTheCook() != null) return@update d
-            done = true
-            d.copy(
-                recipe = d.recipe.copy(currentVersionId = version.id),
-                versions = d.versions.map { if (it.id == improved.id) improved else it },
-                labNotes = d.labNotes + LabNote(
-                    recipeId = recipeId,
-                    trialId = winner.id,
-                    createdAt = now(),
-                    by = DecidedBy.APP,
-                    text = improvement(d, winner, after),
-                    change = LabChange.RecipeImproved(version.id, before, after, d.current?.id?.takeIf { it != version.id }),
-                ),
-            )
+    private suspend fun promoteWinner(recipeId: String): String? = attempt {
+        repeat(TRIES) {
+            val details = store.details(recipeId) ?: return@attempt null
+            val winner = lab().winner(details) ?: return@attempt null
+            val daring = boldness()
+            val seen = basisOf(details, daring)
+            var isStillTrue = false
+            store.update(recipeId) { fresh ->
+                // While it was worked out, the cook may have written something else. That stands, and the question is a new one.
+                isStillTrue = basisOf(fresh, daring) == seen
+                if (isStillTrue) fresh.withAmountsOf(winner) else fresh
+            }
+            if (isStillTrue) return@attempt winner.id
         }
-        return winner.id.takeIf { done }
+        null
     }
 
-    /** The timer may have counted 17:12, but a recipe says 17 minutes. */
-    private fun asWritten(steps: List<Step>, values: List<Double>): List<Double> = RecipeText.amounts(steps).map { amount ->
-        val value = values[amount.index]
-        if (amount.kind == AmountKind.TIME && value != amount.value) Knobs.snap(value, amount.unit, amount.kind) else value
+    private fun RecipeDetails.withAmountsOf(winner: Lab.Winner): RecipeDetails {
+        val version = checkNotNull(version(winner.run.versionId))
+        val improved = version.copy(steps = RecipeText.withValues(version.steps, winner.values), original = version.original ?: version.steps)
+        return copy(
+            recipe = recipe.copy(currentVersionId = version.id),
+            versions = versions.map { if (it.id == improved.id) improved else it },
+            labNotes = labNotes + LabNote(
+                recipeId = recipe.id,
+                trialId = winner.id,
+                createdAt = now(),
+                by = DecidedBy.APP,
+                text = improvement(this, winner.run, winner.values),
+                change = LabChange.RecipeImproved(version.id, RecipeText.values(version.steps), winner.values, current?.id?.takeIf { it != version.id }),
+            ),
+        )
+    }
+
+    /** What the optimizer cannot do must not keep anybody from cooking. */
+    private suspend fun <T> attempt(work: suspend () -> T?): T? = try {
+        work()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        onTrouble(e)
+        null
     }
 
     private fun improvement(d: RecipeDetails, winner: Trial, after: List<Double>): String {
@@ -305,6 +334,7 @@ class Laboratory(
      * Returns why it could not ask; null when all went well.
      */
     suspend fun catchUp(afresh: Boolean = false): LlmException? {
+        makeUpForMissedRounds()
         if (messenger() == null) return null
         collectAnswers(alsoLate = true, patience = if (afresh) PATIENCE_MS else GIVE_UP_MS)
         turn.withLock {
@@ -332,11 +362,29 @@ class Laboratory(
         turn.withLock { errands.forget { it.sentAt <= moment } }
     }
 
-    /** Takes back a lab note's change and plans again. */
+    /**
+     * The app may have been closed before the round after a rating was over, updated from the first app, or filled from a backup. Then
+     * the best amounts are not in the recipe yet, and only this brings them there, with or without an AI. One recipe after the
+     * other, so that nobody who has just rated a meal has to wait for all of them.
+     */
+    private suspend fun makeUpForMissedRounds() = store.recipes().forEach { recipeId ->
+        turn.withLock {
+            attempt {
+                val details = store.details(recipeId)
+                if (details != null && !isUpToDate(details)) {
+                    promoteWinner(recipeId)
+                    plan(recipeId)
+                }
+            }
+        }
+    }
+
+    /** Takes back a lab note's change, then looks at the recipe again as it is now. */
     suspend fun undo(recipeId: String, noteId: String) = turn.withLock {
         val note = store.details(recipeId)?.labNotes?.firstOrNull { it.id == noteId && !it.undone }
-        store.update(recipeId) { DecisionRules.undo(it, noteId) }
+        store.update(recipeId) { DecisionRules.undo(it, noteId, now()) }
         (note?.change as? LabChange.WeightLearned)?.let { store.forget(it.ingredient) }
+        promoteWinner(recipeId)
         plan(recipeId)
         Unit
     }
@@ -382,5 +430,8 @@ class Laboratory(
 
         /** So many questions may be open at the same time. */
         const val AT_ONCE = 3
+
+        /** How often the best run is looked for when the recipe changes at the same time. The change brings a round of its own. */
+        private const val TRIES = 3
     }
 }

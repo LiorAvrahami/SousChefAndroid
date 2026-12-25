@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lioravrahami.souschef.core.backup.BackupCodec
+import com.lioravrahami.souschef.core.backup.ImportPlan
 import com.lioravrahami.souschef.core.chef.Errand
 import com.lioravrahami.souschef.core.chef.ErrandPurpose
 import com.lioravrahami.souschef.core.chef.ErrandState
@@ -11,6 +12,9 @@ import com.lioravrahami.souschef.core.chef.WeightEstimate
 import com.lioravrahami.souschef.core.chef.matter
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.LabNote
+import com.lioravrahami.souschef.core.model.RatingAxis
+import com.lioravrahami.souschef.core.model.Recipe
+import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.model.TrialExtra
@@ -18,6 +22,7 @@ import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.model.TrialStatus
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.IngredientFact
+import com.lioravrahami.souschef.core.units.KitchenUnits
 import com.lioravrahami.souschef.data.db.AppDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -106,6 +111,84 @@ class RecipeRepositoryTest {
         repository.deleteForever(recipe.id)
         assertNull(repository.details(recipe.id))
         assertTrue(repository.export().versions.isEmpty())
+    }
+
+    /** Three recipes, the one that was used last first. */
+    private suspend fun aList() {
+        val recipes = listOf("Soup" to 3000L, "Rice" to 2000L, "Bread" to 1000L)
+            .map { (name, used) -> Recipe(id = name, name = name, createdAt = 1, updatedAt = used) }
+        val versions = recipes.map { RecipeVersion(id = "${it.id}-1", recipeId = it.id, name = "Original", steps = steps, createdAt = 1) }
+        repository.add(ImportPlan(recipes, versions, emptyList()))
+    }
+
+    private suspend fun order() = repository.summaries.first().map { it.recipe.id }
+
+    /** The list is ordered by when something was used last. If the app's own work counted, it would be shuffled after every start. */
+    @Test
+    fun onlyWhatTheCookDoesMovesARecipeToTheTop() = runBlocking {
+        aList()
+        assertEquals(listOf("Soup", "Rice", "Bread"), order())
+        repository.update("Bread") { d -> d.copy(recipe = d.recipe.copy(brain = d.brain.copy(studied = "yes", knobs = d.brain.knobs.map { it.copy(tuning = false) }))) }
+        repository.update("Bread") { d -> d.copy(recipe = d.recipe.copy(customAxes = listOf(RatingAxis("crust", "Too pale", "Too dark"))), labNotes = d.labNotes + LabNote(recipeId = "Bread", by = DecidedBy.CHEF, text = "Hello")) }
+        repository.update("Bread") { d -> d.copy(versions = d.versions + d.versions[0].copy(id = "Bread-2", createdAt = 2), recipe = d.recipe.copy(currentVersionId = "Bread-2")) }
+        repository.tidyUp()
+        assertEquals("what the app and Sous Chef work out", listOf("Soup", "Rice", "Bread"), order())
+
+        repository.update("Rice") { it.copy(recipe = it.recipe.copy(notes = "Goes with everything")) }
+        assertEquals("written", "Rice", order().first())
+        val cooking = run("Bread", "Bread-2", 7.0, 10).copy(status = TrialStatus.IN_PROGRESS, overallScore = null, finishedAt = null)
+        Thread.sleep(2)
+        repository.saveTrial(cooking)
+        assertEquals("cooked", "Bread", order().first())
+        repository.saveTrial(run("Soup", "Soup-1", 7.0, 10).copy(status = TrialStatus.ABORTED))
+        assertEquals("given up", "Bread", order().first())
+        Thread.sleep(2)
+        repository.update("Soup") { it.copy(trials = it.trials + run("Soup", "Soup-1", 7.0, 10)) }
+        assertEquals("remembered", "Soup", order().first())
+        Thread.sleep(2)
+        repository.updateTrial(cooking.id) { it.copy(status = TrialStatus.DONE, overallScore = 8.0) }
+        assertEquals("rated", "Bread", order().first())
+        assertEquals("the laboratory begins with it, too", order(), repository.recipes())
+        repository.moveToTrash("Bread")
+        assertEquals(listOf("Soup", "Rice"), repository.recipes())
+    }
+
+    @Test
+    fun whatLiesInTheTrashIsNotBeingCooked() = runBlocking {
+        aList()
+        val soup = run("Soup", "Soup-1", 7.0, 10).copy(status = TrialStatus.IN_PROGRESS, overallScore = null, finishedAt = null)
+        val rice = run("Rice", "Rice-1", 7.0, 11).copy(status = TrialStatus.IN_PROGRESS, overallScore = null, finishedAt = null)
+        repository.saveTrial(soup)
+        repository.saveTrial(rice)
+        repository.moveToTrash("Soup")
+        assertEquals(listOf(rice), repository.openTrials.first())
+        repository.restore("Soup")
+        assertEquals("it goes on when the cook changes their mind", listOf(rice, soup), repository.openTrials.first())
+    }
+
+    /** The page shows the limits next to the amounts of today's recipe, so they have to come along when that is measured in another way. */
+    @Test
+    fun limitsAndNamesFollowTodaysRecipe() = runBlocking {
+        val kitchen = RecipeRepository(db, kitchen = { KitchenUnits(cupMl = 250.0) })
+        val id = kitchen.create("Rice", listOf(Step.Text("Put 1[cups] rice into a bowl"), Step.Text("Add 1.75[cups] water"))).id
+        kitchen.update(id) { d ->
+            d.copy(
+                recipe = d.recipe.copy(brain = d.brain.copy(knobs = d.brain.knobs.map { if (it.id == "water") it.copy(min = 1.5, max = 2.0, decidedBy = DecidedBy.COOK) else it })),
+                versions = d.versions + RecipeVersion("grams", id, "In grams", listOf(Step.Text("Put 1[cups] quinoa into a bowl", knobs = listOf("rice")), Step.Text("Add 420[g] water", knobs = listOf("water"))), createdAt = d.versions[0].createdAt + 1),
+            )
+        }
+        suspend fun knob(name: String) = kitchen.details(id)!!.knob(name)!!
+        assertEquals(listOf("cups", 1.5, 2.0), knob("water").run { listOf(unit, min, max) })
+        kitchen.update(id) { it.copy(recipe = it.recipe.copy(currentVersionId = "grams")) }
+        assertEquals("the cook's cup holds 250 ml", listOf("g", 375.0, 500.0), knob("water").run { listOf(unit, min, max) })
+        assertEquals("quinoa", knob("rice").name)
+    }
+
+    @Test
+    fun todaysRecipeCannotBePutAway() = runBlocking {
+        val id = repository.create("Rice", steps).id
+        repository.update(id) { d -> d.copy(versions = d.versions.map { it.copy(archived = true) }) }
+        assertEquals(false, repository.details(id)!!.current!!.archived)
     }
 
     @Test

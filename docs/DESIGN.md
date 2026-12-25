@@ -16,9 +16,9 @@ what must never change.
 | Recipe | Has one or more *versions*, an owner's *wishes*, and a *brain* (everything the app has worked out about it). |
 | Version | A list of steps. Another order or other ingredients make another version. Its numbers are always the best known ones; `original` keeps what was first written. |
 | Amount | A number in a step: `Add 1.75[cups] of water`. Typing "1.75 cups" is enough, the brackets are added. |
-| Knob | The lasting identity of an amount across versions ("water", "bake_time"). Being tweaked or fixed, with a range. |
+| Knob | The lasting identity of an amount across versions ("water", "bake_time"). Being tweaked or fixed, with a range. Speaks the unit and the name of today's recipe, whatever other versions say. |
 | Run | One cooking, with the amounts really used, a score, taste answers and a comment. Called `Trial` in code. |
-| Lab note | One line in the notebook of a recipe: a decision of Sous Chef or the app, with an undo. |
+| Lab note | One line in the notebook of a recipe: a decision of Sous Chef or the app, with an undo as long as it is still in place. |
 
 ## Reading recipes
 
@@ -37,7 +37,8 @@ numbers in the order of these marks, so a stored text never gains or loses one b
 
 The optimizer does the numbers, Claude does the understanding. After every rated run (`Laboratory`):
 
-1. If the run is believed to be better than the current recipe, its amounts become the recipe (undo in the notebook).
+1. If the run is believed to be better than the current recipe, its amounts become the recipe (undo in the notebook). One by one (`CarryOver`): what is
+   fixed stays, and limits and food safety hold against every rating. What is left of the run is what has to be better.
 2. The optimizer (`Lab`) plans the next experiment, see below.
 3. Claude gets one question: the recipe, all runs, the new comment, the draft of the next experiment. It answers with *decisions* only: how to read
    the comment, what to stop or start tweaking, how far a knob may go, which run to ignore, a structural idea.
@@ -51,6 +52,13 @@ three hours and once more after a day; then the app stops and says so. A new rat
 could read stays unread and goes along with the next question.
 
 Without a connected AI, step 3 is skipped and everything else still works. How Claude is connected: [brain/README.md](../brain/README.md).
+
+The prepared experiment carries a fingerprint of the recipe it was made for. Where that no longer fits, a round is missing: the app was closed too early,
+updated from the first version or filled from a backup. Every start and every restore makes up for it in the background, one recipe after the other. Cooking
+the recipe as it is never waits for any of this, not even when no experiment can be worked out.
+
+Whatever the cook decides by hand is the last word: no run that was known by then changes it again. Taken back means gone from today's recipe, and it only
+returns by hand; where that is no longer possible, no undo is offered (`DecisionRules.undoable`).
 
 ## The optimizer
 
@@ -67,7 +75,7 @@ Every evaluation is a real dinner, so evaluations are treated as infinitely expe
   then, and how good is the meal itself (`Planner`)? The most valuable one wins. It changes at most a few amounts, enough to be tasted but not too far, and never
   below a food-safety limit.
 - **The recipe** changes only when a run that was really cooked is believed to be better, with the noise of ratings taken into account, and never against
-  the cook's word.
+  the cook's word or below a food-safety limit. Only the cook may go lower, by hand.
 
 Measured on 150 simulated kitchens that were not used while building it, with ratings as noisy as real ones: after ten experiments it has found 65 % of the possible
 improvement, and one meal in a hundred was clearly worse than the original recipe. The first version of this app had found 31 %, and every third meal was a bad one.

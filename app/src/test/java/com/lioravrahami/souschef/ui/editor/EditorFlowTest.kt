@@ -132,6 +132,19 @@ class EditorFlowTest {
         assertEquals("only words have changed, so nothing was asked", listOf("Boil 300[ml] water", "Smell the leaves", "Wash the cup"), texts(tea.id))
     }
 
+    /** The first app left it to the cook to put brackets, so its recipes have plain numbers. A corrected letter is saved without a question. */
+    @Test
+    fun aTypoInARecipeOfTheFirstApp() {
+        val cake = runBlocking { app.repository.create("Cake", listOf(Step.Text("Beat 2 eggs with 200[g] flour in a bolw"), Step.Text("Bake 20 minutes at 180[°C]"))) }
+        openEditor(cake.id)
+        waitFor(hasText("Beat 2 eggs with 200 g flour in a bolw"))
+        rule.onNodeWithText("Beat 2 eggs with 200 g flour in a bolw").performTextReplacement("Beat 2 eggs with 200 g flour in a bowl")
+        rule.onNodeWithTag(TestTags.EDITOR_SAVE).performClick()
+        waitForTheEnd()
+        assertEquals(listOf("Beat 2 eggs with 200[g] flour in a bowl", "Bake 20 minutes at 180[°C]"), texts(cake.id))
+        assertEquals("still the same version", 1, runBlocking { app.repository.details(cake.id)!! }.versions.size)
+    }
+
     @Test
     fun anotherIngredientAnotherVersion() {
         val rice = runBlocking { app.repository.create("Rice", listOf(Step.Text("Add 200[g] rice"), Step.Text("Add 400[g] water"))) }

@@ -5,9 +5,12 @@ import com.lioravrahami.souschef.core.model.Brain
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.model.Knob
 import com.lioravrahami.souschef.core.model.Recipe
+import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Step
+import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.IngredientFact
+import com.lioravrahami.souschef.core.units.KitchenUnits
 import com.lioravrahami.souschef.core.units.Pantry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -167,6 +170,64 @@ class KnobsTest {
         assertEquals("g", water.unit)
         assertEquals(360.0, water.min!!, 1e-9)
         assertEquals("nothing changes the second time", recipe to synced, Knobs.sync(recipe, synced, pantry))
+    }
+
+    /** The page of a recipe shows a knob next to the amount of today's recipe. So its limits have to mean what they meant when they were set. */
+    @Test
+    fun knobsSpeakTheLanguageOfTodaysRecipe() {
+        fun rice(current: String, water: Knob = Knob("water", "water", AmountKind.INGREDIENT, "cups", min = 1.5, max = 2.0, decidedBy = DecidedBy.COOK)): RecipeDetails {
+            val versions = listOf(
+                RecipeVersion("cups", "r", "v1", steps("Put 1[cups] rice into a bowl", "Add 1.75[cups] water", "Add 3[shakes] of salt"), createdAt = 1),
+                RecipeVersion("grams", "r", "v2", steps("Put 1[cups] quinoa into a bowl", "Add 420[g] water", "Add 1[tsp] salt", "Add 1[tsp] oil"), createdAt = 2, parentVersionId = "cups"),
+            )
+            val salt = Knob("salt", "salt", AmountKind.INGREDIENT, "shakes", min = 2.0, max = 4.0, decidedBy = DecidedBy.COOK)
+            val (recipe, synced) = Knobs.sync(Recipe("r", "Rice", createdAt = 1, currentVersionId = "cups", brain = Brain(listOf(water, salt))), versions, pantry)
+            return Knobs.settle(RecipeDetails(recipe.copy(currentVersionId = current), synced, emptyList()), AmountFormatter(pantry))
+        }
+        fun RecipeDetails.limits(id: String) = knob(id)!!.let { Triple(it.unit, it.min, it.max) }
+        val cups = rice("cups")
+        assertEquals("rice", cups.knob("rice")!!.name)
+        assertEquals(Triple("cups", 1.5, 2.0), cups.limits("water"))
+        val grams = rice("grams")
+        assertEquals("quinoa", grams.knob("rice")!!.name)
+        assertEquals(Triple("g", 360.0, 480.0), grams.limits("water"))
+        assertEquals("a cup may be bigger", 375.0, Knobs.settle(cups.copy(recipe = cups.recipe.copy(currentVersionId = "grams")), AmountFormatter(pantry, KitchenUnits(250.0))).knob("water")!!.min!!, 1e-9)
+
+        assertEquals("nobody knows how much a shake is, but the cook may go back to shakes", Triple("shakes", 2.0, 4.0), grams.limits("salt"))
+        val teaspoon = RecipeText.amounts(grams.current!!.steps).first { it.knobId == "salt" }
+        assertEquals(listOf("tsp", null, null), Knobs.inUnitOf(teaspoon, grams.knob("salt")!!).run { listOf(unit, min, max) })
+        assertEquals("once is enough", grams, Knobs.settle(grams, AmountFormatter(pantry)))
+        assertEquals("there and back", cups, Knobs.settle(grams.copy(recipe = grams.recipe.copy(currentVersionId = "cups")), AmountFormatter(pantry)).let { it.copy(versions = cups.versions) })
+    }
+
+    @Test
+    fun aVersionThatIsOnlyTriedChangesNoKnob() {
+        val water = Knob("water", "water", AmountKind.INGREDIENT, "cups", min = 1.5, max = 2.0)
+        val before = listOf(Step.Text("Add 1.75[cups] water", knobs = listOf("water")))
+        val (after, knobs) = Knobs.recognise(steps("Add 420[g] of warm water and 1[tsp] oil"), listOf(water), before, pantry)
+        assertEquals(listOf("water", "oil"), ids(after))
+        assertEquals(water, knobs[0])
+        assertEquals("tsp", knobs[1].unit)
+    }
+
+    @Test
+    fun oneShakeTwoShakes() {
+        val limited = listOf(Knob("salt", "salt", AmountKind.INGREDIENT, "shakes", min = 1.0, max = 4.0))
+        val salt = Knobs.assign(steps("Add 1[shake] of salt"), limited).knobs.single()
+        assertEquals(Triple("shake", 1.0, 4.0), Triple(salt.unit, salt.min, salt.max))
+        assertTrue(Knobs.isSameUnit("cup", "Cups") && Knobs.isSameUnit("min", "minutes") && Knobs.isSameUnit("", ""))
+        assertTrue("a typo", Knobs.isSameUnit("shaks", "shakes") && Knobs.isSameUnit("cloves", "gloves"))
+        listOf("" to "s", "g" to "kg", "shakes" to "", "min" to "s", "tsp" to "tbsp", "cans" to "cups", "balls" to "bowls", "bag" to "bar").forEach { (a, b) -> assertTrue("$a $b", !Knobs.isSameUnit(a, b)) }
+    }
+
+    @Test
+    fun todaysRecipeIsInUse() {
+        val versions = listOf(RecipeVersion("a", "r", "v1", steps("Eat"), createdAt = 1, archived = true), RecipeVersion("b", "r", "v2", steps("Eat"), createdAt = 2, archived = true))
+        fun inUse(chosen: String?) = Knobs.sync(Recipe("r", "x", currentVersionId = chosen), versions).second.filter { !it.archived }.map { it.id }
+        assertEquals("the cook's choice", listOf("a"), inUse("a"))
+        assertEquals("in the first app one could put all of them away", listOf("b"), inUse(null))
+        val settled = Knobs.settle(RecipeDetails(Recipe("r", "x", currentVersionId = "a"), versions, emptyList()))
+        assertEquals(listOf(false, true), settled.versions.map { it.archived })
     }
 
     @Test

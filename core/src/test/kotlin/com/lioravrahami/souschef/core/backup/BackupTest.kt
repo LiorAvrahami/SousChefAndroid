@@ -85,6 +85,20 @@ class BackupTest {
         assertEquals(1, recipe.customAxes.size)
     }
 
+    /** First an older backup, then a newer one: what comes in has to know which water is meant. */
+    @Test
+    fun aFurtherVersionOfAKnownRecipeIsRecognised() {
+        fun version(id: String, at: Long, text: String) =
+            """{"id":"$id","recipeId":"r","name":"$id","steps":[{"type":"text","text":"$text","locked":[]}],"parentVersionId":null,"createdAt":$at,"archived":false,"origin":"MANUAL","note":""}"""
+        fun file(vararg versions: String) =
+            """{"format":"souschef-android","formatVersion":1,"exportedAt":1,"recipes":[{"id":"r","name":"Rice","createdAt":1,"updatedAt":1,"deletedAt":null,"customAxes":[],"notes":""}],"versions":[${versions.joinToString(",")}],"trials":[]}"""
+        val first = version("v1", 1, "Add 400[g] water to 200[g] rice")
+        val older = BackupCodec.planImport(file(first), ExistingData())
+        val newer = BackupCodec.planImport(file(first, version("v2", 2, "Add 420[g] lukewarm water and 1[tsp] oil to 200[g] rice")), ExistingData(older.recipes, setOf("v1")))
+        assertEquals("the recipe itself is here already", emptyList<Recipe>(), newer.recipes)
+        assertEquals(listOf("water", "oil", "rice"), RecipeText.amounts(newer.versions.single().steps).map { it.knobId })
+    }
+
     /** The very first web app's file format. */
     @Test
     fun readsTheOriginalWebApp() {

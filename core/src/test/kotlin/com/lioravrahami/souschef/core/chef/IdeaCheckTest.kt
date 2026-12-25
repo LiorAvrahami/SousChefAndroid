@@ -179,7 +179,7 @@ class IdeaCheckTest {
         }
         assertEquals("believed to be better", 13.0, saltAfter(better), 0.0)
         assertEquals("but the cook wants it to stay", 10.0, saltAfter(better.fixed("salt")), 0.0)
-        assertEquals("or not to go that far", 10.0, saltAfter(better.limited("salt", 8.0, 12.0)), 0.0)
+        assertEquals("or not to go that far", 12.0, saltAfter(better.limited("salt", 8.0, 12.0)), 0.0)
     }
 
     // ---------------------------------------------------------------- units

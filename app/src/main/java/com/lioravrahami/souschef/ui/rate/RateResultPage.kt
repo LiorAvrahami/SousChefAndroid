@@ -105,7 +105,7 @@ private fun ImprovementCard(news: Improvement, onUndo: (noteId: String) -> Unit)
         style = MaterialTheme.typography.bodyLarge,
     )
     news.changes.forEach { ChangeRow(it) }
-    BigButton("Undo", { onUndo(news.noteId) }, Modifier.padding(top = 8.dp), role = ButtonRole.QUIET)
+    if (news.canUndo) BigButton("Undo", { onUndo(news.noteId) }, Modifier.padding(top = 8.dp), role = ButtonRole.QUIET)
 }
 
 @Composable
@@ -148,15 +148,17 @@ private fun ChefCard(news: ChefNews, onUndo: (noteId: String) -> Unit) {
             is ChefNews.Answered -> {
                 CardTitle(SousIcons.Sparkle, "Sous Chef")
                 if (news.notes.isEmpty()) Plain("I have read it. Nothing to change for now.")
-                news.notes.sortedBy { it.change != null }.forEach { Note(it, onUndo) }
+                news.notes.sortedBy { it.change != null }.forEach { note ->
+                    Note(note, onUndo.takeIf { note.change != null && !note.undone && note.id !in news.settled })
+                }
             }
         }
     }
 }
 
-/** Something Sous Chef has said or changed. */
+/** Something Sous Chef has said or changed. [onUndo] is null when there is nothing to take back. */
 @Composable
-private fun Note(note: LabNote, onUndo: (noteId: String) -> Unit) {
+private fun Note(note: LabNote, onUndo: ((noteId: String) -> Unit)?) {
     Text(
         note.text.withNamesIsolated(),
         style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
@@ -164,7 +166,7 @@ private fun Note(note: LabNote, onUndo: (noteId: String) -> Unit) {
         color = if (note.undone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(top = 4.dp),
     )
-    if (note.change != null && !note.undone) Quiet("Undo") { onUndo(note.id) }
+    if (onUndo != null) Quiet("Undo") { onUndo(note.id) }
 }
 
 @Composable
