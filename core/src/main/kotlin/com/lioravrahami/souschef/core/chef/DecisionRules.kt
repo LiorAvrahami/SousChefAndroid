@@ -22,8 +22,8 @@ import com.lioravrahami.souschef.core.recipe.Amount
 import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.recipe.Safety
+import com.lioravrahami.souschef.core.recipe.SameOven
 import com.lioravrahami.souschef.core.units.AmountFormatter
-import com.lioravrahami.souschef.core.units.Pantry
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -75,11 +75,11 @@ object DecisionRules {
         decisions: Decisions,
         readTrialIds: Set<String>,
         now: Long,
-        pantry: Pantry = Pantry(),
+        measures: AmountFormatter = AmountFormatter(),
         studied: String = details.stepsFingerprint(),
         seen: List<String> = emptyList(),
     ): Applied {
-        val work = Work(details, now, noteTrialId = details.doneTrials.lastOrNull { it.id in readTrialIds }?.id, pantry)
+        val work = Work(details, now, noteTrialId = details.doneTrials.lastOrNull { it.id in readTrialIds }?.id, measures)
         decisions.newAxes.forEach(work::newAxis)
         decisions.runs.forEach(work::reading)
         work.markRead(readTrialIds)
@@ -111,7 +111,7 @@ object DecisionRules {
             (w.gramsPerPiece == null || w.gramsPerPiece in 0.05..5000.0)
 
     /** The state while decisions are applied one after the other. */
-    private class Work(var details: RecipeDetails, val now: Long, val noteTrialId: String?, val pantry: Pantry) {
+    private class Work(var details: RecipeDetails, val now: Long, val noteTrialId: String?, val measures: AmountFormatter) {
         val rejected = mutableListOf<String>()
 
         /** What was not done although the message may say so, in sentences for the cook. */
@@ -227,7 +227,7 @@ object DecisionRules {
             val knob = details.knob(l.knobId) ?: return@forEach refuse("unknown knob ${l.knobId}")
             if (knob.decidedBy == DecidedBy.COOK) return@forEach refuseTheCooks(knob)
             val amount = amounts[knob.id] ?: return@forEach refuse("${knob.id} is not in the current recipe")
-            val old = Knobs.range(knob.measuredLike(amount, pantry), amount.value)
+            val old = Knobs.range(knob.measuredLike(amount, measures), amount.value)
             val range = checkedRange(amount, max(l.min, old.start), min(l.max, old.endInclusive)) ?: return@forEach refuse("impossible limit for ${knob.id}")
             val new = knob.within(range, amount).copy(decidedBy = DecidedBy.CHEF, reason = review.why.trim())
             if (!sameRange(new, knob, amount)) store(knob, new, amount, review.why)
@@ -243,7 +243,9 @@ object DecisionRules {
             if (range == null || amount == null) this else copy(unit = amount.unit, min = range.start, max = range.endInclusive)
 
         private fun store(old: Knob, new: Knob, amount: Amount?, why: String) {
-            brain { b -> b.copy(knobs = b.knobs.map { if (it.id == old.id) new else it }) }
+            // One oven, though it may stand in two places of the text. What the cook has decided about the other one stays.
+            val places = SameOven.places(details, old.id).filter { details.knob(it)?.decidedBy != DecidedBy.COOK }
+            brain { b -> b.copy(knobs = SameOven.decided(b.knobs, new, places)) }
             val name = old.name.ifBlank { old.id }
             val text = when {
                 old.tuning && !new.tuning -> "No more changes to: $name."
@@ -257,8 +259,8 @@ object DecisionRules {
 
         private fun sameRange(a: Knob, b: Knob, amount: Amount?): Boolean {
             if (amount == null) return a.min == b.min && a.max == b.max
-            val x = Knobs.range(a.measuredLike(amount, pantry), amount.value)
-            val y = Knobs.range(b.measuredLike(amount, pantry), amount.value)
+            val x = Knobs.range(a.measuredLike(amount, measures), amount.value)
+            val y = Knobs.range(b.measuredLike(amount, measures), amount.value)
             val tolerance = max(Knobs.resolution(amount.value, amount.unit, amount.kind) / 2, abs(amount.value) * 0.02)
             return abs(x.start - y.start) <= tolerance && abs(x.endInclusive - y.endInclusive) <= tolerance
         }
@@ -317,7 +319,7 @@ object DecisionRules {
             val base = details.version(idea.basedOnVersionId)?.takeIf { !it.archived || it.id == details.current?.id }
                 ?: return leaveOut("unknown version ${idea.basedOnVersionId}", "it was about steps you no longer use.")
             if (details.activeVersions.size >= MAX_ACTIVE_VERSIONS) return leaveOut("enough versions to try already", "there are enough versions to try already.")
-            val assigned = Knobs.assign(idea.steps, details.brain.knobs, base.steps, pantry)
+            val assigned = Knobs.assign(idea.steps, details.brain.knobs, base.steps, measures.pantry)
             details.versions.firstOrNull { sameSteps(it.steps, assigned.steps) }?.let {
                 return leaveOut("the idea is an existing version", if (it.archived) "you have put the same one away before." else "it is one you have already.")
             }
@@ -331,7 +333,7 @@ object DecisionRules {
                 note = idea.why.trim(),
             )
             if (isTakenBack(idea.name)) return leaveOut("the cook took “${idea.name}” back", "you have taken it back before.")
-            IdeaCheck(details, base, version, pantry).objection()?.let { return leaveOut("not allowed: $it", it) }
+            IdeaCheck(details, base, version, measures).objection()?.let { return leaveOut("not allowed: $it", it) }
             details = details.copy(versions = details.versions + version)
             ownIdeas += version.steps.fingerprint()
             // What is known about the amounts of today's recipe stays in its own words and units.
@@ -360,7 +362,7 @@ object DecisionRules {
 
         fun nextTry(wish: NextTry) {
             val recipe = details.current ?: return reject("nothing to cook")
-            val rules = WishRules(details, pantry)
+            val rules = WishRules(details, measures)
             val refusedBefore = rejected.size
             val amounts = this.amounts
             val unknown = wish.values.keys.filter { it !in amounts }
@@ -452,9 +454,9 @@ object DecisionRules {
                 recipe = details.recipe.copy(
                     brain = details.brain.copy(
                         // From now on it is the cook's own decision.
-                        knobs = details.brain.knobs.map {
-                            if (it.id == change.before.id) change.before.copy(name = it.name, decidedBy = DecidedBy.COOK, reason = "") else it
-                        },
+                        knobs = SameOven.decided(
+                            details.brain.knobs, change.before.copy(decidedBy = DecidedBy.COOK, reason = ""), SameOven.places(details, change.before.id),
+                        ),
                     ),
                 ),
             )
@@ -495,8 +497,6 @@ object DecisionRules {
         val refused = labNotes.filter { it.undone }.mapNotNullTo(HashSet()) { (it.change as? LabChange.VersionAdded)?.versionId }
         fun before(versionId: String) =
             switches.lastOrNull { it.versionId == versionId }?.previousVersionId ?: version(versionId)?.parentVersionId
-        fun asRewritten(version: RecipeVersion) =
-            generateSequence(version) { old -> brain.rewritten[old.id]?.takeIf { old.archived }?.let(::version) }.take(versions.size).last()
         return generateSequence(before(id), ::before).takeWhile { it != id }.take(versions.size)
             .mapNotNull(::version).map(::asRewritten)
             .firstOrNull { it.id != id && !(it.archived && it.id in refused) }

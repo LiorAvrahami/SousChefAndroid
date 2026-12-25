@@ -140,14 +140,14 @@ class Laboratory(
      */
     fun prepared(details: RecipeDetails): ExperimentPlan? {
         val plan = details.brain.next ?: return null
-        return if (plan.kind == PlanKind.REQUESTED) WishRules(details, lab().formatter.pantry).today(plan) else plan.takeIf { isUpToDate(details) }
+        return if (plan.kind == PlanKind.REQUESTED) WishRules(details, lab().formatter).today(plan) else plan.takeIf { isUpToDate(details) }
     }
 
     /** Whether the last round has seen the recipe, its runs and its knobs as they are now: the plan it leaves behind carries their fingerprint. */
     private fun isUpToDate(details: RecipeDetails): Boolean = details.brain.next?.basis == basisOf(details, boldness())
 
     private fun basisOf(details: RecipeDetails, daring: Boldness): String =
-        lab().let { it.basis(details.withoutIdeasAgainstTheCook(it.formatter.pantry), daring) }
+        lab().let { it.basis(details.withoutIdeasAgainstTheCook(it.formatter), daring) }
 
     /**
      * Computes and stores the next experiment, unless there is one that fits, or the cook has asked for a certain one that was not cooked
@@ -164,7 +164,7 @@ class Laboratory(
         // Takes a second or two, so it happens outside of the transaction; a plan for an outdated state is not stored. A wish is kept as it
         // was made, not only what is possible of it today.
         val plan = details.brain.next?.takeIf { ready != null }?.copy(basis = basis)
-            ?: planner.plan(details.withoutIdeasAgainstTheCook(pantry), daring).copy(madeAt = now())
+            ?: planner.plan(details.withoutIdeasAgainstTheCook(planner.formatter), daring).copy(madeAt = now())
         store.update(recipeId) { fresh ->
             if (fresh.brain.next == details.brain.next && basisOf(fresh, daring) == basis) fresh.withPlan(plan) else fresh
         }
@@ -274,7 +274,7 @@ class Laboratory(
             // An opinion about an experiment that is no longer planned would only confuse; its limits are good advice all the same.
             val timely = decisions.copy(planReview = decisions.planReview.filter { it.limits.isNotEmpty() || d.brain.next.isSameAs(errand.draft) })
             val read = errand.matter?.let(d::unchangedSince) ?: errand.trialIds.toSet()
-            val applied = DecisionRules.apply(start, timely, read, now(), formatter.pantry, errand.matter?.steps ?: d.stepsFingerprint(), errand.seen)
+            val applied = DecisionRules.apply(start, timely, read, now(), formatter, errand.matter?.steps ?: d.stepsFingerprint(), errand.seen)
             weights = WeightEstimates(d, formatter).useful(applied.weights)
             applied.details.withWeights(weights, errand.trialIds.lastOrNull(), now() + applied.details.labNotes.size - d.labNotes.size)
         }

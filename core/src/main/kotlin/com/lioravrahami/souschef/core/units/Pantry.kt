@@ -14,7 +14,7 @@ data class IngredientFact(
     val gramsPerMl: Double? = null,
     /** Weight of one piece without shell/peel ("egg" 50 g); null if it does not come in pieces. */
     val gramsPerPiece: Double? = null,
-    /** False = a typical value from the built-in table or an AI estimate; true = entered by the cook. */
+    /** False = a typical value from the built-in table or an AI estimate; true = the word of the cook, who may also want no weight at all. */
     val measured: Boolean = false,
 )
 
@@ -27,6 +27,8 @@ data class IngredientFact(
  */
 class Pantry(extra: List<IngredientFact> = emptyList()) {
     private val names by lazy { if (extra.isEmpty()) builtInNames else builtInNames.with(extra) }
+
+    private val leftOpen = extra.filter { it.measured && it.gramsPerMl == null && it.gramsPerPiece == null }.mapTo(HashSet()) { it.name }
 
     /** Screens ask for the same few names again and again. */
     private val cache = ConcurrentHashMap<String, Optional<IngredientFact>>()
@@ -41,6 +43,9 @@ class Pantry(extra: List<IngredientFact> = emptyList()) {
         if (cache.size >= CACHE_SIZE) cache.clear()
         return cache.getOrPut(ingredient) { Optional.ofNullable(names.find(ingredient)) }.orElse(null)
     }
+
+    /** Whether the cook has taken back an estimate of [ingredient], so that nobody estimates it again. */
+    fun isLeftOpen(ingredient: String): Boolean = ingredient.trim().lowercase() in leftOpen
 
     companion object {
         private const val CACHE_SIZE = 1000

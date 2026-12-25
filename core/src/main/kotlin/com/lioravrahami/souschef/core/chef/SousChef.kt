@@ -425,7 +425,7 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
         val values = amounts.associateBy { it.knobId }
         details.brain.knobs.filter { it.id in values }.forEach { knob ->
             val amount = values.getValue(knob.id)
-            val range = Knobs.range(knob.measuredLike(amount, formatter.pantry), amount.value)
+            val range = Knobs.range(knob.measuredLike(amount, formatter), amount.value)
             val status = when {
                 !knob.tuning && knob.decidedBy == DecidedBy.COOK -> "fixed by the cook"
                 !knob.tuning -> "fixed" + knob.reason.oneLine(REMARK).let { if (it.isEmpty()) "" else ": $it" }
@@ -562,7 +562,7 @@ private class QuestionWriter(private val details: RecipeDetails, private val for
     }
 
     private fun StringBuilder.wish(plan: ExperimentPlan) {
-        val today = WishRules(details, formatter.pantry).today(plan) ?: return
+        val today = WishRules(details, formatter).today(plan) ?: return
         appendLine("THE COOK'S WISH FOR THE NEXT COOKING, not cooked yet")
         changes.between(current?.steps.orEmpty(), null, today.values).forEach { appendLine("${it.amount.knobId}: ${it.fromText} → ${it.toText}") }
         appendLine()

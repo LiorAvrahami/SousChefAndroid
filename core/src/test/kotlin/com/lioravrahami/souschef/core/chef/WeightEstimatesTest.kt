@@ -45,9 +45,10 @@ class WeightEstimatesTest {
 
     @Test
     fun anEstimateIsToldAndCanBeTakenBack() = runTest {
-        val store = MapStore(stew)
+        val eggs = Kitchen.recipe("eggs", Step.Text("Fry 2[] eggs and sprinkle them with 1[tsp] dukkah")).cooked("run2", 7.0, "fine")
+        val store = MapStore(stew, eggs)
         // The way the app does it: what is stored counts for all recipes.
-        fun formatter() = AmountFormatter(Pantry(store.weights.map { IngredientFact(it.ingredient, it.gramsPerCup?.div(236.6), it.gramsPerPiece) }))
+        fun formatter() = AmountFormatter(store.pantry)
         val chef = Chef(json("""{"weights":[{"ingredient":"flour","grams_per_cup":500,"grams_per_piece":0},{"ingredient":"dukkah","grams_per_cup":90,"grams_per_piece":0}]}"""))
         val lab = Laboratory(store, { Lab(formatter().pantry, formatter()) }, { chef }, { Boldness.BALANCED }, { Kitchen.START + 100 * Kitchen.DAY })
         lab.afterRun("stew")
@@ -64,6 +65,11 @@ class WeightEstimatesTest {
         lab.thinkAgain("stew")
         lab.collectAnswers()
         assertTrue("it does not come back", store.weights.isEmpty())
+        lab.afterRun("eggs")
+        lab.collectAnswers()
+        assertTrue("not through another recipe either", store.weights.isEmpty())
+        assertEquals("and there is no word about it", emptyList<String>(), store.all["eggs"]!!.labNotes.map { it.text })
+        assertFalse("nobody asks for it", "weight unknown" in SousChef.question(eggs, Occasion.AFTER_RUN, null, null, formatter()).user)
     }
 
     @Test

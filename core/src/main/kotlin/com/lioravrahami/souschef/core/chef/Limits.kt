@@ -5,7 +5,6 @@ import com.lioravrahami.souschef.core.model.Knob
 import com.lioravrahami.souschef.core.recipe.Amount
 import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.units.AmountFormatter
-import com.lioravrahami.souschef.core.units.Pantry
 
 /*
  * What the cook has decided about an amount, in whatever unit it is measured. The limits of a knob always go with its unit; the versions
@@ -19,8 +18,8 @@ internal val Knob.isFixedByCook: Boolean get() = decidedBy == DecidedBy.COOK && 
 internal val Knob.isLimitedByCook: Boolean get() = decidedBy == DecidedBy.COOK && tuning && (min != null || max != null)
 
 /** This knob with its limits in the unit of [amount]; without limits when the units cannot be compared. */
-fun Knob.measuredLike(amount: Amount, pantry: Pantry): Knob = Knobs.inUnitOf(amount, this, AmountFormatter(pantry))
+fun Knob.measuredLike(amount: Amount, measures: AmountFormatter): Knob = Knobs.inUnitOf(amount, this, measures)
 
 /** So many [from] of an ingredient in the unit [to]; null when nobody can tell, as with cloves and grams. */
-internal fun convert(value: Double, from: String, to: String, ingredient: String, pantry: Pantry): Double? =
-    Knobs.convert(value, from, to, ingredient, AmountFormatter(pantry))
+internal fun convert(value: Double, from: String, to: String, ingredient: String, measures: AmountFormatter): Double? =
+    Knobs.convert(value, from, to, ingredient, measures)

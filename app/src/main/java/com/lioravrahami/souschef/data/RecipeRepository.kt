@@ -154,17 +154,20 @@ class RecipeRepository(
     }
 
     override suspend fun remember(weights: List<WeightEstimate>) = db.withTransaction {
-        // What the cook has weighed is never replaced by an estimate.
-        val own = dao.ingredients().filter { it.measured }.mapTo(HashSet()) { it.name }
+        val known = dao.ingredients().associateBy { it.name }
         dao.putIngredients(
             weights.map { w ->
-                IngredientFact(w.ingredient.trim().lowercase(), w.gramsPerCup?.div(CHART_CUP_ML), w.gramsPerPiece)
-            }.filter { it.name.isNotEmpty() && it.name !in own }.map { it.toRow() },
+                val name = w.ingredient.trim().lowercase()
+                // One recipe takes a cup of it and another one a piece: what is known of the one stays when the other is learned.
+                IngredientFact(name, w.gramsPerCup?.div(CHART_CUP_ML) ?: known[name]?.gramsPerMl, w.gramsPerPiece ?: known[name]?.gramsPerPiece)
+                // What the cook has weighed, or does not want to hear again, is never replaced by an estimate.
+            }.filter { it.name.isNotEmpty() && known[it.name]?.measured != true }.map { it.toRow() },
         )
     }
 
+    /** A weight without numbers, as if the cook had said so: it stays unknown in all recipes, whichever Sous Chef is asked about next. */
     override suspend fun forget(ingredient: String) = db.withTransaction {
-        if (dao.ingredients().any { it.name == ingredient && !it.measured }) dao.deleteIngredient(ingredient)
+        if (dao.ingredients().any { it.name == ingredient && !it.measured }) dao.putIngredients(listOf(IngredientFact(ingredient, measured = true).toRow()))
     }
 
     override suspend fun errands(): List<Errand> = dao.errands().map { it.toModel() }

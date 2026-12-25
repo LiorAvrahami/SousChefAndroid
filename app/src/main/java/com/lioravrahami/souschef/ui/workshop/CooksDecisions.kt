@@ -16,23 +16,9 @@ import com.lioravrahami.souschef.core.recipe.SameOven
 
 /** Experiments may ([on]) or may not change an amount; [name] is how the cook knows it. */
 internal fun RecipeDetails.allowTweaks(knobId: String, on: Boolean, name: String, now: Long): RecipeDetails {
-    val all = sameOven(knobId)
-    if (all.isEmpty() || all.all { it.tuning } == on) return this
-    val changed = withKnob(all[0], all[0].byCook().copy(tuning = on), "$name: ${if (on) "may change again" else "stays as it is"}.", now)
-    // One place that is fixed holds the whole oven, so this matters only when it is set free.
-    return if (on) changed.with(all.drop(1).filter { !it.tuning }.map { it.byCook().copy(tuning = true) }) else changed
+    val old = knob(knobId)?.takeIf { SameOven.places(this, knobId).any { place -> knob(place)?.tuning != on } } ?: return this
+    return withKnob(old, old.byCook().copy(tuning = on), "$name: ${if (on) "may change again" else "stays as it is"}.", now)
 }
-
-/** The knob, and with an oven those of all the places in the text where it stands. */
-private fun RecipeDetails.sameOven(knobId: String): List<Knob> {
-    val amounts = RecipeText.amounts(current?.steps.orEmpty())
-    val leaders = SameOven.leaders(amounts)
-    val leader = amounts.firstOrNull { it.knobId == knobId }?.let { leaders[it.index] }
-    return (listOf(knobId) + amounts.filter { leaders[it.index] == leader }.map { it.knobId }).distinct().mapNotNull(::knob)
-}
-
-private fun RecipeDetails.with(new: List<Knob>) =
-    copy(recipe = recipe.copy(brain = brain.copy(knobs = brain.knobs.map { old -> new.firstOrNull { it.id == old.id } ?: old })))
 
 /**
  * Sets how far experiments may go with an amount; two nulls mean "as far as usual". [unit] is the one the cook has seen next to the
@@ -56,15 +42,15 @@ private fun RecipeDetails.unitToday(knobId: String): String? =
 
 /** The cook no longer minds: from now on Sous Chef may decide about this amount again. */
 internal fun RecipeDetails.leaveToChef(knobId: String, name: String, now: Long): RecipeDetails {
-    val mine = sameOven(knobId).filter { it.decidedBy == DecidedBy.COOK }.ifEmpty { return this }
-    return withKnob(mine[0], mine[0].copy(decidedBy = DecidedBy.APP), "$name: Sous Chef may decide.", now)
-        .with(mine.drop(1).map { it.copy(decidedBy = DecidedBy.APP) })
+    val old = knob(knobId)?.takeIf { it.decidedBy == DecidedBy.COOK } ?: return this
+    return withKnob(old, old.copy(decidedBy = DecidedBy.APP), "$name: Sous Chef may decide.", now)
 }
 
 private fun Knob.byCook() = copy(decidedBy = DecidedBy.COOK, reason = "")
 
+/** An oven that stands in two places of the text is one oven, so a decision counts for both. */
 private fun RecipeDetails.withKnob(old: Knob, new: Knob, text: String, now: Long) = copy(
-    recipe = recipe.copy(brain = brain.copy(knobs = brain.knobs.map { if (it.id == old.id) new else it })),
+    recipe = recipe.copy(brain = brain.copy(knobs = SameOven.decided(brain.knobs, new, SameOven.places(this, old.id)))),
     labNotes = labNotes + LabNote(recipeId = recipe.id, createdAt = now, by = DecidedBy.COOK, text = text, change = LabChange.KnobChanged(old, new)),
 )
 

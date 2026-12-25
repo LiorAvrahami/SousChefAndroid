@@ -8,14 +8,14 @@ import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.recipe.Safety
 import com.lioravrahami.souschef.core.recipe.SameOven
-import com.lioravrahami.souschef.core.units.Pantry
+import com.lioravrahami.souschef.core.units.AmountFormatter
 
 /**
  * "Next time try exactly this." The wish is the cook's own, but it comes through the words of an AI, and weeks may pass until it is
  * cooked. So only the wished amounts are remembered; everything else is taken from the recipe on that day, and what the cook has
  * decided by then holds.
  */
-internal class WishRules(private val details: RecipeDetails, private val pantry: Pantry) {
+internal class WishRules(private val details: RecipeDetails, private val measures: AmountFormatter) {
     private val recipe = details.current
     private val amounts = RecipeText.amounts(recipe?.steps.orEmpty())
     private val leaders = SameOven.leaders(amounts)
@@ -23,7 +23,7 @@ internal class WishRules(private val details: RecipeDetails, private val pantry:
 
     /** Everywhere [amount] stands in the steps: the oven is preheated and used, but it is one oven. */
     private fun placesOf(amount: Amount): List<Amount> = amounts.filter { leaders[it.index] == leaders[amount.index] }
-    private fun knobsOf(amount: Amount): List<Knob> = placesOf(amount).mapNotNull { details.knob(it.knobId)?.measuredLike(it, pantry) }
+    private fun knobsOf(amount: Amount): List<Knob> = placesOf(amount).mapNotNull { details.knob(it.knobId)?.measuredLike(it, measures) }
     private fun floorOf(amount: Amount): Double? = placesOf(amount).mapNotNull { floors[it.index] }.maxOrNull()
 
     /** What the [values] by knob ask of [amount]. For an oven it is enough to name one of its places. */
@@ -34,7 +34,7 @@ internal class WishRules(private val details: RecipeDetails, private val pantry:
     fun today(plan: ExperimentPlan): ExperimentPlan? {
         if (recipe == null || details.trials.any { it.mode.isExperiment && it.createdAt > plan.madeAt }) return null
         val wished = plan.wish.associate { wish ->
-            wish.knobId to amounts.firstOrNull { it.knobId == wish.knobId }?.let { convert(wish.value, wish.unit, it.unit, it.name, pantry) }
+            wish.knobId to amounts.firstOrNull { it.knobId == wish.knobId }?.let { convert(wish.value, wish.unit, it.unit, it.name, measures) }
         }
         val values = amounts.map { amount -> wished[amount.knobId]?.let { possible(amount, it) } ?: amount.value }
         if (values == amounts.map { it.value }) return null

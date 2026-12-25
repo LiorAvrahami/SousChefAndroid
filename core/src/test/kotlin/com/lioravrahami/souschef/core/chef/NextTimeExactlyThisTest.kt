@@ -15,6 +15,9 @@ import com.lioravrahami.souschef.core.optimizer.Lab
 import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.recipe.Safety
+import com.lioravrahami.souschef.core.units.AmountFormatter
+import com.lioravrahami.souschef.core.units.KitchenUnits
+import com.lioravrahami.souschef.core.units.Pantry
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
@@ -192,5 +195,16 @@ class NextTimeExactlyThisTest {
         assertTrue("Repeat the wish" in question.substringAfter("YOUR TASK NOW"))
         lab.collectAnswers()
         assertEquals(PlanKind.EXPERIMENT, lab.nextExperiment("bread")!!.kind)
+    }
+
+    /** A cup is what the cook has chosen in the settings. Written down in grams, the wish is still the same amount of water. */
+    @Test
+    fun aWishInCupsIsMeantInTheCupOfTheCook() = runTest {
+        val metric = AmountFormatter(Pantry(), KitchenUnits(cupMl = 250.0))
+        val rice = Kitchen.recipe("rice", Step.Text("Mix 2[cups] water with 200[g] rice")).cooked("run1", 7.0, "next time 2.5 cups of water", mode = TrialMode.BEST)
+        val wished = DecisionRules.apply(rice, Decisions(nextTry = listOf(NextTry(mapOf("water" to 2.5), "You asked for it."))), setOf("run1"), Kitchen.START + 100 * Kitchen.DAY, metric).details
+        val inGrams = wished.copy(versions = wished.versions.map { v -> v.copy(steps = v.steps.map { (it as Step.Text).copy(text = it.text.replace("2[cups] water", "500[g] water")) }) })
+        val lab = Laboratory(MapStore(inGrams), { Lab(metric.pantry, metric) }, { null }, { Boldness.BALANCED }, { Kitchen.START + 101 * Kitchen.DAY })
+        assertEquals(625.0, lab.nextExperiment("rice")!!.values[0], 1e-6)
     }
 }

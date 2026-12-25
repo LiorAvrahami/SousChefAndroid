@@ -5,10 +5,11 @@ import com.lioravrahami.souschef.core.model.Knob
 import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.VersionOrigin
+import com.lioravrahami.souschef.core.optimizer.Batches
 import com.lioravrahami.souschef.core.recipe.Amount
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.recipe.Safety
-import com.lioravrahami.souschef.core.units.Pantry
+import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.Units
 import kotlin.math.abs
 import kotlin.math.max
@@ -18,7 +19,7 @@ import kotlin.math.max
  * old steps stood for has to be found again in the new ones, in whatever unit: what the cook has fixed or limited, and what makes the
  * food safe. In doubt the idea is left out, which costs an idea and nothing else.
  */
-internal class IdeaCheck(private val details: RecipeDetails, private val base: RecipeVersion, private val idea: RecipeVersion, private val pantry: Pantry) {
+internal class IdeaCheck(private val details: RecipeDetails, private val base: RecipeVersion, private val idea: RecipeVersion, private val measures: AmountFormatter) {
     private val before = base.byKnob()
     private val after = idea.byKnob()
     private val today = details.current?.byKnob().orEmpty()
@@ -42,13 +43,13 @@ internal class IdeaCheck(private val details: RecipeDetails, private val base: R
 
     private fun isAsBefore(old: Amount): Boolean {
         val new = after[old.knobId] ?: return old.knobId !in before
-        val value = convert(new.value, new.unit, old.unit, old.name, pantry) ?: return false
+        val value = convert(new.value, new.unit, old.unit, old.name, measures) ?: return false
         return abs(value - old.value) <= TINY * max(1.0, abs(old.value))
     }
 
     private fun isWithinLimits(knob: Knob): Boolean {
         val new = after[knob.id] ?: return knob.id !in before
-        val value = convert(new.value, new.unit, knob.unit, new.name, pantry) ?: return false
+        val value = convert(new.value, new.unit, knob.unit, new.name, measures) ?: return false
         return value >= (knob.min ?: value) - TINY && value <= (knob.max ?: value) + TINY
     }
 
@@ -58,7 +59,7 @@ internal class IdeaCheck(private val details: RecipeDetails, private val base: R
     }
 
     private fun isSameThing(a: String, b: String): Boolean =
-        a.isNotBlank() && (a.equals(b, ignoreCase = true) || pantry.find(a)?.let { it.name == pantry.find(b)?.name } == true)
+        a.isNotBlank() && (a.equals(b, ignoreCase = true) || measures.pantry.find(a)?.let { it.name == measures.pantry.find(b)?.name } == true)
 
     // ---------------------------------------------------------------- food safety
 
@@ -66,7 +67,7 @@ internal class IdeaCheck(private val details: RecipeDetails, private val base: R
         val old = base.floorsByKnob()
         val new = idea.floorsByKnob()
         val isKept = old.all { (id, floor) ->
-            val value = after[id]?.let { convert(it.value, it.unit, before.getValue(id).unit, it.name, pantry) }
+            val value = after[id]?.let { convert(it.value, it.unit, before.getValue(id).unit, it.name, measures) }
             // A number that no longer counts as dangerous would leave later experiments free to cook it shorter.
             value != null && value >= floor - TINY && id in new
         }
@@ -103,11 +104,15 @@ internal class IdeaCheck(private val details: RecipeDetails, private val base: R
  * The recipe without the ideas of Sous Chef that nobody has cooked yet and that go against what the cook has decided in the meantime:
  * the next experiment would be one of them. They are only passed over, because the cook may think differently tomorrow.
  */
-internal fun RecipeDetails.withoutIdeasAgainstTheCook(pantry: Pantry): RecipeDetails {
+internal fun RecipeDetails.withoutIdeasAgainstTheCook(measures: AmountFormatter): RecipeDetails {
     val today = current ?: return this
+    val batches = Batches(this)
+    // Begun and thrown away is not cooked, and neither is what does not count: the next experiment would still be this idea.
+    fun isCooked(version: RecipeVersion) = doneTrials.any { it.versionId == version.id && it.extra.trust > 0 && batches.isUsual(it) }
     val outdated = activeVersions.filter { version ->
-        version.origin == VersionOrigin.AI && version.id != today.id && trials.none { it.versionId == version.id } &&
-            IdeaCheck(this, version(version.parentVersionId) ?: today, version, pantry).againstTheCook() != null
+        version.origin == VersionOrigin.AI && version.id != today.id && !isCooked(version) &&
+            // The cook's word is about the recipe as it is now, not as it was when the idea came up.
+            IdeaCheck(this, version(version.parentVersionId)?.let(::asRewritten) ?: today, version, measures).againstTheCook() != null
     }
     return if (outdated.isEmpty()) this else copy(versions = versions.map { if (it in outdated) it.copy(archived = true) else it })
 }

@@ -9,9 +9,10 @@ import com.lioravrahami.souschef.core.model.RecipeDetails
 import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.optimizer.Lab
+import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.recipe.Safety
-import com.lioravrahami.souschef.core.units.Pantry
+import com.lioravrahami.souschef.core.units.AmountFormatter
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -190,13 +191,46 @@ class IdeaCheckTest {
             d.copy(versions = d.versions.map { v -> v.copy(steps = v.steps.map { if (it is Step.Text) it.copy(text = it.text.replace("350[g] water", "1.5[cups] water")) else it }) })
         }
         val amount = RecipeText.amounts(inCups.current!!.steps)[1]
-        val knob = inCups.knob("water")!!.measuredLike(amount, Pantry())
+        val knob = inCups.knob("water")!!.measuredLike(amount, AmountFormatter())
         assertEquals("cups", knob.unit)
         assertEquals(1.0, knob.min!!, 0.01)
         assertEquals(2.0, knob.max!!, 0.01)
         assertEquals(DecidedBy.COOK, knob.decidedBy)
-        val shakes = knob.measuredLike(amount.copy(unit = "shakes"), Pantry())
+        val shakes = knob.measuredLike(amount.copy(unit = "shakes"), AmountFormatter())
         assertNull("nobody knows how much a shake is", shakes.min)
         assertNotEquals(knob.unit, shakes.unit)
+    }
+
+    /** "Preheat the oven to 220 °C ... bake at 220 °C" are two places in the text and one oven, so there is only one switch for it. */
+    @Test
+    fun anOvenThatStaysAsItIsDoesSoInBothPlaces() {
+        val steps = listOf(Step.Text("Preheat the oven to 220[°C]"), Step.Text("Mix 200[g] flour and 100[g] sugar"), Step.Text("Bake at 220[°C] for 40[min]"))
+        val cake = Kitchen.recipe("cake", *steps.toTypedArray()).cooked("run1", 6.0, "burnt outside, raw inside")
+        val places = RecipeText.amounts(cake.current!!.steps).filter { it.unit == "°C" }.map { it.knobId }
+        assertEquals(2, places.size)
+        places.forEach { place ->
+            val fixed = Knobs.settle(cake.fixed(place))
+            assertEquals(1, fixed.idea(steps[0], steps[1], Step.Text("Bake at 180[°C] for 60[min]")).versions.size)
+            assertEquals(1, Knobs.settle(cake.limited(place, 210.0, 230.0)).idea(steps[0], steps[1], Step.Text("Bake at 180[°C] for 60[min]")).versions.size)
+            assertEquals("the time may change", 2, fixed.idea(steps[0], steps[1], Step.Text("Bake at 220[°C] for 45[min]")).versions.size)
+            places.forEach { other ->
+                val asked = DecisionRules.apply(fixed, Decisions(knobs = listOf(KnobDecision(other, tuning = true, min = 180.0, max = 230.0, why = "Gentler."))), setOf("run1"), now).details
+                assertEquals(fixed.brain.knobs, asked.brain.knobs)
+            }
+            val question = SousChef.question(fixed, Occasion.AFTER_RUN, null, null).user.lines()
+            places.forEach { id -> assertTrue(id, question.single { it.startsWith("$id | ") }.endsWith("fixed by the cook")) }
+        }
+    }
+
+    /** What Sous Chef decides about one place, and what the cook takes back, counts for the other one as well. */
+    @Test
+    fun oneDecisionForTheWholeOven() {
+        val cake = Kitchen.recipe("cake", Step.Text("Preheat the oven to 220[°C]"), Step.Text("Bake 500[g] dough at 220[°C] for 40[min]")).cooked("run1", 6.0, "burnt")
+        val places = RecipeText.amounts(cake.current!!.steps).filter { it.unit == "°C" }.map { it.knobId }
+        val decided = DecisionRules.apply(cake, Decisions(knobs = listOf(KnobDecision(places[1], tuning = false, why = "It is right."))), setOf("run1"), now).details
+        assertEquals(listOf(false, false), places.map { decided.knob(it)!!.tuning })
+        val undone = DecisionRules.undo(decided, decided.labNotes.single().id, now)
+        assertEquals(listOf(true, true), places.map { undone.knob(it)!!.tuning })
+        assertEquals(listOf(DecidedBy.COOK, DecidedBy.COOK), places.map { undone.knob(it)!!.decidedBy })
     }
 }

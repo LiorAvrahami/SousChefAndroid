@@ -75,7 +75,8 @@ object Knobs {
      */
     fun settle(details: RecipeDetails, measures: AmountFormatter = AmountFormatter()): RecipeDetails {
         val current = details.current ?: return details
-        val knobs = follow(details.brain.knobs, RecipeText.amounts(current.steps), measures)
+        val amounts = RecipeText.amounts(current.steps)
+        val knobs = SameOven.withTheCooksWord(follow(details.brain.knobs, amounts, measures), amounts)
         return details.copy(
             recipe = details.recipe.copy(brain = details.brain.copy(knobs = knobs)),
             versions = details.versions.inUse(current),

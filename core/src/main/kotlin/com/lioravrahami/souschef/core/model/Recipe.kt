@@ -205,6 +205,10 @@ data class RecipeDetails(
 
     val activeVersions: List<RecipeVersion> get() = versions.filter { !it.archived }
 
+    /** The version that has taken the place of [version] since, where the cook has rewritten it; otherwise [version]. */
+    fun asRewritten(version: RecipeVersion): RecipeVersion =
+        generateSequence(version) { old -> brain.rewritten[old.id]?.takeIf { old.archived }?.let(::version) }.take(versions.size).last()
+
     /** Whether [version] may be cooked. Today's recipe always may, whatever else was decided about it. */
     fun mayBeCooked(version: RecipeVersion): Boolean = !version.archived || version.id == current?.id
 

@@ -13,7 +13,8 @@ import com.lioravrahami.souschef.core.units.Pantry
 
 /**
  * How much things weigh, estimated by Sous Chef. An estimate counts for all recipes and goes before the built-in table, so one odd number
- * could spoil the whole cookbook. That is why only what [details] lacks is learned, and why every weight leaves a note with a way back.
+ * could spoil the whole cookbook. That is why only what [details] lacks is learned, and why every weight leaves a note with a way back,
+ * after which no recipe asks for it again.
  */
 internal class WeightEstimates(private val details: RecipeDetails, private val formatter: AmountFormatter) {
     private val amounts = RecipeText.amounts(details.current?.steps.orEmpty())
@@ -27,7 +28,6 @@ internal class WeightEstimates(private val details: RecipeDetails, private val f
     private fun usefulPart(estimate: WeightEstimate): WeightEstimate? {
         val amount = amounts.firstOrNull { it.name.equals(estimate.ingredient.trim(), ignoreCase = true) && isUnknown(it) } ?: return null
         val name = amount.name.trim().lowercase()
-        if (details.labNotes.any { it.undone && it.change == LabChange.WeightLearned(name) }) return null
         val known = formatter.pantry.find(amount.name)
         return listOfNotNull(
             estimate.gramsPerCup?.takeIf { known?.gramsPerMl == null }?.let { WeightEstimate(name, gramsPerCup = it) },
@@ -35,8 +35,8 @@ internal class WeightEstimates(private val details: RecipeDetails, private val f
         ).firstOrNull { helps(IngredientFact(name, it.gramsPerCup, it.gramsPerPiece), amount) }
     }
 
-    private fun isUnknown(amount: Amount) =
-        amount.kind == AmountKind.INGREDIENT && amount.name.isNotBlank() && formatter.view(amount.value, amount.unit, amount.name).grams == null
+    private fun isUnknown(amount: Amount) = amount.kind == AmountKind.INGREDIENT && amount.name.isNotBlank() &&
+        !formatter.pantry.isLeftOpen(amount.name) && formatter.view(amount.value, amount.unit, amount.name).grams == null
 
     private fun helps(fact: IngredientFact, amount: Amount) =
         AmountFormatter(Pantry(listOf(fact))).view(amount.value, amount.unit, amount.name).grams != null

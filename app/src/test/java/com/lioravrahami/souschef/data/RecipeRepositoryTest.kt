@@ -243,6 +243,19 @@ class RecipeRepositoryTest {
         listOf("dukkah", "sumac", "nothing").forEach { repository.forget(it) }
         assertNull(repository.pantry().find("dukkah"))
         assertEquals("what the cook has weighed stays", 0.5, repository.pantry().find("sumac")!!.gramsPerMl!!, 1e-9)
+        repository.remember(listOf(WeightEstimate("dukkah", 90.0)))
+        assertNull("another recipe may ask, the answer is still not wanted", repository.pantry().find("dukkah"))
+        assertTrue(repository.pantry().isLeftOpen("Dukkah"))
+    }
+
+    /** One recipe counts them, another one measures them in cups. */
+    @Test
+    fun aCupAndAPieceOfTheSameThing() = runBlocking {
+        repository.remember(listOf(WeightEstimate("kumquats", gramsPerPiece = 19.0)))
+        repository.remember(listOf(WeightEstimate("kumquats", gramsPerCup = 236.6)))
+        val known = repository.pantry().find("kumquats")!!
+        assertEquals(19.0, known.gramsPerPiece!!, 1e-9)
+        assertEquals(1.0, known.gramsPerMl!!, 1e-9)
     }
 
     @Test
