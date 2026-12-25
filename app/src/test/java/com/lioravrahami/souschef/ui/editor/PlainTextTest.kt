@@ -5,6 +5,7 @@ import com.lioravrahami.souschef.core.recipe.RecipeText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import kotlin.random.Random
 
 /** Nobody has to see a bracket, and nobody loses an amount because of that. */
 class PlainTextTest {
@@ -186,6 +187,64 @@ class PlainTextTest {
         assertEquals("Beat 2[] egg yolks", PlainText.toStored("Beat 2 egg yolks", "Beat 2 eggs, add 2[] egg yolks"))
         assertEquals("אופים שעה ב-180[°C]", PlainText.toStored("אופים שעה ב-180 °C", "אופים שעה ב-180[°C] ו"))
         assertEquals("Beat 2 eggs, add 2[] egg yolks!", PlainText.toStored("Beat 2 eggs, add 2 egg yolks!", "Beat 2 eggs, add 2[] egg yolks"))
+    }
+
+    /** The hour was there before, but now it is an hour and a half. */
+    @Test
+    fun aNumberGrowsWithTheWordsAroundIt() {
+        assertEquals("Bake for 1.5[hour] at 180[°C]", PlainText.toStored("Bake for 1 hour and a half at 180 °C", "Bake for 1[hour] at 180[°C]"))
+        assertEquals("the unit stays, the runs so far are in hours", "Bake for 1.5[hour] at 180[°C]", PlainText.toStored("Bake for 1 hour 30 minutes at 180 °C", "Bake for 1[hour] at 180[°C]"))
+        assertEquals("a third of an hour would have to be rounded", "Bake for 80[min]", PlainText.toStored("Bake for 1 hour 20 minutes", "Bake for 1[hour]"))
+        assertEquals("the cook's own words", "Bake for 90[minutes]", PlainText.toStored("Bake for 90 minutes", "Bake for 1[hour]"))
+        assertEquals("Bake at 175[°C]", PlainText.toStored("Bake at 170-180 °C", "Bake at 350[°F]"))
+        assertEquals("Bake 1[hour], rest 15[minutes]", PlainText.toStored("Bake 1 hour, rest 10-20 minutes", "Bake 1[hour], rest 1[hour]"))
+        assertEquals("Add 1500[g] flour", PlainText.toStored("Add 1 kg 500 g flour", "Add 500[g] flour"))
+        assertEquals("in front of it", "Bake for 100[min]", PlainText.toStored("Bake for 1 h 40 min", "Bake for 40[min]"))
+        assertEquals("Bake for 12.5[minutes]", PlainText.toStored("Bake for 10 to 15 minutes", "Bake for 15[minutes]"))
+        assertEquals("Add 1.125[cup] flour", PlainText.toStored("Add 1 cup plus 2 tbsp flour", "Add 1[cup] flour"))
+        assertEquals("מוסיפים 1.5[כוס] סוכר", PlainText.toStored("מוסיפים 1 כוס וחצי סוכר", "מוסיפים 1[כוס] סוכר"))
+        assertEquals("לאפות 80[דקות]", PlainText.toStored("לאפות שעה ו-20 דקות", "לאפות 20[דקות]"))
+    }
+
+    /** Two brackets by hand are two numbers, as long as nobody touches them. */
+    @Test
+    fun aCorrectedLetterJoinsNoAmounts() {
+        assertEquals("Bake for 1[hour] 30[minutes] in the bowl", PlainText.toStored("Bake for 1 hour 30 minutes in the bowl", "Bake for 1[hour] 30[minutes] in the bolw"))
+        assertEquals("Bake for 1[hour] and a half in the bowl", PlainText.toStored("Bake for 1 hour and a half in the bowl", "Bake for 1[hour] and a half in the bolw"))
+    }
+
+    /** "And 3" is a single word in Hebrew. */
+    @Test
+    fun aNumberMayBeGluedToAWord() {
+        val eggs = "מערבבים 500[גרם] קמח ו3[] ביצים"
+        assertEquals("מערבבים היטב 500[גרם] קמח ו3[] ביצים", PlainText.toStored("מערבבים היטב 500 גרם קמח ו3 ביצים", eggs))
+        assertEquals("מערבבים 500[גרם] קמח ו4[] ביצים", PlainText.toStored("מערבבים 500 גרם קמח ו4 ביצים", eggs))
+        assertEquals("a typo in the thing", "מערבבים 500[גרם] קמח ו3[] ביצם", PlainText.toStored("מערבבים 500 גרם קמח ו3 ביצם", eggs))
+        val plain = "מערבבים 500[גרם] קמח ו3 ביצים, bolw"
+        assertEquals("no new amount", "מערבבים 500[גרם] קמח ו3 ביצים, bowl", PlainText.toStored("מערבבים 500 גרם קמח ו3 ביצים, bowl", plain))
+        assertEquals("Mix the flour w/3[] eggs", PlainText.toStored("Mix the flour w/3 eggs", "Mix flour w/3[] eggs"))
+    }
+
+    /** A text that cannot be stored would be a recipe that can never be saved again. */
+    @Test
+    fun whateverIsTypedCanBeStored() {
+        val random = Random(1)
+        val stored = sentences.keys + fromTheFirstApp + listOf("מערבבים 500[גרם] קמח ו3[] ביצים", "Mix flour/3[] eggs", "Bake for 1[hour] 30[minutes]", "3[]")
+        val pieces = listOf(
+            "and a half", "30 minutes", "1 h", "to 2 hours", "וחצי", "ו3", "ו-2", "כוס", "w/3", "/", "(", ")", "[", "]", "[]", "[g]", "2[cups]", "½", "1/2", "3-4",
+            "1,5", "0", "99999999999", "eggs", "-", ",", ".", "\n", "\uE000", "\uFFFC", "🥚", "\"", "°", " ",
+        )
+        repeat(2_000) {
+            val source = stored.random(random)
+            val typed = generateSequence(PlainText.of(source)) { text ->
+                val at = random.nextInt(text.length + 1)
+                val gap = if (random.nextBoolean()) " " else ""
+                if (random.nextInt(3) == 0) text.removeRange(at, minOf(text.length, at + random.nextInt(9)))
+                else text.substring(0, at) + gap + pieces.random(random) + gap + text.substring(at)
+            }.elementAt(random.nextInt(1, 4))
+            val now = PlainText.toStored(typed, source)
+            assertEquals("<$source> became <$typed>", now, PlainText.toStored(PlainText.of(now), now))
+        }
     }
 
     @Test

@@ -43,7 +43,7 @@ internal class Batch(
         return if (isSize) value else value * size
     }
 
-    fun isPerPiece(amount: Amount): Boolean = PerPiece.isPerPiece(amount.unit, around(amount))
+    fun isPerPiece(amount: Amount): Boolean = PerPiece.isPerPiece(amount, around(amount))
 
     fun around(amount: Amount): Surroundings = texts.getValue(amount.stepIndex).around(checkNotNull(amount.span))
 

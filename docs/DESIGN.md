@@ -28,11 +28,12 @@ numbers in the order of these marks, so a stored text never gains or loses one b
 - The amount of an ingredient leaves its sentence and becomes a card in grams and cups. The sentence is never hidden behind its cards: they are measured and get
   smaller first, and what still does not fit scrolls and says "more". What each piece gets ("shape into 40 g balls") is no total: it
   stays in the sentence and does not grow with the batch (`PerPiece`).
-- A time becomes a timer, unless it only says when ("add the herbs 5 min before the end"). The label of a later timer begins with what to do first ("Take the lid
-  off and bake"), because the alarm of the one before announces it (`WaitLabels`).
+- A time becomes a timer, unless it only says when ("add the herbs 5 min before the end") or how else it could be done ("for 1 hour or up to 4 hours"). The
+  label of a later timer begins with what to do first ("Take the lid off and bake"), because the alarm of the one before announces it (`WaitLabels`).
 - The list of ingredients of a pasted recipe becomes steps as well ("Get ready: 183 g flour"), because their amounts are what experiments change. They have no
   pages: their cards are where a later step names them ("Mix in the flour"), and what no step names is on one first page (`GetReady`). In doubt an
-  ingredient stays there, because a wrong amount is worse than none (`IngredientList`).
+  ingredient stays there, because a wrong amount is worse than none (`IngredientList`). Doubtful is what was partly measured before, and butter for the dough
+  and butter for the filling when neither their order nor what stands next to them on the list tells which is which.
 
 ## The hybrid loop
 

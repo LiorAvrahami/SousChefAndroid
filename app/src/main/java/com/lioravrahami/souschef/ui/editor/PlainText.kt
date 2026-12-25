@@ -3,6 +3,8 @@ package com.lioravrahami.souschef.ui.editor
 import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.recipe.Amount
 import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.core.units.Units
+import kotlin.math.abs
 
 /**
  * Steps are stored with brackets ("Add 2[cups] flour") but read and written without them ("Add 2 cups flour").
@@ -48,7 +50,32 @@ internal object PlainText {
 
     private fun bracket(text: String, source: String): String {
         val untouched = Untouched(source)
-        return untouched.bracketOthers(withOwnAmounts(untouched.withAmounts(text), source))
+        return inUnitsOf(source, untouched.bracketOthers(withOwnAmounts(untouched.withAmounts(text), source)), text)
+    }
+
+    /**
+     * "1 hour 30 minutes" is one amount for the app, which likes to call it 90[min]. But if there was 1[hour] in [source], it has to be
+     * 1.5[hour]: the runs so far are bare numbers, so another unit makes it another dish. What the cook has [typed] stays as it is.
+     */
+    private fun inUnitsOf(source: String, stored: String, typed: String): String {
+        val before = amountsIn(source)
+        val after = amountsIn(stored)
+        if (before.size != after.size) return stored
+        val words = Sentence(typed).let { sentence -> sentence.words.indices.map { sentence[it] } }
+        return before.zip(after).asReversed().fold(stored) { text, (old, now) ->
+            val isTyped = RecipeText.writeNumber(now.value) in words || words.count { it == old.unit } < before.count { it.unit == old.unit }
+            val value = if (isTyped) null else exactly(now, old.unit)
+            if (value == null) text else text.replaceRange(checkNotNull(now.span), "${RecipeText.writeNumber(value)}[${old.unit}]")
+        }
+    }
+
+    /** The value of [amount] in another [unit]; null when it is the same one, cannot be converted or would have to be rounded. */
+    private fun exactly(amount: Amount, unit: String): Double? {
+        val from = Units.parse(amount.unit) ?: return null
+        val to = Units.parse(unit)?.takeIf { it != from && it.dimension == from.dimension } ?: return null
+        val value = Units.convert(amount.value, from, to) ?: return null
+        val written = RecipeText.parseNumber(RecipeText.writeNumber(value)) ?: return null
+        return value.takeIf { abs(written - it) < 1e-9 }
     }
 
     private fun withOwnAmounts(text: String, source: String): String = ownAmounts(source).fold(text) { t, own -> own.bracketIn(t) }

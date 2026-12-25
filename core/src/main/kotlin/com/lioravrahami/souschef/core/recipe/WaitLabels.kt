@@ -15,6 +15,7 @@ internal object WaitLabels {
     fun next(between: String, behind: String, activity: Activity): String {
         val last = lastThought(between)
         return job(between)
+            ?: jobBehindBefore(between)
             ?: (way(last) ?: way(behind))?.let { "${activity.label} $it" }
             ?: thing(last)?.let { "${activity.label.substringBefore(' ')} $it" }
             ?: activity.label
@@ -23,10 +24,19 @@ internal object WaitLabels {
     /** "Lower to 200 °C, take off the lid and bake" in " with the lid on, then lower to 200 °C, take off the lid and bake for another ". */
     private fun job(between: String): String? {
         val words = Words.split(between)
-        val order = words.indices.firstOrNull { !Activities.isCondition(words, it) && Activities.startsJob(words, it) } ?: return null
+        // "or chill overnight and grill for": what stands behind "or" was another way to do the job before.
+        fun isChoice(i: Int) = words.getOrNull(i - 1)?.key in setOf("or", "או")
+        val order = words.indices.firstOrNull { !Activities.isCondition(words, it) && !isChoice(it) && Activities.startsJob(words, it) } ?: return null
         val first = words[beginning(words, order)]
         val and = first.key.length - first.stem.length
         return withoutTime(between.substring(first.start + and)).replace('\n', ' ').capitalized().ifEmpty { null }
+    }
+
+    /** "Bake" in " or overnight before baking for " */
+    private fun jobBehindBefore(between: String): String? {
+        val behind = Words.split(between).dropWhile { it.key != "before" && it.key != "לפני" }
+        val job = behind.lastOrNull { Words.verb(it) != null } ?: return null
+        return (if (job.isHebrew) job.stem else Words.verb(job))?.capitalized()
     }
 
     /**

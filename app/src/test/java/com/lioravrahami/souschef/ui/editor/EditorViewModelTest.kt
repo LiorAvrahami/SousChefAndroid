@@ -215,6 +215,17 @@ class EditorViewModelTest {
         assertTrue(saved.labNotes.single().change is LabChange.RecipeImproved)
     }
 
+    /** "And 3" is a single word in Hebrew. */
+    @Test
+    fun aHebrewStepCanBeCorrectedAndSaved() {
+        val id = runBlocking { app.repository.create("עוגה", listOf(Step.Text("מערבבים 500[גרם] קמח ו3[] ביצים"))).id }
+        val vm = editor(id)
+        val card = vm.ready().cards.single().draft
+        vm.write(card.id, card.text.replace("מערבבים", "מערבבים היטב"))
+        vm.save()
+        assertEquals(listOf("מערבבים היטב 500[גרם] קמח ו3[] ביצים"), details(vm.savedId()).texts())
+    }
+
     @Test
     fun aNewIngredientIsAskedAbout() {
         val rice = createRice()

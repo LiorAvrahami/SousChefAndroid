@@ -22,11 +22,14 @@ internal class Untouched(private val source: String) {
         val places = before.placesIn(now)
         return plain.places.asReversed().fold(text) { result, place ->
             val (number, unit) = before.wordsIn(place).partition(before::isNumber)
-            val sameNumber = number.map { places[it] }.takeIf { it.isTogether() }
+            val sameNumber = number.map { places[it] }.takeIf { it.isTogether() } ?: return@fold result
             // A plain count is only known by the thing that is counted.
             val sign = unit.ifEmpty { listOf(number.last() + 1) }
-            if (sameNumber == null || !sign.indices.all { Sentence.isSameWord(before[sign[it]], now[sameNumber.last() + 1 + it]) }) return@fold result
+            if (!sign.indices.all { Sentence.isSameWord(before[sign[it]], now[sameNumber.last() + 1 + it]) }) return@fold result
             val sameUnit = unit.indices.map { sameNumber.last() + 1 + it }
+            // "1 hour and a half", "1 h 40 min": there is more to it now.
+            val means = meaningOf(sameNumber + sameUnit, now)
+            if (means.isNotEmpty() && means != meaningOf(number + unit, before)) return@fold result
             result.replaceRange(now.place(sameNumber + sameUnit), "${now.textOf(sameNumber)}[${now.textOf(sameUnit)}]")
         }
     }

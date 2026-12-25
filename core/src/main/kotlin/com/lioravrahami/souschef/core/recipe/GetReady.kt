@@ -62,27 +62,51 @@ internal class GetReady(steps: List<Step>, amounts: List<Amount>, private val ba
 
     private fun useOf(i: Int): Use? {
         val item = items[i]
-        val place = if (method.isUsedUp(i)) null else placeOf(i)
-        val taken = method.partsOf(i).filter { place != null && it.stepIndex < place.step }
+        val place = (if (method.isUsedUp(i)) null else placeOf(i)) ?: return null
+        val (before, after) = method.amountsOf(i).partition { it.stepIndex < place.step }
+        val taken = method.partsOf(i).filter { it in before }
         val isKnown = when {
             item.amount == null -> true
+            taken.isNotEmpty() -> batch.canSubtract(item.amount, taken)
+            // Of 5[cups] flour 4[cups] are in the dough: "knead in more flour" does not mean another 5. And if most of the water is
+            // measured later, "soak the nuts in hot water" is about other water.
+            before.isNotEmpty() || method.isMost(after, i) -> false
             // "The rest", but nobody noticed how much was used before.
-            taken.isEmpty() -> place?.isRest != true || method.twinsOf(i).size > 1
-            else -> batch.canSubtract(item.amount, taken)
+            else -> !place.isRest || method.twinsOf(i).size > 1
         }
-        return if (place != null && isKnown) Use(item, place.step, place.position, taken) else null
+        return if (isKnown) Use(item, place.step, place.position, taken) else null
     }
 
     /** Where the item is named first without an amount of its own. */
     private fun placeOf(i: Int): Mention? {
-        val measuredIn = method.amountsOf(i).map { it.stepIndex }
-        val mentions = method.mentionsOf(i).filter { it.step > stepOf.getValue(items[i]) && it.step !in measuredIn }
+        val twins = method.twinsOf(i)
+        val measuredIn = twins.flatMap(method::amountsOf).map { it.stepIndex }
+        val mentions = method.mentionsOf(i).filter { it.step > lineOf(i) && it.step !in measuredIn }
         val places = mentions.filter { it.isSure }.ifEmpty { mentions }.distinctBy { it.step }
-        // Butter for the dough and butter for the filling are named one after the other, like on the list.
-        val twins = method.twinsOf(i).filterNot(method::isUsedUp)
-        // "Grated onion" and "chopped onion", but only "fry the onion": without cards one of them would be forgotten.
-        if (!items[i].hasAmount && places.size < twins.size) return null
-        return places.getOrNull(minOf(twins.indexOf(i), places.lastIndex))
+        // "275[g] plain flour (2[cups] all-purpose flour)" is one line, so it goes to one place.
+        val lines = twins.filterNot(method::isUsedUp).map(::lineOf).distinct()
+        val turn = lines.indexOf(lineOf(i))
+        return when (lines.size) {
+            1 -> places.firstOrNull()
+            // Butter for the dough and butter for the filling are named one after the other, like on the list.
+            places.size -> places[turn]
+            // One of them is never named, or named twice. Then what stands next to it on the list tells which one it is, but not after its
+            // turn: a place that was passed over may have been its own.
+            else -> places.take(turn + 1).firstOrNull { place ->
+                twins.filter { hasNeighbourIn(it, place.step) }.map(::lineOf).distinct() == listOf(lineOf(i))
+            }
+        }
+    }
+
+    private fun lineOf(i: Int): Int = stepOf.getValue(items[i])
+
+    /** Whether step [step] also uses what stands before or behind the item at [i] on the list. That must not have namesakes itself. */
+    private fun hasNeighbourIn(i: Int, step: Int): Boolean {
+        val twins = method.twinsOf(i).toSet()
+        val neighbours = listOfNotNull((i downTo 0).firstOrNull { it !in twins }, (i..items.lastIndex).firstOrNull { it !in twins })
+        return neighbours.filter { method.twinsOf(it).size == 1 }.any { next ->
+            method.mentionsOf(next).any { it.step == step } || method.amountsOf(next).any { it.stepIndex == step }
+        }
     }
 
     // ------------------------------------------------------------ cards

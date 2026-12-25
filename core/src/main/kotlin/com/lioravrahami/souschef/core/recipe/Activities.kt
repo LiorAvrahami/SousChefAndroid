@@ -225,11 +225,18 @@ internal object Activities {
     )
     private val SAYS_HOW_LONG = Regex("""(?i)(?:(?<!\p{L})(?:for|במשך|למשך)(?:$GAP+$ABOUT)*$GAP+(?:כ-?)?|(?<!\p{L})ל-?)$""")
 
-    private val THEN = Regex("""(?i)(?<!\p{L})(?:then|ואז)(?!\p{L})""")
+    /** "then bake for", "and another" */
+    private val THEN =
+        Regex("""(?i)(?<!\p{L})(?:(?:then|ואז)(?!\p{L})|(?:and|ו-?|ועוד)(?:$GAP+(?:for|about|around|another))*$GAP*$)""")
     private val OR_ELSE = Regex(
         """(?i)(?:^|[,(–—-])$GAP*(?:or|או)(?!\p{L}),?(?!$GAP+(?:until|till|when|so|more|longer|less|two|עד$GAP+ש\p{L}*|יותר)(?!\p{L}))[^,;]*$""",
     )
-    private val UP_TO = Regex("""(?i)(?:^$GAP*(?:to|[-–—])|(?<!\p{L})(?:up$GAP+to|עד))$GAP*$""")
+    private val UP_TO = Regex("""(?i)(?:^$GAP*(?:to|[-–—])|(?<!\p{L})(?:up$GAP+to|ו?עד))$GAP*$""")
+    private val OR = setOf("or", "או")
+    private val BEFORE_IT = setOf("before", "לפני")
+
+    /** "Or chill overnight" is a choice that says by itself how long. */
+    private val HOW_LONG = setOf("overnight", "until", "till", "לילה", "ללילה", "עד")
 
     /**
      * False for times that only say when something happens ("stir every 5 min", "after 5 min", "in the last 5 min", "add it 5 min
@@ -241,7 +248,27 @@ internal object Activities {
     /** Whether the time at [span] is another choice next to the one before it, and not the next thing to wait for. */
     private fun isAlternative(text: StepText, span: IntRange): Boolean {
         val between = text.sinceLastTime(span) ?: return false
-        return !THEN.containsMatchIn(between) && (OR_ELSE.containsMatchIn(between) || UP_TO.containsMatchIn(between))
+        if (THEN.containsMatchIn(between) || comesToNextJob(Words.split(between))) return false
+        return OR_ELSE.containsMatchIn(between) || UP_TO.containsMatchIn(between)
+    }
+
+    /**
+     * Whether the words [between] two times lead away from the first one: "or overnight *and bake* for", "*cool* for up to". In "or cover
+     * and chill for up to" they do not: the order right behind the "or" is the other choice, and the time says how long that takes.
+     */
+    private fun comesToNextJob(between: List<Word>): Boolean {
+        val or = between.indexOfFirst { it.key in OR }
+        if (or < 0) return between.indices.any { startsJob(between, it) }
+        val choice = between.drop(or + 1)
+        return (1..choice.lastIndex).any { i -> isNextJob(choice, i) && (!startsJob(choice, 0) || choice.take(i).any { it.key in HOW_LONG }) }
+    }
+
+    /** "and bake", ", bake", "before baking" */
+    private fun isNextJob(words: List<Word>, i: Int): Boolean {
+        val word = words[i]
+        val before = words[i - 1].key
+        if (before in BEFORE_IT) return Words.verb(word) != null || Words.isDoing(word)
+        return (before == "and" || word.stem != word.key || word.detached) && startsJob(words, i)
     }
 
     private fun isDuration(around: Surroundings): Boolean = when {
