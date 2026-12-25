@@ -156,9 +156,10 @@ internal class Worlds(notebook: Notebook, beliefs: List<Belief>) {
     private fun believing(notebook: Notebook, beliefs: List<Belief>, before: DoubleArray): DoubleArray {
         val logs = DoubleArray(before.size)
         for (belief in beliefs) {
-            val column = notebook.columns.indexOfFirst { it.knobId == belief.knobId }.takeIf { it >= 0 } ?: continue
-            val at = notebook.runs.firstOrNull { it.trial.id == belief.trialId }?.at
-                ?: notebook.current?.let { it.position(it.now) } ?: continue
+            val run = notebook.runs.firstOrNull { it.trial.id == belief.trialId }
+            val sheet = run?.sheet ?: notebook.current ?: continue
+            val column = notebook.columnOf(belief.knobId, sheet) ?: continue
+            val at = run?.at ?: sheet.position(sheet.now)
             fun turned(notches: Double) = at.copyOf().also { it[column] += notches }
             val scores = scores(listOf(at, turned(1.0), turned(-1.0)))
             val right = 0.5 + 0.45 * belief.strength.coerceIn(0.0, 1.0)

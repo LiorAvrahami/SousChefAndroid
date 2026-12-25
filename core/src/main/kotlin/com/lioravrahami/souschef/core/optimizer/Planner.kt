@@ -170,9 +170,16 @@ internal class Planner(private val notebook: Notebook, private val worlds: World
         return judge((finalists + finalists.flatMap(::variations).filter(::isWorthADinner)).distinct(), OUTCOMES_FOR_FINALISTS)
     }
 
-    /** A second time can confirm a surprise, a third time tells nothing. Nor does "even less water" where less was too dry already. */
-    private fun isWorthADinner(idea: Idea): Boolean =
-        notebook.runsLike(idea.at).size < 2 && notebook.between.all { (column, range) -> idea.at[column] in range.start - ROUNDING..range.endInclusive + ROUNDING }
+    /**
+     * A second time can confirm a surprise, a third time tells nothing. Nor does "even less water" where less was too dry already. But what
+     * the recipe has now is never out of bounds: the cook may have written it, or fixed it.
+     */
+    private fun isWorthADinner(idea: Idea): Boolean {
+        val usual = boards.first { it.sheet === idea.sheet }.usual
+        return notebook.runsLike(idea.at).size < 2 && idea.sheet.between.all { (column, range) ->
+            idea.at[column] in range.start - ROUNDING..range.endInclusive + ROUNDING || abs(idea.at[column] - usual.at[column]) < ROUNDING
+        }
+    }
 
     private fun ideas(board: Board): List<Idea> {
         val free = board.turnable.size

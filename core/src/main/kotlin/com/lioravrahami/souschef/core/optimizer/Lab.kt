@@ -273,7 +273,7 @@ class Lab(private val pantry: Pantry = Pantry(), val formatter: AmountFormatter 
 
     private companion object {
         /** Goes up when the planner changes, so that prepared plans are made again. */
-        const val LAB_VERSION = 3
+        const val LAB_VERSION = 4
         const val SEED = 20261224L
         const val CURVE_POINTS = 25
 

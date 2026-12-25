@@ -122,9 +122,8 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
 
     /** With an oven, the word about any of its places holds for all of them. */
     private fun knobOf(amount: Amount): Knob? {
-        val all = today.filter { leaders[it.index] == amount.index }.mapNotNull { details.knob(it.knobId) }
-        val own = all.firstOrNull() ?: return null
-        return (if (own.tuning) all.firstOrNull { !it.tuning } else null)?.let { own.copy(tuning = false, decidedBy = it.decidedBy, reason = it.reason) } ?: own
+        val all = today.filter { leaders[it.index] == amount.index }.mapNotNull { place -> details.knob(place.knobId)?.let { Knobs.inUnitOf(place, it, formatter) } }
+        return if (all.isEmpty()) null else SameOven.asOne(all)
     }
 
     private fun describe(knob: Knob, amount: Amount, insight: Insight?, thinking: Boolean): Tweak {

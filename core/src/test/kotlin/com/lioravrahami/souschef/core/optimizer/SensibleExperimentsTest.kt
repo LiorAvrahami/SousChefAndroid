@@ -69,13 +69,13 @@ class SensibleExperimentsTest {
         store.all.getValue(recipe.id)
     }
 
-    @Test
-    fun betweenTooLittleAndTooMuchLiesTheNextTry() {
+    /** What comes after a dinner with too little and one with too much of something, where that is not in between. [others]: what the cook has said besides, both times. */
+    private fun awayFromTheMiddle(others: Map<String, Double>): List<String> {
         val wrong = mutableListOf<String>()
         fun ask(dish: RecipeDetails, knob: String, scale: String, low: Double, high: Double, first: Double, second: Double) {
             val written = dish.copy(versions = dish.versions.map { v -> v.copy(steps = RecipeText.withValues(v.steps, RecipeText.amounts(v.steps).map { if (it.knobId == knob) low else it.value })) })
-            val details = written.cooked("a", if (first < -1) 5.0 else 6.5, "", fine + (scale to first), TrialMode.BEST)
-                .cooked("b", if (second > 1) 4.5 else 6.5, "", fine + (scale to second), TrialMode.EXPLORE, knob to high)
+            val details = written.cooked("a", if (first < -1) 5.0 else 6.5, "", others + (scale to first), TrialMode.BEST)
+                .cooked("b", if (second > 1) 4.5 else 6.5, "", others + (scale to second), TrialMode.EXPLORE, knob to high)
             val plan = Lab().plan(details)
             val next = details.next(knob, plan)
             if (next < low || next >= high) wrong += "$knob $low was $first on “$scale”, $high was +$second, next is $next: ${details.says(plan)}"
@@ -86,7 +86,44 @@ class SensibleExperimentsTest {
             ask(bread, "bake_time", "doneness", 40.0, 50.0, first, second)
             ask(ownersRice(), "water", "moisture", 1.75, 2.25, first, second)
         }
+        return wrong
+    }
+
+    @Test
+    fun betweenTooLittleAndTooMuchLiesTheNextTry() {
+        val wrong = awayFromTheMiddle(fine)
         assertTrue("${wrong.size} of 9 go the wrong way\n" + wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    /** Bland both times: that may want more of everything, but the water was too much all the same. */
+    @Test
+    fun evenIfSomethingElseWasWrongBothTimes() {
+        val wrong = awayFromTheMiddle(fine + ("salt" to -1.0))
+        assertTrue("${wrong.size} of 9 go the wrong way\n" + wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    /** More water thins the salt as well: too salty before, bland now. The bread is still too dry all the same. */
+    @Test
+    fun stillTooDryMeansEvenMoreWater() {
+        val bread = MainIngredient.hold(Kitchen.bread(), Pantry())
+        val wrong = listOf(0.0 to 0.0, 1.0 to -1.0, -1.0 to 1.0).mapNotNull { (before, after) ->
+            val details = bread.cooked("a", 5.0, "", fine + ("moisture" to -2.0) + ("salt" to before), TrialMode.BEST)
+                .cooked("b", 6.5, "", fine + ("moisture" to -1.0) + ("salt" to after), TrialMode.EXPLORE, "water" to 390.0)
+            val plan = Lab().plan(details)
+            if (details.next("water", plan) <= 390) "salt $before, then $after: ${details.says(plan)}" else null
+        }
+        assertTrue(wrong.joinToString("\n", prefix = "\n"), wrong.isEmpty())
+    }
+
+    /** Way too dry with 350 ml, way too wet with 420 ml. Then the cook takes more of everything, and that is a good bread. */
+    @Test
+    fun whatTheCookHasWrittenIsWithinBounds() {
+        val tried = recipe("Mix 500[g] flour, 0.35[l] water and 10[g] salt", "Bake at 230[°C] for 40[min]")
+            .cooked("a", 5.0, "", fine + ("moisture" to -2.0), TrialMode.BEST).cooked("b", 4.5, "", fine + ("moisture" to 2.0), TrialMode.EXPLORE, "water" to 0.42)
+        val byHand = tried.copy(versions = tried.versions.map { it.copy(steps = RecipeText.withValues(it.steps, listOf(750.0, 0.565, 15.0, 230.0, 40.0)), original = it.steps) })
+            .cooked("c", 9.0, "", emptyMap(), TrialMode.BEST).cooked("d", 9.0, "", emptyMap(), TrialMode.BEST)
+        val plan = Lab().plan(byHand)
+        assertTrue("750 g of flour are too dry with no more than 420 ml: ${byHand.says(plan)}", byHand.next("water", plan) > 0.42)
     }
 
     @Test
@@ -98,29 +135,53 @@ class SensibleExperimentsTest {
         assertEquals("one portion was just right with 15 min; ${after.labNotes.map { it.text }}", 15.0, after.now("microwave_time"), 0.0)
     }
 
-    @Test
-    fun theSameExperimentIsNotCookedOverAndOver() = runBlocking {
-        val rows = mutableListOf<String>()
-        for (seed in 1..6) {
-            val start = recipe("Mix 1[cups] rice with 1.75[cups] water and 0.5[tsp] salt", "Microwave for 15[min]", "Let it rest for 5[min]")
-            val amounts = RecipeText.amounts(start.current!!.steps)
-            val dice = Random(seed.toLong())
-            val store = MapStore(start)
-            val laboratory = Laboratory(store, { Lab() }, { null }, { Boldness.BALANCED }, { clock })
-            repeat(10) { n ->
-                clock = Kitchen.START + (n + 1) * Kitchen.DAY
-                val details = store.all.getValue("r")
-                val plan = laboratory.nextExperiment("r")!!
-                val before = details.doneTrials.filter { it.values == plan.values }.map { it.overallScore }
-                if (plan.kind == PlanKind.EXPERIMENT && before.size >= 2) rows += "rice $seed, dinner ${n + 1}: ${details.says(plan)} (cooked ${before.size} times already: $before)"
-                // A good recipe: 8.6 points, a quarter more or less of anything costs half a point.
-                val truth = 8.6 - 0.5 * amounts.sumOf { a -> (ln(plan.values[a.index] / a.value) / ln(1.25)).let { it * it } }
-                val score = ((truth + 0.5 * dice.nextGaussian()) * 2).roundToInt().coerceIn(0, 20) / 2.0
-                store.update("r") { d -> d.copy(trials = d.trials + Trial("t$n", "r", "v", plan.values, TrialStatus.DONE, TrialMode.EXPLORE, clock, clock, score, fine)) }
-                laboratory.afterRun("r")
+    /** The experiments of a season of ten dinners that had been cooked at least twice already. The recipe is good, and only the points differ from day to day. */
+    private fun cookedOverAndOver(name: String, start: RecipeDetails, seed: Int): List<String> = runBlocking {
+        val amounts = RecipeText.amounts(start.current!!.steps)
+        val dice = Random(seed.toLong())
+        val store = MapStore(start)
+        val laboratory = Laboratory(store, { Lab() }, { null }, { Boldness.BALANCED }, { clock })
+        (start.trials.size until 10).mapNotNull { n ->
+            clock = Kitchen.START + (n + 1) * Kitchen.DAY
+            val details = store.all.getValue("r")
+            val plan = laboratory.nextExperiment("r")!!
+            val before = details.doneTrials.filter { it.values == plan.values }.map { it.overallScore }
+            // 8.6 points, a quarter more or less of anything, or ten degrees, cost half a point.
+            val truth = 8.6 - 0.5 * amounts.distinctBy { it.name to it.unit }.sumOf { a ->
+                val change = if (a.kind == AmountKind.TEMPERATURE) (plan.values[a.index] - a.value) / 10 else ln(plan.values[a.index] / a.value) / ln(1.25)
+                change * change
             }
+            val score = ((truth + 0.5 * dice.nextGaussian()) * 2).roundToInt().coerceIn(0, 20) / 2.0
+            store.update("r") { d -> d.copy(trials = d.trials + Trial("t$n", "r", "v", plan.values, TrialStatus.DONE, TrialMode.EXPLORE, clock, clock, score, fine)) }
+            laboratory.afterRun("r")
+            if (plan.kind == PlanKind.EXPERIMENT && before.size >= 2) "$name $seed, dinner ${n + 1}: ${details.says(plan)} (cooked ${before.size} times already: $before)" else null
         }
+    }
+
+    @Test
+    fun theSameExperimentIsNotCookedOverAndOver() {
+        val rice = recipe("Mix 1[cups] rice with 1.75[cups] water and 0.5[tsp] salt", "Microwave for 15[min]", "Let it rest for 5[min]")
+        val rows = (1..6).flatMap { cookedOverAndOver("rice", rice, it) }
         assertTrue("${rows.size} of 54 experiments had been cooked at least twice already, for example\n" + rows.takeLast(4).joinToString("\n"), rows.isEmpty())
+    }
+
+    /** The oven is preheated and used, and both are turned together. */
+    @Test
+    fun norWhereTheOvenIsNamedTwice() {
+        val cake = recipe("Preheat the oven to 180[°C]", "Mix 250[g] flour, 150[g] sugar and 100[ml] oil", "Bake at 180[°C] for 50[min]")
+        val rows = (1..4).flatMap { cookedOverAndOver("cake", cake, it) }
+        assertTrue("${rows.size} of 36 experiments had been cooked at least twice already, for example\n" + rows.takeLast(4).joinToString("\n"), rows.isEmpty())
+    }
+
+    /** There was too little water and too much, and then the cook has written and fixed an amount that was never tried. */
+    @Test
+    fun norWhereTheCookHasFixedAnAmount() {
+        val tried = recipe("Mix 1[cups] rice with 1.5[cups] water and 0.5[tsp] salt", "Microwave for 15[min]")
+            .cooked("a", 6.0, "", fine + ("moisture" to -1.0), TrialMode.BEST).cooked("b", 6.0, "", fine + ("moisture" to 1.0), TrialMode.EXPLORE, "water" to 2.0)
+        val fixed = tried.copy(versions = tried.versions.map { v -> v.copy(steps = RecipeText.withValues(v.steps, RecipeText.values(v.steps).toMutableList().also { it[1] = 2.25 })) })
+            .turn("water") { it.copy(tuning = false, decidedBy = DecidedBy.COOK) }
+        val rows = (1..4).flatMap { cookedOverAndOver("rice", fixed, it) }
+        assertTrue("${rows.size} of 32 experiments had been cooked at least twice already, for example\n" + rows.takeLast(4).joinToString("\n"), rows.isEmpty())
     }
 
     /** "Not sweet enough" and "Too sweet" are the app's own examples for a question of the cook. */
