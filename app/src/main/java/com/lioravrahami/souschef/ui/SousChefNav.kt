@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -48,7 +47,6 @@ import com.lioravrahami.souschef.ui.settings.TrashScreen
 import com.lioravrahami.souschef.ui.workshop.RecipeScreen
 import com.lioravrahami.souschef.ui.workshop.RunScreen
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private object Routes {
@@ -223,9 +221,8 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
 
         val here by nav.currentBackStackEntryAsState()
         val timers by app.timers.timers.collectAsStateWithLifecycle()
-        val cooking by remember { app.repository.openTrials.map { open -> open.map { it.id }.toSet() } }.collectAsStateWithLifecycle(emptySet())
         AlarmBanner(
-            ringing = timers.firstOrNull { it.state == TimerState.RINGING && here?.shows(it, cooking) == false },
+            ringing = timers.firstOrNull { it.state == TimerState.RINGING && here?.shows(it) == false },
             onStop = { timer -> app.scope.launch(Dispatchers.Main.immediate) { app.sessions.stopTimer(timer.id) } },
             onOpen = { go(Routes.session(it.trialId)) },
         )
@@ -234,9 +231,9 @@ fun SousChefNav(app: AppContainer, jump: Jump?, onJumped: () -> Unit, nav: NavHo
 
 private fun NavBackStackEntry.text(name: String): String = arguments?.getString(name).orEmpty()
 
-/** Whether this page has its own way to stop [timer]. A cooking that is not over ([cooking]) shows the timers of all dishes. */
-private fun NavBackStackEntry.shows(timer: KitchenTimer, cooking: Set<String>): Boolean = when (destination.route) {
-    Routes.SESSION -> text("trialId") in cooking
+/** Whether this page has its own way to stop [timer]. A cooking page shows the timers of all dishes. */
+private fun NavBackStackEntry.shows(timer: KitchenTimer): Boolean = when (destination.route) {
+    Routes.SESSION -> true
     Routes.TIMERS -> timer.trialId.isEmpty()
     else -> false
 }

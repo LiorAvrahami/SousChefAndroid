@@ -29,11 +29,15 @@ import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.model.TrialStatus
+import com.lioravrahami.souschef.core.recipe.CookPage
+import com.lioravrahami.souschef.core.recipe.CookPlanner
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.patientlyWaitUntil
 import com.lioravrahami.souschef.show
 import com.lioravrahami.souschef.ui.TestTags
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -41,6 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 
 /** The rating page with the real app behind it: what is stored, what comes of it, and what happens when the cook just leaves. */
 @RunWith(AndroidJUnit4::class)
@@ -52,6 +57,9 @@ class RateFlowTest {
     private val app get() = AppContainer.from(rule.activity)
     private var trialId by mutableStateOf<String?>(null)
     private val left = mutableListOf<String>()
+
+    @After
+    fun quiet() = app.timers.timers.value.forEach { app.timers.stop(it.id) }
 
     private val recipe: Recipe by lazy {
         runBlocking {
@@ -204,6 +212,47 @@ class RateFlowTest {
         forgetPage()
         rule.runOnUiThread { trialId = id }
         waitFor("This cooking is over")
+    }
+
+    /** Its microwave still runs. When it rings, the rice is not done and gets five minutes more. */
+    private fun timerGoesOnAfterOpening(id: String, whileItRuns: () -> Unit = {}) {
+        val wait = CookPlanner.plan(details().current!!.steps).pages.filterIsInstance<CookPage.Wait>().single()
+        val timer = app.sessions.startWait(id, "Microwaved Rice", wait, "")
+        open(id)
+        score(8f)
+        rule.onNodeWithText("I did something differently").performScrollTo().performClick()
+        whileItRuns()
+        ShadowSystemClock.advanceBy(15, TimeUnit.MINUTES)
+        app.timers.sync("test")
+        app.timers.extend(timer.id, 300)
+        ShadowSystemClock.advanceBy(301, TimeUnit.SECONDS)
+        app.timers.sync("test")
+        runBlocking { app.sessions.stopTimer(timer.id) }
+    }
+
+    @Test
+    fun whatATimerMeasuresWhileThePageIsOpenCounts() {
+        val id = cooked()
+        timerGoesOnAfterOpening(id)
+        waitFor("instead of 15\u00A0min")
+        rule.onNodeWithContentDescription("More: Water").performScrollTo().performClick()
+        rule.onNodeWithTag(TestTags.RATE_SAVE).performClick()
+        waitFor("Saved")
+        assertEquals("15 minutes and 5 more, and the water as the cook has corrected it", listOf(200.0, 405.0, 3.0, 1200.0), run(id).values)
+        assertEquals(usual(), run(id).extra.planned)
+    }
+
+    @Test
+    fun theCookKnowsBetterThanATimerThatStillRuns() {
+        val id = cooked()
+        timerGoesOnAfterOpening(id, whileItRuns = {
+            rule.onNodeWithContentDescription("More: Microwave").performScrollTo().performClick()
+            ShadowSystemClock.advanceBy(1, TimeUnit.SECONDS)
+            waitUntil { run(id).values.last() == 960.0 }
+        })
+        rule.onNodeWithTag(TestTags.RATE_SAVE).performClick()
+        waitFor("Saved")
+        assertEquals(960.0, run(id).values.last(), 0.0)
     }
 
     @Test

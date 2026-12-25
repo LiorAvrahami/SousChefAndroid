@@ -7,10 +7,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import com.lioravrahami.souschef.Shots
@@ -23,6 +25,7 @@ import com.lioravrahami.souschef.core.timer.TimerClock
 import com.lioravrahami.souschef.core.timer.TimerLogic
 import com.lioravrahami.souschef.core.timer.TimerState
 import com.lioravrahami.souschef.show
+import com.lioravrahami.souschef.ui.components.plain
 import com.lioravrahami.souschef.ui.cook.CookingActions
 import com.lioravrahami.souschef.ui.cook.CookingSession
 import com.lioravrahami.souschef.ui.cook.CookingState
@@ -95,14 +98,25 @@ class RealRecipesShotsTest(private val phone: String, private val qualifiers: St
         Shots.save(rule, "real-$name-$phone")
         val page = pages.getOrNull(at)
         if (page is CookPage.Do) {
-            val hidden = page.cards.filter { card ->
-                rule.onAllNodesWithText(card.view.primary, useUnmergedTree = true).fetchSemanticsNodes().none { it.boundsInRoot.height >= it.size.height }
-            }
+            val hidden = page.cards.map { it.view.primary }.filter { places(it).none(::isInSight) }
             val isAnnounced = rule.onAllNodesWithText("↓ more").fetchSemanticsNodes().isNotEmpty()
-            assertTrue("$phone $name hides ${hidden.map { it.name }}", hidden.isEmpty() || isAnnounced)
+            assertTrue("$phone $name hides $hidden", hidden.isEmpty() || isAnnounced)
+            val sentence = places(page.text.plain()).single()
+            val firstCard = page.cards.flatMap { places(it.view.primary) }.minOfOrNull { it.boundsInRoot.top } ?: Float.MAX_VALUE
+            assertTrue("$phone $name hides the instruction", isInSight(sentence) && sentence.boundsInRoot.bottom <= firstCard || isAnnounced)
+        }
+        if (page is CookPage.Wait && timers.any { it.state == TimerState.RUNNING }) {
+            val countdown = rule.onNodeWithTag(TestTags.COUNTDOWN).fetchSemanticsNode()
+            assertTrue("$phone $name: the app is the timer, so the time is always there", countdown.size.height > 0 && isInSight(countdown))
         }
         startLines()?.let { assertEquals("$phone $name: the start button is broken into $it", 2, it.size) }
     }
+
+    /** Where the page shows [text]. It also measures texts that it does not show. */
+    private fun places(text: String) =
+        rule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
+
+    private fun isInSight(node: SemanticsNode) = node.boundsInRoot.height >= node.size.height
 
     /** The text of the start button, line by line. */
     private fun startLines(): List<String>? {
@@ -114,13 +128,69 @@ class RealRecipesShotsTest(private val phone: String, private val qualifiers: St
         return (0 until layout.lineCount).map { layout.layoutInput.text.text.substring(layout.getLineStart(it), layout.getLineEnd(it)).trim() }
     }
 
-    @Test
-    fun realRecipes() {
+    private fun turnOn() {
         RuntimeEnvironment.setQualifiers(qualifiers)
         RuntimeEnvironment.setFontScale(fontScale)
         rule.activityRule.scenario.recreate()
         rule.show { shown?.let { (name, content) -> key(name) { content() } } }
+    }
 
+    /** The page with the most cards of a recipe the way it stands on the web, where every ingredient is half a sentence. */
+    private fun shootPasted(name: String, text: String) {
+        val pages = CookPlanner.plan(RecipeText.parsePasted(text.trimIndent()).steps).pages
+        shoot(name, pages, pages.indices.maxBy { (pages[it] as? CookPage.Do)?.cards.orEmpty().size })
+    }
+
+    @Test
+    fun pastedRecipes() {
+        turnOn()
+        shootPasted("20-chicken", """
+            Greek chicken
+            Ingredients
+            1 kg boneless, skinless chicken thighs, cut into bite-size pieces
+            4 tablespoons extra-virgin olive oil, plus more for drizzling at the end
+            4 garlic cloves, finely chopped or grated on a microplane
+            2 teaspoons dried oregano, crushed between your fingers
+            Method
+            In a large bowl, toss the chicken with the olive oil, garlic and oregano until it is coated on all sides.
+            Fry for 8 minutes.
+        """)
+        shootPasted("21-banana-bread", """
+            Banana bread
+            Ingredients
+            3 very ripe bananas, mashed
+            1/2 cup unsalted butter, melted and slightly cooled
+            2 large eggs, at room temperature, lightly beaten
+            Method
+            In a large bowl, whisk the bananas, butter and eggs together until combined.
+            Bake for 50 minutes.
+        """)
+        shootPasted("22-salmon", """
+            Salmon
+            Ingredients
+            4 skin-on salmon fillets, patted dry with paper towels
+            2 tablespoons extra-virgin olive oil, plus more for drizzling
+            Method
+            Rub the salmon all over with the olive oil and season it generously with salt and freshly ground pepper.
+            Bake for 12 minutes.
+        """)
+        shootPasted("23-pullet", """
+            עוף בתנור
+            מצרכים
+            1 ק"ג פרגיות נקיות, חתוכות לרצועות בעובי של שני סנטימטרים
+            4 כפות שמן זית כתית מעולה, ועוד קצת לסיום
+            4 שיני שום, קצוצות דק מאוד
+            2 כפיות פפריקה מעושנת מתוקה
+            אופן ההכנה
+            בקערה גדולה מערבבים היטב את הפרגיות עם שמן הזית, השום והפפריקה עד שהכול מצופה מכל הצדדים.
+            אופים 40 דקות.
+        """)
+        shoot("24-long-sentence", plan("Boil a pot of water", LONG_STEP), 1)
+    }
+
+    @Test
+    fun realRecipes() {
+        turnOn()
         val rise = plan("Mix 500 g flour with 350 ml water", "Cover and let rise for 1 hour", "Bake for 40 min")
         shoot("01-start-1h", rise, 1)
         val night = plan("Mix 500 g flour with 350 ml water", "Cover and let rise for 1 hour 15 min", "Bake for 40 min")
@@ -155,13 +225,20 @@ class RealRecipesShotsTest(private val phone: String, private val qualifiers: St
     }
 
     companion object {
+        private const val LONG_STEP = "Meanwhile, peel the potatoes, cut them into pieces that are all of about the same size, rinse them under cold water " +
+            "until it runs clear, and dry them well with a clean towel, because wet potatoes never get crisp in the oven, however long they stay there"
+
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun phones() = listOf(
             arrayOf<Any>("s23", "w360dp-h732dp-xhdpi", 1f),
             arrayOf<Any>("pixel", "w411dp-h860dp-xhdpi", 1f),
+            arrayOf<Any>("small", "w360dp-h592dp-xhdpi", 1f),
             arrayOf<Any>("s23large", "w360dp-h732dp-xhdpi", 1.3f),
+            arrayOf<Any>("pixelhuge", "w411dp-h860dp-xhdpi", 2f),
+            arrayOf<Any>("smallhuge", "w360dp-h592dp-xhdpi", 2f),
             arrayOf<Any>("lying", "w732dp-h336dp-land-xhdpi", 1f),
+            arrayOf<Any>("lyinglarge", "w732dp-h336dp-land-xhdpi", 1.3f),
         )
     }
 }

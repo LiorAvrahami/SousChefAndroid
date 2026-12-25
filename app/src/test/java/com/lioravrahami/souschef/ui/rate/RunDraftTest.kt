@@ -9,6 +9,7 @@ import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.model.TrialStatus
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.AmountFormatter
+import com.lioravrahami.souschef.session.measuredValues
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -201,13 +202,15 @@ class RunDraftTest {
     fun halfFinishedAnswersStayWithTheOpenRun() {
         val open = Trial(id = "t", recipeId = "rice", versionId = "v", values = listOf(414.0, 900.0), status = TrialStatus.IN_PROGRESS, mode = TrialMode.BEST)
         val draft = RunDraft(score = 7.5, axes = mapOf("salt" to 1.0), comment = "Nice, but ", values = listOf(420.0, 900.0))
-        val kept = open.withHalfFinished(draft)
+        val kept = open.withHalfFinished(draft, corrected = mapOf(0 to 420.0))
         assertEquals(TrialStatus.IN_PROGRESS, kept.status)
         assertEquals("the plan is not forgotten", listOf(414.0, 900.0), kept.extra.planned)
         assertEquals(draft.copy(versionId = "v", cookedAt = open.createdAt), RunDraft.of(kept))
-        assertEquals("the plan stays the plan", listOf(414.0, 900.0), kept.withHalfFinished(draft.copy(values = listOf(430.0, 900.0))).extra.planned)
+        assertEquals("the plan stays the plan", listOf(414.0, 900.0), kept.withHalfFinished(draft, mapOf(0 to 430.0)).extra.planned)
+        val measured = open.copy(values = listOf(414.0, 1080.0), extra = TrialExtra(planned = open.values))
+        assertEquals("a time measured after the page was opened", listOf(420.0, 1080.0), measured.withHalfFinished(draft, mapOf(0 to 420.0)).values)
         val rated = open.copy(status = TrialStatus.DONE, overallScore = 8.0)
-        assertEquals("a rating is never overwritten by an earlier draft", rated, rated.withHalfFinished(draft))
+        assertEquals("a rating is never overwritten by an earlier draft", rated, rated.withHalfFinished(draft, mapOf(0 to 420.0)))
     }
 
     @Test

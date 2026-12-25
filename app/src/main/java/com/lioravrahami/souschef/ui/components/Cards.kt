@@ -3,6 +3,8 @@ package com.lioravrahami.souschef.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,16 +52,16 @@ fun SousCard(
     }
 }
 
-/** How large an ingredient is shown, and the room that takes in dp: more when an experiment has changed it, or when it is given in ml. */
-enum class CardSize(val height: Int, val whenChanged: Int, val asWritten: Int, val gap: Int) {
+/** How large an ingredient is shown, and the [gap] between two of them in dp. */
+enum class CardSize(val gap: Int) {
     /** For one or two of them: readable from the other side of the kitchen. */
-    LARGE(176, 30, 24, 12),
+    LARGE(12),
 
     /** A row with the cups below the grams. */
-    MEDIUM(88, 30, 24, 12),
+    MEDIUM(12),
 
-    /** Everything on one line, when there are many or the phone is small. */
-    SMALL(56, 26, 0, 8),
+    /** The cups next to the grams, when there are many or the phone is small. */
+    SMALL(8),
 }
 
 /** One ingredient: grams first, cups right next to them. */
@@ -82,8 +85,7 @@ fun AmountCardView(card: AmountCard, modifier: Modifier = Modifier, size: CardSi
                 Text(view.primary, style = MaterialTheme.typography.displayMedium)
                 SecondLines(card, MaterialTheme.typography.headlineMedium, TextAlign.Start)
             }
-            CardSize.MEDIUM -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            CardSize.MEDIUM -> NameAndAmount({ Text(name, style = MaterialTheme.typography.titleLarge) }) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(view.primary, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
                     SecondLines(card, MaterialTheme.typography.titleMedium, TextAlign.End)
@@ -94,17 +96,36 @@ fun AmountCardView(card: AmountCard, modifier: Modifier = Modifier, size: CardSi
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OneLine(card: AmountCard, name: String) {
     Column(horizontalAlignment = Alignment.End) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(card.view.primary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
-            card.view.secondary?.let {
-                Text(about(card) + it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+        NameAndAmount({ Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                val middle = Modifier.align(Alignment.CenterVertically)
+                Text(card.view.primary, middle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                card.view.secondary?.let {
+                    Text(about(card) + it, middle, MaterialTheme.colorScheme.primary, textAlign = TextAlign.End, style = MaterialTheme.typography.titleSmall)
+                }
             }
         }
         card.usual?.let { Usual(it.primary) }
+    }
+}
+
+/** The amount stands behind the name; but where that leaves too little room for a long name, below it. */
+@Composable
+private fun NameAndAmount(name: @Composable () -> Unit, amount: @Composable () -> Unit) {
+    Layout(listOf(name, amount)) { (names, amounts), room ->
+        val behind = amounts.single().measure(room.copy(minWidth = 0, minHeight = 0))
+        val left = room.maxWidth - behind.width - 12.dp.roundToPx()
+        val oneRow = left >= minOf(names.single().maxIntrinsicWidth(room.maxHeight), room.maxWidth * 2 / 5)
+        val first = names.single().measure(room.copy(minWidth = 0, minHeight = 0, maxWidth = if (oneRow) left else room.maxWidth))
+        val height = if (oneRow) maxOf(first.height, behind.height) else first.height + behind.height
+        layout(room.maxWidth, height) {
+            first.placeRelative(0, if (oneRow) (height - first.height) / 2 else 0)
+            behind.placeRelative(room.maxWidth - behind.width, if (oneRow) (height - behind.height) / 2 else first.height)
+        }
     }
 }
 

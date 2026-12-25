@@ -25,7 +25,8 @@ what must never change.
 Recipes are typed or pasted the way people write them, in English and Hebrew. When a text is saved, `Bracketing` marks its amounts. Runs store bare lists of
 numbers in the order of these marks, so a stored text never gains or loses one by itself. `CookPlanner` turns the steps into pages:
 
-- The amount of an ingredient leaves its sentence and becomes a card in grams and cups. What each piece gets ("shape into 40 g balls") is no total: it
+- The amount of an ingredient leaves its sentence and becomes a card in grams and cups. The sentence is never hidden behind its cards: they are measured and get
+  smaller first, and what still does not fit scrolls and says "more". What each piece gets ("shape into 40 g balls") is no total: it
   stays in the sentence and does not grow with the batch (`PerPiece`).
 - A time becomes a timer, unless it only says when ("add the herbs 5 min before the end"). The label of a later timer begins with what to do first ("Take the lid
   off and bake"), because the alarm of the one before announces it (`WaitLabels`).
@@ -93,10 +94,13 @@ A started timer has to ring. Several independent paths lead to the alarm, any on
 4. a check whenever the app starts, the phone boots, or the clock changes.
 
 The service also makes the noise. It asks the phone whether an alarm can really be heard, and if not, the notification rings by itself until somebody comes.
-A timer that runs is only ever stopped by the cook, on a page that asks first: finishing or rating the meal leaves it alone, and its notification has no button for it.
+A timer that runs is only ever stopped by the cook, on a page that asks first, and its notification has no button for it. Finishing or rating the meal, throwing
+its rating away, deleting the run or the recipe: all of that leaves the timer alone. Then its notification, its banner and the Cook tab lead to a page that has
+nothing but the timer (`OverPage`). Only "Throw away this cooking" on the cooking pages stops all timers, and says so first.
 
 The optimizer learns from the time that really passed. Stopped early, extended, or left ringing and then given another minute: it all counts. "Not done yet"
-adds to the time, "Next batch" does not, there the longest time counts.
+adds to the time of its own batch, or side of the steak; "Next batch" begins at zero. The longest batch counts. What the cook corrects on the rating page
+counts more than any timer, but only that: a timer that still runs goes on measuring the rest.
 
 Timers are stored where they can be read before the phone is unlocked. *Settings → Timer check* shows everything on the phone that
 could keep an alarm from being heard, and how punctual the last alarms were.

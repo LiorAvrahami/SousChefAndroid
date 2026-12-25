@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -76,7 +77,6 @@ import com.lioravrahami.souschef.ui.components.BigIconButton
 import com.lioravrahami.souschef.ui.components.ButtonRole
 import com.lioravrahami.souschef.ui.components.ConfirmDialog
 import com.lioravrahami.souschef.ui.components.Loading
-import com.lioravrahami.souschef.ui.components.MessagePage
 import com.lioravrahami.souschef.ui.components.SousIcons
 import com.lioravrahami.souschef.ui.components.isOnItsSide
 import com.lioravrahami.souschef.ui.components.rememberTimerFace
@@ -99,8 +99,20 @@ fun CookingScreen(
     val context = LocalContext.current
 
     when (val s = state) {
-        CookingState.Loading -> Loading()
-        CookingState.Over -> MessagePage("All done", "This cooking is over.", button = "Back", onClick = onLeave)
+        // The database may take a moment; an alarm must not wait for it.
+        CookingState.Loading -> CookingSurface {
+            TimerStrip(timers.filter { it.state == TimerState.RINGING }, trialId, app.timers.clock, onOpen = {}, onStop = { vm.stopTimer(it.id) })
+            Loading()
+        }
+        CookingState.Over -> OverPage(
+            trialId = trialId,
+            timers = timers,
+            clock = app.timers.clock,
+            onExtend = { timer, seconds -> vm.extend(timer.id, seconds) },
+            onStop = { vm.stopTimer(it.id) },
+            onOpen = { onOpenSession(it.trialId) },
+            onLeave = onLeave,
+        )
         is CookingState.Ready -> CookingSession(
             session = s,
             trialId = trialId,
@@ -162,8 +174,18 @@ internal fun CookingSession(
     val pager = rememberPagerState(initialPage = session.currentPage) { pages.size + 1 }
     val scope = rememberCoroutineScope()
     var overview by rememberSaveable { mutableStateOf(false) }
+    /** The id of a timer the cook has tapped although it has no page: it was started before an update of the app. */
+    var homeless by rememberSaveable { mutableStateOf<String?>(null) }
     fun goTo(page: Int) {
         scope.launch { pager.animateScrollToPage(page.coerceIn(0, pages.size)) }
+    }
+    fun open(timer: KitchenTimer) {
+        val page = pages.indexOfFirst { timer.isFor(trialId, it) }
+        when {
+            page >= 0 -> goTo(page)
+            timer.trialId == trialId -> homeless = timer.id
+            timer.trialId.isNotEmpty() -> actions.open(timer)
+        }
     }
 
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { actions.turnedTo(it) } }
@@ -179,82 +201,73 @@ internal fun CookingSession(
     KeepScreenOn(keepScreenOn && !longWait)
     if (readAloud) ReadPagesAloud(pages.getOrNull(pager.settledPage))
 
-    val background by animateColorAsState(
-        if (timeIsUp) SousTheme.accents.alarm else MaterialTheme.colorScheme.background, tween(300), label = "page colour",
-    )
-    val content = if (timeIsUp) SousTheme.accents.onAlarm else MaterialTheme.colorScheme.onBackground
-    Surface(Modifier.fillMaxSize(), color = background, contentColor = content) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().pullDown { overview = true }) {
-            val others = timers.filter { it.id != ownTimer?.id }
-            // Below each other, or side by side where height is precious.
-            SideBySide(isOnItsSide() && others.isNotEmpty(), first = {
-                TopStrip(
-                    session, pager.currentPage, readAloud,
-                    onOverview = { overview = true },
-                    onReadAloud = actions::toggleReadAloud,
-                )
-            }) {
-                TimerStrip(
-                    timers = others,
-                    trialId = trialId,
+    CookingSurface(timeIsUp, Modifier.pullDown { overview = true }) {
+        val others = timers.filter { it.id != ownTimer?.id }
+        // Below each other, or side by side where height is precious.
+        SideBySide(isOnItsSide() && others.isNotEmpty(), first = {
+            TopStrip(
+                session, pager.currentPage, readAloud,
+                onOverview = { overview = true },
+                onReadAloud = actions::toggleReadAloud,
+            )
+        }) {
+            TimerStrip(
+                timers = others,
+                trialId = trialId,
+                clock = clock,
+                onOpen = ::open,
+                onStop = actions::stop,
+            )
+        }
+        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { index ->
+            val next = { goTo(index + 1) }
+            val back = if (index > 0) ({ goTo(index - 1) }) else null
+            when (val page = pages.getOrNull(index)) {
+                null -> EnjoyPage(
+                    running = timers.firstOrNull { it.trialId == trialId && it.state == TimerState.RUNNING },
                     clock = clock,
-                    onOpen = { timer ->
-                        if (timer.trialId == trialId) pages.indexOfFirst { it.key == timer.pageKey }.takeIf { it >= 0 }?.let(::goTo)
-                        else if (timer.trialId.isNotEmpty()) actions.open(timer)
-                    },
-                    onStop = actions::stop,
+                    onBackToTimer = { timers.firstOrNull { it.trialId == trialId && it.state == TimerState.RUNNING }?.let(::open) },
+                    onRateNow = actions::rateNow,
+                    onRateLater = actions::rateLater,
                 )
-            }
-            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { index ->
-                val next = { goTo(index + 1) }
-                val back = if (index > 0) ({ goTo(index - 1) }) else null
-                when (val page = pages.getOrNull(index)) {
-                    null -> EnjoyPage(
-                        running = timers.firstOrNull { it.trialId == trialId && it.state == TimerState.RUNNING },
-                        clock = clock,
-                        onBackToTimer = {
-                            val timer = timers.firstOrNull { it.trialId == trialId && it.state == TimerState.RUNNING }
-                            pages.indexOfFirst { it.key == timer?.pageKey }.takeIf { it >= 0 }?.let(::goTo)
-                        },
-                        onRateNow = actions::rateNow,
-                        onRateLater = actions::rateLater,
-                    )
-                    is CookPage.Do -> {
-                        val wait = pages.getOrNull(index + 1) as? CookPage.Wait
-                        val waitIsOpen = wait != null && wait.key !in session.waited && timers.none { it.isFor(trialId, wait) }
-                        DoPage(
-                            page = page,
-                            then = pages.inFewWords(index + 1).takeIf { wait == null },
-                            startSeconds = wait?.seconds?.takeIf { waitIsOpen },
-                            isLast = index == pages.lastIndex,
-                            onBack = back,
-                            onNext = {
-                                if (waitIsOpen && wait != null) actions.startWait(wait, pages.inFewWords(index + 2))
-                                next()
-                            },
-                        )
-                    }
-                    is CookPage.Wait -> WaitPage(
+                is CookPage.Do -> {
+                    val wait = pages.getOrNull(index + 1) as? CookPage.Wait
+                    val waitIsOpen = wait != null && wait.key !in session.waited && timers.none { it.isFor(trialId, wait) }
+                    DoPage(
                         page = page,
-                        timer = timers.firstOrNull { it.isFor(trialId, page) },
-                        clock = clock,
-                        isOver = page.key in session.waited,
-                        more = TimerLogic.someMore(page.seconds, session.timed[page.amountIndex]),
-                        then = pages.inFewWords(index + 1),
-                        onStart = { more -> actions.startWait(page, pages.inFewWords(index + 1), more) },
-                        onExtend = actions::extend,
-                        onEnd = {
-                            actions.endWait(page)
+                        then = pages.inFewWords(index + 1).takeIf { wait == null },
+                        startSeconds = wait?.seconds?.takeIf { waitIsOpen },
+                        isLast = index == pages.lastIndex,
+                        onBack = back,
+                        onNext = {
+                            if (waitIsOpen && wait != null) actions.startWait(wait, pages.inFewWords(index + 2))
                             next()
                         },
-                        onBack = back,
-                        onNext = next,
                     )
                 }
+                is CookPage.Wait -> WaitPage(
+                    page = page,
+                    timer = timers.firstOrNull { it.isFor(trialId, page) },
+                    clock = clock,
+                    isOver = page.key in session.waited,
+                    more = TimerLogic.someMore(page.seconds, session.timed[page.key]),
+                    then = pages.inFewWords(index + 1),
+                    onStart = { more -> actions.startWait(page, pages.inFewWords(index + 1), more) },
+                    onExtend = actions::extend,
+                    onEnd = {
+                        actions.endWait(page)
+                        next()
+                    },
+                    onBack = back,
+                    onNext = next,
+                )
             }
         }
     }
 
+    timers.firstOrNull { it.id == homeless && it.state == TimerState.RUNNING }?.let { timer ->
+        AskStop(rememberTimerFace(timer, clock), onStop = { homeless = null; actions.stop(timer) }, onDismiss = { homeless = null })
+    }
     if (overview) {
         Overview(
             session = session,
@@ -263,6 +276,18 @@ internal fun CookingSession(
             onJump = { overview = false; goTo(it) },
             actions = actions,
         )
+    }
+}
+
+/** The page of a dish, in the colour of the alarm when [timeIsUp]. */
+@Composable
+internal fun CookingSurface(timeIsUp: Boolean = false, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val background by animateColorAsState(
+        if (timeIsUp) SousTheme.accents.alarm else MaterialTheme.colorScheme.background, tween(300), label = "page colour",
+    )
+    val onBackground = if (timeIsUp) SousTheme.accents.onAlarm else MaterialTheme.colorScheme.onBackground
+    Surface(Modifier.fillMaxSize(), color = background, contentColor = onBackground) {
+        Column(modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(), content = content)
     }
 }
 
@@ -346,7 +371,7 @@ private fun TopStrip(session: CookingState.Ready, current: Int, readAloud: Boole
 
 /** Timers that belong to other pages or other recipes. One that is done takes the full width and can be stopped right here. */
 @Composable
-private fun TimerStrip(
+internal fun TimerStrip(
     timers: List<KitchenTimer>,
     trialId: String,
     clock: TimerClock,

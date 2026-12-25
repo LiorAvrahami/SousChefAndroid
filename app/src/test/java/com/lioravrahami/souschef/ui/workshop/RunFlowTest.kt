@@ -29,6 +29,7 @@ import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.model.TrialMode
 import com.lioravrahami.souschef.core.model.TrialStatus
 import com.lioravrahami.souschef.core.recipe.RecipeText
+import com.lioravrahami.souschef.core.timer.TimerState
 import com.lioravrahami.souschef.patientlyWaitUntil
 import com.lioravrahami.souschef.session.Rating
 import com.lioravrahami.souschef.show
@@ -202,6 +203,35 @@ class RunFlowTest {
         rule.onNodeWithText("Delete").performClick()
         waitUntil { left == 1 }
         assertTrue(details().trials.isEmpty())
+    }
+
+    /** A run whose dish is still in the microwave. */
+    private fun stillCooking(): String = rated(6.0).also { app.timers.start(it, "wait", "Microwaved Rice", "Microwave", "", 900) }
+
+    private fun assertItWillRing(id: String) {
+        assertEquals(TimerState.RUNNING, app.timers.timers.value.single().state)
+        app.timers.stopAllOf(id)
+    }
+
+    @Test
+    fun deletingARunLeavesTheMicrowaveOn() {
+        val id = stillCooking()
+        open(id)
+        rule.onNodeWithText("Delete this run").performScrollTo().performClick()
+        rule.onNodeWithText("Delete").performClick()
+        waitUntil { left == 1 }
+        assertTrue(details().trials.isEmpty())
+        assertItWillRing(id)
+    }
+
+    @Test
+    fun correctingARunLeavesTheMicrowaveOn() {
+        val id = stillCooking()
+        open(id)
+        score(9f)
+        rule.onNodeWithTag(TestTags.RATE_SAVE).performClick()
+        waitUntil { left == 1 }
+        assertItWillRing(id)
     }
 
     @Test
