@@ -225,11 +225,24 @@ internal object Activities {
     )
     private val SAYS_HOW_LONG = Regex("""(?i)(?:(?<!\p{L})(?:for|במשך|למשך)(?:$GAP+$ABOUT)*$GAP+(?:כ-?)?|(?<!\p{L})ל-?)$""")
 
+    private val THEN = Regex("""(?i)(?<!\p{L})(?:then|ואז)(?!\p{L})""")
+    private val OR_ELSE = Regex(
+        """(?i)(?:^|[,(–—-])$GAP*(?:or|או)(?!\p{L}),?(?!$GAP+(?:until|till|when|so|more|longer|less|two|עד$GAP+ש\p{L}*|יותר)(?!\p{L}))[^,;]*$""",
+    )
+    private val UP_TO = Regex("""(?i)(?:^$GAP*(?:to|[-–—])|(?<!\p{L})(?:up$GAP+to|עד))$GAP*$""")
+
     /**
      * False for times that only say when something happens ("stir every 5 min", "after 5 min", "in the last 5 min", "add it 5 min
-     * before the end"), or how much longer something takes ("2 min less than the package says").
+     * before the end"), how much longer something takes ("2 min less than the package says"), or how else it could be done ("chill for
+     * 1 h or up to 4 h", "on low for 8 h or on high for 4 h").
      */
-    fun isDuration(text: StepText, span: IntRange): Boolean = isDuration(text.around(span))
+    fun isDuration(text: StepText, span: IntRange): Boolean = isDuration(text.around(span)) && !isAlternative(text, span)
+
+    /** Whether the time at [span] is another choice next to the one before it, and not the next thing to wait for. */
+    private fun isAlternative(text: StepText, span: IntRange): Boolean {
+        val between = text.sinceLastTime(span) ?: return false
+        return !THEN.containsMatchIn(between) && (OR_ELSE.containsMatchIn(between) || UP_TO.containsMatchIn(between))
+    }
 
     private fun isDuration(around: Surroundings): Boolean = when {
         SAYS_WHEN_IN_FRONT.containsMatchIn(around.before) || IS_RELATIVE.containsMatchIn(around.after) -> false

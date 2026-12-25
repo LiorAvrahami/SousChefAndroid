@@ -1,5 +1,8 @@
 package com.lioravrahami.souschef.core.recipe
 
+import com.lioravrahami.souschef.core.units.Dimension
+import com.lioravrahami.souschef.core.units.Units
+
 /** Stands for an amount wherever only the words around it matter. */
 internal const val AMOUNT_MARK = '\uFFFC'
 
@@ -40,6 +43,13 @@ internal class StepText(val text: String) {
             after = masked.substring(minOf(span.last + 1, end), end),
             earlier = masked.substring(0, start),
         )
+    }
+
+    /** What stands between the last time of the same sentence and the one at [span]; null if that is the first. */
+    fun sinceLastTime(span: IntRange): String? {
+        val start = ends.lastOrNull { it <= span.first } ?: 0
+        val last = amounts.lastOrNull { it.span.first >= start && it.span.last < span.first && Units.parse(it.unit)?.dimension == Dimension.TIME }
+        return last?.let { masked.substring(it.span.last + 1, span.first) }
     }
 
     private companion object {

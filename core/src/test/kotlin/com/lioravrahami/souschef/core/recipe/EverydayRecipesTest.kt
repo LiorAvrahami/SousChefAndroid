@@ -44,6 +44,23 @@ class EverydayRecipesTest {
     fun twoMinutesLessThanThePackageIsNoTimer() =
         assertEquals(emptyList<String>(), timers("Cook the pasta 2 minutes less than the package says"))
 
+    /** Another way to do the same is not the next thing to wait for. */
+    @Test
+    fun aChoiceOfTimesIsOneTimer() {
+        assertEquals(listOf("Chill 1 h"), timers("Chill for 1 hour or up to 4 hours"))
+        assertEquals(listOf("Refrigerate 4 h"), timers("Refrigerate for 4 hours (or at least 30 minutes)"))
+        assertEquals(listOf("Cook 8 h"), timers("Cook on low for 8 hours or on high for 4 hours"))
+        assertEquals(listOf("Freezer 10 min"), timers("Place the molds into the freezer for 10 minutes, or in the fridge for 1 hour"))
+        assertEquals(listOf("Bake 1 h 20 min"), timers("Bake for 1 hour 20 minutes to 1 hour 30 minutes"))
+        assertEquals(1, timers("מקררים 30 דקות או עד 4 שעות").size)
+        assertEquals("golden is no other way", 2, timers("Fry for 5 minutes or until golden and bake for 20 minutes").size)
+        assertEquals(2, timers("Bake for 15 minutes, then for another 10 minutes or so").size)
+        assertEquals(
+            listOf("Cool 15 min", "Move it to a rack and let it cool completely 2 h"),
+            timers("Cool for 15 minutes, then move it to a rack and let it cool completely, or for about 2 hours"),
+        )
+    }
+
     @Test
     fun theSecondTimerSaysWhatToDoNow() {
         val eggs = timers("Boil 6 eggs for 7 minutes and put them in cold water for 5 minutes")

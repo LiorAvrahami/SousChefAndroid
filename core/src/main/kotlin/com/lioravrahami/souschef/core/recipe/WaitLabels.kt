@@ -74,8 +74,8 @@ internal object WaitLabels {
     // ------------------------------------------------------------ in front of a time
 
     private val TIME_COMES = Regex(
-        """(?i)(?:$GAP|[,;:(–—-])*(?:$GAP+(?:for|about|around|approximately|roughly|at$GAP+least|up$GAP+to|another|additional|further|""" +
-            """an?|the|first|במשך|למשך|עוד|לעוד|לפחות|בערך|ל-?|כ-?))*(?:$GAP|[,;:(–—-])*$""",
+        """(?i)(?:$GAP|[,;:(–—-])*(?:$GAP+(?:or|and|for|about|around|approximately|roughly|at$GAP+least|up$GAP+to|another|additional|further|""" +
+            """an?|the|first|או|במשך|למשך|עוד|לעוד|לפחות|בערך|ל-?|כ-?))*(?:$GAP|[,;:(–—-])*$""",
     )
 
     /** "Let the batter rest" in "Let the batter rest for another " */
