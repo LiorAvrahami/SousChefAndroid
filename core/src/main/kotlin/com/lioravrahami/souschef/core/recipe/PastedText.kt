@@ -22,7 +22,8 @@ internal object PastedText {
         val steps = withSubheadings(parts.method).flatMap { pages(it, isAlone = parts.method.size == 1) }.map(::toStep)
         val getReady = unmeasured(parts.ingredients.map(ListedItem::bracket), steps).map { Step.Text(GetReady.PREFIX + it) }
         val name = title?.text?.replace(TITLE_PREFIX, "")?.trimEnd(':', ' ')
-        return PastedRecipe(name, getReady + steps, parts.notes.joinToString("\n"))
+        val isGuess = title != null && !title.isHeadline && !startsList(lines)
+        return PastedRecipe(name, getReady + steps, parts.notes.joinToString("\n"), isGuess)
     }
 
     private const val DEGREES = """$GAP?(?:[°º˚]|degrees?)?$GAP?"""
@@ -95,14 +96,31 @@ internal object PastedText {
 
     private fun startsWithTitle(lines: List<Line>): Boolean {
         val first = lines[0]
-        val next = lines.getOrNull(1) ?: return false
+        if (lines.size < 2) return false
         val isItem = first.isNumbered || first.isBulleted
         if (isItem || first.text.length > LONGEST_TITLE || first.text.last() in ".;," || headingOf(first) != null) return false
         if (ingredientAmounts(first.text).isNotEmpty()) return false
         // In front of a list even "Roast chicken" is a title; elsewhere it may as well be the first step.
-        val startsList = next.isNumbered || next.isBulleted || headingOf(next) != null || next.followsBlank && startsWithAmount(next.text)
-        return first.isHeadline || startsList || !first.text.first().isLowerCase() && !isInstruction(first.text)
+        return first.isHeadline || startsList(lines) || !first.text.first().isLowerCase() && !soundsLikeAStep(first.text)
     }
+
+    private fun startsList(lines: List<Line>): Boolean {
+        val next = lines[1]
+        return next.isNumbered || next.isBulleted || headingOf(next) != null || next.followsBlank && startsWithAmount(next.text)
+    }
+
+    /** "In a large bowl mix the dry things", "Butter the tin", "First, boil the water". */
+    private fun soundsLikeAStep(text: String): Boolean {
+        val words = Words.split(text)
+        val (first, second) = words.getOrNull(0) to words.getOrNull(1)
+        return isInstruction(text) || first?.key in STARTS_STEP || first?.key in BUTTERING && second?.key in Words.DETERMINERS ||
+            words.indices.any { i -> i > 0 && Activities.startsJob(words, i) && (words[i].isHebrew || words[i].detached) }
+    }
+
+    private val STARTS_STEP = Words.ADVERBS + Words.PREPOSITIONS
+
+    /** What is done with the things of these names: "Oil the pan". */
+    private val BUTTERING = setOf("butter", "oil", "flour", "salt", "grease", "line", "season", "water", "sugar", "pepper", "dust")
 
     private fun ingredientAmounts(text: String): List<Amount> =
         RecipeText.amounts(listOf(Step.Text(ListedItem.bracket(text)))).filter { it.kind == AmountKind.INGREDIENT }

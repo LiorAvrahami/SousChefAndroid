@@ -108,7 +108,8 @@ private class CookPlanBuilder(private val steps: List<Step>, values: List<Double
     private fun wait(amount: Amount, label: String): CookPage.Wait {
         val seconds = batch.seconds(amount)
         return CookPage.Wait(
-            key = "wait-${amount.stepIndex}-${amount.indexInStep}", stepIndex = amount.stepIndex, label = label,
+            // By the lasting identity of the amount: a step that is added while it cooks must not part the timer from its page.
+            key = "wait-" + amount.knobId.ifEmpty { "${amount.stepIndex}-${amount.indexInStep}" }, stepIndex = amount.stepIndex, label = label,
             seconds = seconds, amountIndex = amount.index, usualSeconds = batch.usualSeconds(amount).takeIf { it != seconds },
         )
     }

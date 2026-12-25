@@ -69,6 +69,57 @@ class CooksDecisionsTest {
 
     private fun notes(d: RecipeDetails) = describe(d).notebook().filterIsInstance<NotebookEntry.Note>()
 
+    /** "Preheat to 180 °C ... bake at 180 °C" */
+    private fun cake(): RecipeDetails {
+        val (recipe, versions) = Knobs.sync(
+            Recipe(id = "bread", name = "Cake", createdAt = noon),
+            listOf(
+                RecipeVersion(
+                    id = "v1", recipeId = "bread", name = "Original", createdAt = noon,
+                    steps = listOf(
+                        Step.Text("Preheat the oven to 180[°C]"), Step.Text("Mix 250[g] flour with 2[g] salt and 3[] eggs"), Step.Text("Bake at 180[°C] for 40[min]"),
+                        Step.Text("Sprinkle it with 1[g] salt"),
+                    ),
+                ),
+            ),
+        )
+        return RecipeDetails(recipe, versions, emptyList())
+    }
+
+    @Test
+    fun oneOvenHasOneSwitch() {
+        fun oven(d: RecipeDetails) = describe(d).tweaks(null, thinking = false).single { "oven" in it.name.lowercase() }
+        val ids = RecipeText.amounts(cake().current!!.steps).filter { it.unit == "°C" }.map { it.knobId }
+        assertEquals(2, ids.size)
+        assertTrue(oven(cake()).tuning)
+
+        val fixed = cake().allowTweaks(oven(cake()).amount.knobId, on = false, "Oven temperature", noon)
+        assertFalse(oven(fixed).tuning)
+        assertEquals(DecidedBy.COOK, oven(fixed).decidedBy)
+        val free = fixed.allowTweaks(oven(fixed).amount.knobId, on = true, "Oven temperature", noon + 1)
+        assertTrue(oven(free).tuning)
+
+        // Sous Chef or an old lock may have fixed only the second place.
+        val second = cake().let { d -> d.copy(recipe = d.recipe.copy(brain = d.brain.copy(knobs = d.brain.knobs.map { if (it.id == ids[1]) it.copy(tuning = false, reason = "Fine as it is") else it }))) }
+        assertFalse("then the oven is fixed", oven(second).tuning)
+        assertEquals("Fine as it is", oven(second).reason)
+        assertTrue("and one tap sets it free", oven(second.allowTweaks(ids[0], on = true, "Oven temperature", noon)).tuning)
+    }
+
+    @Test
+    fun namesakesSayWhereTheyAre() {
+        val salts = describe(cake()).tweaks(null, thinking = false).filter { "salt" in it.name.lowercase() }
+        assertEquals(listOf("Salt (step 2)" to "Mix flour with salt and eggs", "Salt (step 4)" to "Sprinkle it with salt"), salts.map { it.name to it.where })
+        assertNull(describe(cake()).tweaks(null, thinking = false).single { it.name == "Flour" }.where)
+    }
+
+    @Test
+    fun aDinnerForManySaysThatItDoesNotCount() {
+        val d = bread().cooked("one", 7.0, 1).cooked("two", 7.0, 2).cooked("guests", 4.0, 3).let { d -> d.copy(trials = d.trials.dropLast(1) + d.trials.last().copy(scale = 3.0)) }
+        val runs = describe(d).notebook().filterIsInstance<NotebookEntry.Run>().associate { it.trialId to it.doubt }
+        assertEquals(mapOf("guests" to "Doesn't count: 3× batch", "two" to null, "one" to null), runs)
+    }
+
     @Test
     fun theCookMayAskTheirOwnQuestions() {
         val asked = bread().askAbout("not sour enough ", " too sour", noon)

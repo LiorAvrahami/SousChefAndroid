@@ -15,6 +15,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -331,6 +332,20 @@ class EditorViewModelTest {
         assertEquals(listOf("Boil 2 eggs", "Peel them"), cards.map { it.draft.text })
     }
 
+    /** The recipe has a name already, so what looked like a title may be its first step. */
+    @Test
+    fun aGuessedTitleIsNotLost() {
+        val vm = editor()
+        vm.ready()
+        vm.rename("Pancakes")
+        vm.openPaste("Dry things together\nAdd 2 eggs and 1 cup milk\nFry in butter")
+        eventually("the reading") { vm.pasted?.takeIf { it.steps.isNotEmpty() } }
+        vm.usePasted()
+        val state = vm.waitFor("the cards") { it.page == Page.Writing && it.cards.isNotEmpty() }
+        assertEquals("Pancakes", state.name)
+        assertEquals(listOf("Dry things together", "Add 2 eggs and 1 cup milk", "Fry in butter"), state.cards.map { it.draft.text })
+    }
+
     @Test
     fun anAnswerThatComesTooLateChangesNothing() {
         val isLate = CompletableDeferred<Unit>()
@@ -342,7 +357,8 @@ class EditorViewModelTest {
         eventually("him to read") { vm.help as? Help.Reading }
         vm.rewritePasted("Boil 2 eggs")
         sousChef.complete(PastedRecipe("Bread", listOf(Step.Text("Mix 2[cups] flour"))))
-        runBlocking { isLate.await() }
+        // On a very busy machine he is stopped before he has begun, and then there is no answer that could come too late.
+        runBlocking { withTimeoutOrNull(10_000) { isLate.await() } }
         eventually("my own reading of the new text") { vm.pasted?.takeIf { recipe -> recipe.steps.map { it.text } == listOf("Boil 2 eggs") } }
         Thread.sleep(200)
         eventually("still the new text") { vm.pasted?.takeIf { it.name == null } }

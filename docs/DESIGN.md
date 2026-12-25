@@ -70,15 +70,17 @@ Every evaluation is a real dinner, so evaluations are treated as infinitely expe
   moves each taste ("too dry", "too salty", and one taste nobody asks about) and what every fault costs (`Story`, sampled with sequential Monte Carlo and
   Hamiltonian moves in `StorySampler`). Some are smooth *landscapes* that believe in no such story (`Terrain`, a Gaussian process). The runs decide how much
   each kind counts. What every cook knows (`KitchenSense`) and what Claude says are soft evidence. A run with a much bigger or smaller batch than
-  usual counts less, because rice for eight in the time for two says little about rice for two.
+  usual does not count as soon as something is heated or has to rest, because rice for eight in the time for two says nothing about rice for two (`Batches`).
 - **The next experiment.** Every possible experiment is cooked in all worlds: which rating would come back, how much better would the best recipe be
   then, and how good is the meal itself (`Planner`)? The most valuable one wins. It changes at most a few amounts, enough to be tasted but not too far, and never
-  below a food-safety limit.
+  below a food-safety limit. After "too dry" and "too wet" it lies in between, and nothing is cooked a third time.
+  An amount that has turned out to be steep (from "way too dry" to "way too wet" within a fifth more water) is treated as such from then on.
 - **The recipe** changes only when a run that was really cooked is believed to be better, with the noise of ratings taken into account, and never against
   the cook's word or below a food-safety limit. Only the cook may go lower, by hand.
 
-Measured on 150 simulated kitchens that were not used while building it, with ratings as noisy as real ones: after ten experiments it has found 65 % of the possible
-improvement, and one meal in a hundred was clearly worse than the original recipe. The first version of this app had found 31 %, and every third meal was a bad one.
+Measured on 150 simulated kitchens that were not used while building it, with ratings as noisy as real ones and through the complete loop of the app: after six
+experiments it has found 52 % of the possible improvement, after ten 58 %, after twenty 66 %. One meal in a hundred was clearly worse than the original recipe. The first
+version of this app had found 31 % after ten, and every third meal was a bad one.
 `ManyDinnersTest` cooks some of these seasons again with every build.
 
 ## Timers

@@ -66,7 +66,13 @@ internal sealed interface Page {
 
 /** What was understood of a pasted text. Without [steps] nothing was. */
 @Immutable
-internal data class ReadRecipe(val name: String?, val steps: List<StepDraft>, val notes: String = "")
+internal data class ReadRecipe(
+    val name: String?,
+    val steps: List<StepDraft>,
+    val notes: String = "",
+    /** The [name] may just as well be the first step. */
+    val nameIsGuess: Boolean = false,
+)
 
 /** Whether Sous Chef reads the pasted text, too. */
 internal sealed interface Help {

@@ -47,6 +47,19 @@ class KnobsTest {
         assertEquals("s", knobs.last().unit)
     }
 
+    /** "To find out what happens with less amount" would cost a dinner, and the dough would be the same. */
+    @Test
+    fun whatOnlySaysHowIsNoExperiment() {
+        fun mayChange(typed: String) = Knobs.assign(steps(RecipeText.bracket(typed)), emptyList()).knobs.filter { it.tuning }.map { it.name }
+        for (how in listOf(
+            "Divide into 4 balls of 250 g each", "Shape into 40 g balls", "Form 4 patties of 150 g", "Use a 1/4 cup measure to scoop the batter",
+            "Pour 2 tbsp of the mixture into the pan", "Cut into 2 cm cubes", "Stir every 5 min", "מחלקים ל-8 כדורים של 85 גרם",
+        )) assertEquals(how, emptyList<String>(), mayChange(how))
+        assertEquals("the cheese matters", listOf("cheese"), mayChange("Put 30 g cheese on each pizza"))
+        assertEquals("bought, not made", listOf("filo dough"), mayChange("Unfold 250 g filo dough"))
+        assertEquals("a choice of times", listOf("chill time"), mayChange("Chill for 1 hour or up to 4 hours"))
+    }
+
     // ---------------------------------------------------------------- recognising amounts
 
     @Test

@@ -114,12 +114,22 @@ object Knobs {
     private fun locked(knob: Knob) = knob.copy(tuning = false, decidedBy = DecidedBy.COOK, reason = "You locked this amount")
 
     private fun newKnob(id: String, amount: Amount, step: Step): Knob {
-        val saysHow = Naming.isSize(amount.unit) || amount.kind == AmountKind.TIME && step is Step.Text &&
-            !Activities.isDuration(StepText(step.text), checkNotNull(amount.span))
+        val saysHow = saysHow(amount, step)
         return Knob(
             id = id, name = Naming.label(amount), kind = amount.kind, unit = amount.unit,
             tuning = !saysHow, reason = if (saysHow) "It says how to do it, not how much to take" else "",
         )
+    }
+
+    /** How big the cubes are, how often to stir, what each ball weighs: a dinner is too precious to find out about that. */
+    private fun saysHow(amount: Amount, step: Step): Boolean {
+        if (Naming.isSize(amount.unit)) return true
+        val text = StepText((step as? Step.Text ?: return false).text)
+        return when (amount.kind) {
+            AmountKind.TIME -> !Activities.isDuration(text, checkNotNull(amount.span))
+            AmountKind.TEMPERATURE -> false
+            AmountKind.INGREDIENT -> Units.parse(amount.unit) != null && (amount.name.isBlank() || PerPiece.isPortion(amount.name))
+        }
     }
 
     private val NOT_ID = Regex("""[^\p{L}\p{N}]+""")

@@ -28,7 +28,7 @@ class RateReminder(context: Context, params: WorkerParameters) : CoroutineWorker
         val trialId = inputData.getString(TRIAL_ID) ?: return Result.success()
         val repository = AppContainer.from(applicationContext).repository
         val trial = repository.trial(trialId)?.takeIf { it.status == TrialStatus.IN_PROGRESS } ?: return Result.success()
-        val name = repository.details(trial.recipeId)?.recipe?.name ?: return Result.success()
+        val name = repository.details(trial.recipeId)?.recipe?.takeIf { it.deletedAt == null }?.name ?: return Result.success()
         show(trialId, name)
         return Result.success()
     }

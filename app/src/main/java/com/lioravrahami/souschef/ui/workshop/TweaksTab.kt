@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lioravrahami.souschef.core.model.DecidedBy
 import com.lioravrahami.souschef.core.units.AmountFormatter
@@ -169,6 +170,15 @@ private fun TweakCard(tweak: Tweak, chefConnected: Boolean, actions: TweaksActio
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(tweak.name, style = MaterialTheme.typography.titleLarge.balanced())
+                tweak.where?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(tweak.view.primary.unbroken(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     tweak.view.secondary?.let { Text(it.unbroken(), style = MaterialTheme.typography.titleMedium, color = scheme.primary) }

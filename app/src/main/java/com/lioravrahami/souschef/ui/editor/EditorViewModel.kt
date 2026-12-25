@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lioravrahami.souschef.AppContainer
 import com.lioravrahami.souschef.core.chef.LlmException
+import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.recipe.PastedRecipe
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.units.AmountFormatter
@@ -142,7 +143,7 @@ internal class EditorViewModel(
     private fun readMyself(text: String): ReadRecipe? =
         if (text.isBlank()) null else safely { RecipeText.parsePasted(text).read() } ?: ReadRecipe(null, emptyList())
 
-    private fun PastedRecipe.read() = ReadRecipe(name, steps.mapIndexed { i, step -> StepDraft.of(i, step) }, notes)
+    private fun PastedRecipe.read() = ReadRecipe(name, steps.mapIndexed { i, step -> StepDraft.of(i, step) }, notes, nameIsGuess)
 
     private suspend fun keepDraft() = changesOf { it }.collectLatest {
         delay(KEEP_AFTER_MS)
@@ -313,7 +314,9 @@ internal class EditorViewModel(
     }
 
     private fun Work.withSteps(recipe: ReadRecipe): Work {
-        val longer = draft.append(recipe.steps.mapNotNull { it.source })
+        // The recipe has a name already, so what was only a guess may be its first step. One too many can be thrown out, a lost one is missed too late.
+        val first = recipe.name?.takeIf { recipe.nameIsGuess && draft.name.isNotBlank() && !draft.name.trim().equals(it.trim(), ignoreCase = true) }
+        val longer = draft.append(listOfNotNull(first?.let { Step.Text(it) }) + recipe.steps.mapNotNull { it.source })
         return copy(
             draft = longer.copy(
                 name = longer.name.ifBlank { recipe.name.orEmpty() },

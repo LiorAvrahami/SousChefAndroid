@@ -326,7 +326,7 @@ private fun BackupCard(state: BackupState, lastSaved: Long?, today: LocalDate, a
             BigButton("Restore", actions::restoreBackup, role = ButtonRole.QUIET, icon = SousIcons.History, enabled = busy == null)
         }
         Text(
-            "Restoring only adds what is missing. It never deletes or changes anything.",
+            "Restoring only adds what is missing. It never deletes anything.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

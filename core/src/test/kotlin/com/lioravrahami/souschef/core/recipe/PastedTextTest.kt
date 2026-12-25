@@ -2,6 +2,8 @@ package com.lioravrahami.souschef.core.recipe
 
 import com.lioravrahami.souschef.core.model.Step
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -215,6 +217,25 @@ class PastedTextTest {
         assertNull("the first step", name("Mix flour and water", "Bake"))
         assertNull("an ingredient", name("some olive oil", "1 cup rice"))
         assertNull(name("just one line"))
+    }
+
+    /** Notes and chats have no title. Losing their first step without a word would be worse than no name. */
+    @Test
+    fun aFirstStepIsNoTitle() {
+        for (first in listOf(
+            "In a large bowl mix the dry things", "First, boil the water", "For the dough, mix flour and water", "Butter the tin", "Oil the pan",
+            "With a mixer, beat butter and sugar", "Gently fold in the egg whites", "בקערה גדולה מערבבים קמח ומים",
+        )) {
+            val recipe = RecipeText.parsePasted("$first\nAdd 2 eggs and 1 cup milk\nFry in butter")
+            assertNull(first, recipe.name)
+            assertEquals(first, 3, recipe.steps.size)
+        }
+        for (title in listOf("Mom's chicken soup", "Butter chicken", "Rice in the microwave", "עוגת שוקולד")) {
+            val recipe = RecipeText.parsePasted("$title\nMix 200 g flour with 2 eggs\nBake for 20 min")
+            assertEquals(title, recipe.name)
+            assertTrue("nothing but its place says so", recipe.nameIsGuess)
+        }
+        assertFalse(RecipeText.parsePasted("Butter chicken\nIngredients\n1 chicken\nMethod\nFry it").nameIsGuess)
     }
 
     @Test

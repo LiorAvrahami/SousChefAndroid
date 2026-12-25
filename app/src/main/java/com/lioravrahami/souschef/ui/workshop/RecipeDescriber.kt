@@ -13,13 +13,16 @@ import com.lioravrahami.souschef.core.model.RecipeVersion
 import com.lioravrahami.souschef.core.model.Step
 import com.lioravrahami.souschef.core.model.Trial
 import com.lioravrahami.souschef.core.model.TrialStatus
+import com.lioravrahami.souschef.core.optimizer.Batches
 import com.lioravrahami.souschef.core.recipe.Amount
+import com.lioravrahami.souschef.core.recipe.AmountNames
 import com.lioravrahami.souschef.core.recipe.Changes
 import com.lioravrahami.souschef.core.recipe.CookPage
 import com.lioravrahami.souschef.core.recipe.CookPlanner
 import com.lioravrahami.souschef.core.recipe.Knobs
 import com.lioravrahami.souschef.core.recipe.RecipeText
 import com.lioravrahami.souschef.core.recipe.Safety
+import com.lioravrahami.souschef.core.recipe.SameOven
 import com.lioravrahami.souschef.core.recipe.TextPiece
 import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.ui.rate.NextExperiment
@@ -37,11 +40,15 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
     private val today: List<Amount> = amounts[current?.id].orEmpty()
     private val floors: Map<Int, Double> = current?.let(Safety::floors).orEmpty()
     private val changes = Changes(formatter)
+    private val batches = Batches(details)
+
+    /** Runs that teach nothing: the cook or Sous Chef has said so, or the batch was much bigger or smaller than usual. */
+    private val Trial.isLeftOut: Boolean get() = isIgnored || !batches.isUsual(this)
 
     // ---------------------------------------------------------------- Experiments
 
     fun runs(): List<ScoredRun> = details.doneTrials.map {
-        ScoredRun(it.id, it.cookedAt, it.overallScore ?: 0.0, it.mode.isExperiment, it.isIgnored)
+        ScoredRun(it.id, it.cookedAt, it.overallScore ?: 0.0, it.mode.isExperiment, it.isLeftOut)
     }
 
     /** Null while [plan] is not known. */
@@ -72,7 +79,7 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         differences = differences(trial),
         comment = trial.notes.trim(),
         tastes = tastes(trial, details.axes),
-        doubt = doubt(trial),
+        doubt = doubt(trial) ?: "Doesn't count: ${AmountFormatter.number(trial.scale)}× batch".takeIf { !batches.isUsual(trial) },
     )
 
     private fun otherThanCurrent(version: RecipeVersion): String? = version.name.takeIf { version.id != current?.id }
@@ -105,8 +112,27 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
      * recipe before its last change: an old curve is better than none.
      */
     fun tweaks(insight: Insight?, thinking: Boolean): List<Tweak> = today
-        .mapNotNull { amount -> details.knob(amount.knobId)?.let { describe(it, amount, insight, thinking) } }
+        // The oven is preheated and used, but it is one oven.
+        .filter { leaders[it.index] == it.index }
+        .mapNotNull { amount -> knobOf(amount)?.let { describe(it, amount, insight, thinking) } }
         .sortedByDescending { it.tuning }
+
+    private val leaders = SameOven.leaders(today)
+    private val names = AmountNames(current?.steps.orEmpty(), today)
+
+    /** With an oven, the word about any of its places holds for all of them. */
+    private fun knobOf(amount: Amount): Knob? {
+        val all = today.filter { leaders[it.index] == amount.index }.mapNotNull { details.knob(it.knobId) }
+        val own = all.firstOrNull() ?: return null
+        return (if (own.tuning) all.firstOrNull { !it.tuning } else null)?.let { own.copy(tuning = false, decidedBy = it.decidedBy, reason = it.reason) } ?: own
+    }
+
+    /** What is done in the step of [amount], if it takes that to tell it from another one. */
+    private fun whereIs(amount: Amount): String? {
+        names.stepOf(amount) ?: return null
+        val page = CookPlanner.plan(current?.steps.orEmpty(), formatter = formatter).pages.first { it.stepIndex == amount.stepIndex }
+        return if (page is CookPage.Do) page.plainText else (page as CookPage.Wait).label
+    }
 
     private fun describe(knob: Knob, amount: Amount, insight: Insight?, thinking: Boolean): Tweak {
         val hasRuns = details.doneTrials.isNotEmpty()
@@ -115,7 +141,8 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
         val verdict = curve?.verdict(amount.value) ?: Verdict.UNKNOWN
         return Tweak(
             amount = amount,
-            name = knob.name.replaceFirstChar { it.uppercase() },
+            name = names.of(amount).replaceFirstChar { it.uppercase() },
+            where = whereIs(amount),
             view = formatter.view(amount.value, amount.unit, amount.name),
             tuning = knob.tuning,
             range = range(knob, amount),
@@ -162,7 +189,7 @@ internal class RecipeDescriber(private val details: RecipeDetails, private val f
 
     private fun snapped(value: Double, amount: Amount) = Knobs.snap(value, amount.unit, amount.kind)
 
-    private fun dots(knob: Knob, amount: Amount): List<Dot> = details.doneTrials.filter { !it.isIgnored }.mapNotNull { trial ->
+    private fun dots(knob: Knob, amount: Amount): List<Dot> = details.doneTrials.filter { !it.isLeftOut }.mapNotNull { trial ->
         val own = amounts[trial.versionId]?.firstOrNull { it.knobId == knob.id && it.unit == amount.unit }
         val used = own?.let { trial.values.getOrNull(it.index) }
         val score = trial.overallScore

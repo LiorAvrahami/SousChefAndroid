@@ -342,4 +342,14 @@ class CookPlannerTest {
         assertEquals("300 g", sum.usual!!.primary)
         assertNull(plan(*steps, scale = 2.0).gather.single().usual)
     }
+
+    /** Somebody adds a line to the recipe while the rice is in the microwave: the timer still belongs to the microwave. */
+    @Test
+    fun aTimerStaysWithItsPageWhenTheRecipeGrows() {
+        val rice = listOf(Step.Text("Fry 1[] onion for 5[min]", knobs = listOf("onion", "fry_time")), Step.Wait("Microwave", 900, knob = "microwave_time"))
+        fun keys(steps: List<Step>) = CookPlanner.plan(steps).pages.filterIsInstance<CookPage.Wait>().associate { it.label to it.key }
+        assertEquals(keys(rice), keys(listOf(Step.Text("Take out the big bowl")) + rice))
+        val sides = listOf(Step.Text("Fry it for 3[min] on each side", knobs = listOf("fry_time")))
+        assertEquals("two waits, two pages", 2, keys(sides).values.distinct().size)
+    }
 }

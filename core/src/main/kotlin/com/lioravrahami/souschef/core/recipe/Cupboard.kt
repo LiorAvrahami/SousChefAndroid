@@ -27,16 +27,19 @@ internal class Cupboard(private val batch: Batch, private val getReady: GetReady
     private fun isMade(name: List<String>): Boolean = when {
         name.isEmpty() || name.any { it in Words.PORTIONS || it in BOUGHT } -> false
         name.last() in WATER || name.first() == "מי" -> name.any { it in COOKING }
-        else -> name.last() in MADE
+        else -> isMixed(name)
     }
 
-    private companion object {
-        val MADE = "batter dough filling mixture בצק הבצק בלילה הבלילה מלית המלית מילוי המילוי תערובת התערובת".split(' ').toSet()
-        val WATER = setOf("water", "liquid")
-        val COOKING = "pasta cooking starchy soaking reserved פסטה הפסטה בישול הבישול השריה".split(' ').toSet()
-        val BOUGHT = "puff filo phyllo bought ready frozen".split(' ').toSet()
+    companion object {
+        private val MADE = "batter dough filling mixture בצק הבצק בלילה הבלילה מלית המלית מילוי המילוי תערובת התערובת".split(' ').toSet()
+        private val WATER = setOf("water", "liquid")
+        private val COOKING = "pasta cooking starchy soaking reserved פסטה הפסטה בישול הבישול השריה".split(' ').toSet()
+        private val BOUGHT = "puff filo phyllo bought ready frozen".split(' ').toSet()
 
         /** Bought as well, but not when it says "2[tbsp] of the sauce". */
-        val MADE_WHEN_TAKEN_FROM = MADE + WATER + setOf("marinade", "sauce", "glaze", "topping")
+        private val MADE_WHEN_TAKEN_FROM = MADE + WATER + setOf("marinade", "sauce", "glaze", "topping")
+
+        /** Whether the ingredient with this [name] was mixed by the cook a moment ago: "pizza dough", but not "filo dough". */
+        fun isMixed(name: List<String>): Boolean = name.lastOrNull() in MADE && name.none { it in Words.PORTIONS || it in BOUGHT }
     }
 }

@@ -117,4 +117,10 @@ object RecipeText {
 }
 
 /** Result of reading a pasted recipe. */
-data class PastedRecipe(val name: String?, val steps: List<Step>, val notes: String = "")
+data class PastedRecipe(
+    val name: String?,
+    val steps: List<Step>,
+    val notes: String = "",
+    /** Nothing but its place and its words says that the first line is a [name]. */
+    val nameIsGuess: Boolean = false,
+)

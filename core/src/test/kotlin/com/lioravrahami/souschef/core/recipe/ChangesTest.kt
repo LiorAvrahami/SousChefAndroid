@@ -52,6 +52,33 @@ class ChangesTest {
         assertEquals("+3 g salt", changes.between(listOf(Step.Text("0[g] salt")), null, listOf(3.0)).single().short)
     }
 
+    /** "More salt": in the pot, in the sauce or in the salad? */
+    @Test
+    fun namesakesAreToldApartByTheirStep() {
+        val pasta = listOf(
+            Step.Text("Boil 2[l] water with 10[g] salt"), Step.Text("Fry 1[] onion for 5[min]"),
+            Step.Text("Dress the salad with 2[g] salt and 1[tbsp] oil"), Step.Text("Fry the bread for 5[min]"),
+        )
+        val found = changes.between(pasta, null, listOf(2.5, 12.0, 1.0, 6.0, 3.0, 2.0, 7.0))
+        assertEquals(
+            listOf(
+                "water: 2000 g → 2500 g", "salt (step 1): 10 g → 12 g", "fry time (step 2): 5 min → 6 min",
+                "salt (step 3): 2 g → 3 g", "oil: 14 g → 28 g", "fry time (step 4): 5 min → 7 min",
+            ),
+            found.map { it.text },
+        )
+        assertEquals("+1 min fry (step 2)", found[2].short)
+    }
+
+    @Test
+    fun oneOvenIsOneChange() {
+        val cake = listOf(Step.Text("Preheat the oven to 180[°C]"), Step.Text("Bake at 180[°C] for 40[min]"))
+        val change = changes.between(cake, null, listOf(170.0, 170.0, 40.0)).single()
+        assertEquals("oven temperature: 180 °C → 170 °C", change.text)
+        assertEquals(listOf(0, 1), change.places)
+        assertEquals("a run may have done otherwise", 2, changes.between(cake, null, listOf(170.0, 160.0, 40.0)).size)
+    }
+
     @Test
     fun sizesMustMatch() {
         assertTrue(changes.between(steps, null, listOf(1.0)).isEmpty())

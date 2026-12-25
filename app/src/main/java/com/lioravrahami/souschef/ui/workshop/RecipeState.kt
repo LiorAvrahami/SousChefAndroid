@@ -133,7 +133,7 @@ internal data class TasteQuestion(val id: String, val low: String, val high: Str
 internal data class Tweak(
     /** The amount as it is in today's recipe. */
     val amount: Amount,
-    /** "Water", "Bake time" */
+    /** "Water", "Bake time"; "Salt (step 5)" if there is more than one. */
     val name: String,
     val view: AmountView,
     /** Whether experiments may change it. */
@@ -145,6 +145,8 @@ internal data class Tweak(
     /** The curve in one plain sentence. */
     val story: String,
     val picture: Picture,
+    /** What is done in the step of this amount, when another one has the same name. */
+    val where: String? = null,
 )
 
 /** How far experiments may go, in the unit of the amount. */

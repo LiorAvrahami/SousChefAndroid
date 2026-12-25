@@ -102,6 +102,13 @@ internal object PerPiece {
 
     // ------------------------------------------------------------ sizes
 
+    /** What a dough or batter is measured out with: "a 1/4[cup] measure", "200[ml] ramekins". */
+    private val TOOLS = setOf("measure", "measures", "scoop", "scoops", "ladle", "ladles", "ramekin", "ramekins", "mould", "moulds", "mold", "molds", "jars", "glasses")
+
+    /** Whether an amount with this [name] is a part of what is there already: "40[g] balls", "2[tbsp] of the batter". */
+    fun isPortion(name: String): Boolean =
+        Words.split(name).lastOrNull()?.key.let { it in PIECES || it in TOOLS } || Cupboard.isMixed(Words.ingredient(name))
+
     private val WEIGHED = setOf(Dimension.MASS, Dimension.VOLUME)
 
     /** What food is shaped into: always several of them. */

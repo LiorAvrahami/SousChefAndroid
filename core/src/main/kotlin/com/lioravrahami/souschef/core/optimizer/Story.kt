@@ -31,14 +31,11 @@ internal class StoryModel(private val columns: List<Notebook.Column>, scales: Li
     private val top = sides + tastes
     val size = top + 1
 
-    /**
-     * What a notch may do to a taste: with a chance of [up] or [down] it moves it by about [size], otherwise by practically nothing.
-     * Some movers are much stronger than one would think: water in a dough, or the last minutes in the oven.
-     */
+    /** What a notch may do to a taste: with a chance of [up] or [down] it moves it by about [size], otherwise by practically nothing. */
     private class Effect(up: Double, down: Double, size: Double, spread: Double) {
-        val chances = doubleArrayOf(up * (1 - STRONG), up * STRONG, down * (1 - STRONG), down * STRONG, 1 - up - down)
-        val sizes = doubleArrayOf(size, STRONG_SIZE, -size, -STRONG_SIZE, 0.0)
-        val spreads = doubleArrayOf(spread, STRONG_SPREAD, spread, STRONG_SPREAD, NO_EFFECT)
+        val chances = doubleArrayOf(up, down, 1 - up - down)
+        val sizes = doubleArrayOf(size, -size, 0.0)
+        val spreads = doubleArrayOf(spread, spread, NO_EFFECT)
         val logs = DoubleArray(WAYS) { ln(maxOf(chances[it], NEVER)) - ln(spreads[it]) }
 
         fun draw(dice: Dice): Double {
@@ -101,7 +98,9 @@ internal class StoryModel(private val columns: List<Notebook.Column>, scales: Li
                 // "Strongly" (2) moves twice as far as "clearly" (1).
                 if (size == DRIVER) size = (DRIVER * abs(hint)).coerceIn(0.4, 1.6)
             }
-            Effect(up, down, size, spread)
+            val steep = column.steep[k]
+            if (steep == 0.0) Effect(up, down, size, spread)
+            else Effect(up = if (steep > 0) SHOWN else 1 - SHOWN, down = if (steep > 0) 1 - SHOWN else SHOWN, abs(steep), abs(steep) / 3)
         }
     }
 
@@ -282,13 +281,11 @@ internal class StoryModel(private val columns: List<Notebook.Column>, scales: Li
         private const val DRIVER_SPREAD = 0.35
         private const val NO_EFFECT = 0.1
 
-        /** Up, strongly up, down, strongly down, or nothing. */
-        private const val WAYS = 5
+        /** Up, down, or nothing. */
+        private const val WAYS = 3
 
-        /** The part of the movers that are strong, and what they do. */
-        private const val STRONG = 0.12
-        private const val STRONG_SIZE = 2.2
-        private const val STRONG_SPREAD = 0.9
+        /** How sure it is that an amount does what two dinners have shown. */
+        private const val SHOWN = 0.98
         private const val BEND = 0.07
 
         /** Chance that other steps move a taste up (and down). */

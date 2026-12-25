@@ -14,7 +14,7 @@ class Changes(private val formatter: AmountFormatter = AmountFormatter()) {
         val amount: Amount,
         val from: Double,
         val to: Double,
-        /** "water", "bake time", "oven temperature". */
+        /** "water", "bake time", "oven temperature"; "salt (step 5)" if the recipe takes salt more than once. */
         val name: String,
         /** "420 g", "20 min", "180 °C", "2 eggs". */
         val fromText: String,
@@ -37,10 +37,11 @@ class Changes(private val formatter: AmountFormatter = AmountFormatter()) {
     fun between(steps: List<Step>, from: List<Double>?, to: List<Double>): List<Change> {
         val amounts = RecipeText.amounts(steps)
         if (to.size != amounts.size || from != null && from.size != amounts.size) return emptyList()
+        val names by lazy { AmountNames(steps, amounts) }
         val changes = amounts.mapNotNull { amount ->
             val before = RecipeText.usable(from?.get(amount.index) ?: amount.value, amount.value)
             val after = RecipeText.usable(to[amount.index], amount.value)
-            if (isSame(amount, before, after)) null else change(amount, before, after)
+            if (isSame(amount, before, after)) null else change(amount, names.of(amount), before, after)
         }
         val leaders = SameOven.leaders(amounts)
         return changes.groupBy { Triple(leaders[it.amount.index], it.from, it.to) }.values.map { same ->
@@ -53,11 +54,11 @@ class Changes(private val formatter: AmountFormatter = AmountFormatter()) {
     private fun isSame(amount: Amount, a: Double, b: Double) =
         if (amount.span == null) a.roundToInt() == b.roundToInt() else Numbers.same(a, b)
 
-    private fun change(amount: Amount, from: Double, to: Double): Change {
+    private fun change(amount: Amount, name: String, from: Double, to: Double): Change {
         val texts = describe(amount, from) to describe(amount, to)
         // Too close for measuring cups: then the plain numbers have to tell the difference.
         val (fromText, toText) = if (texts.first != texts.second) texts else plain(amount, from) to plain(amount, to)
-        val change = Change(amount, from, to, Naming.label(amount), fromText, toText, relative = if (from > 0) to / from - 1 else 1.0)
+        val change = Change(amount, from, to, name, fromText, toText, relative = if (from > 0) to / from - 1 else 1.0)
         change.shortText = short(change)
         return change
     }
@@ -77,7 +78,7 @@ class Changes(private val formatter: AmountFormatter = AmountFormatter()) {
             AmountKind.TEMPERATURE -> sign + AmountFormatter.temperature(difference, change.amount.unit)
             AmountKind.TIME -> {
                 val seconds = (difference * (Units.parse(change.amount.unit)?.toBase ?: 1.0)).roundToInt()
-                "$sign${AmountFormatter.duration(seconds)} ${change.name.removeSuffix("time").trim()}".trim()
+                "$sign${AmountFormatter.duration(seconds)} ${change.name.replace(TIME, "").trim()}".trim()
             }
             AmountKind.INGREDIENT -> when {
                 change.from > 0 -> "$sign${percent(abs(change.relative))} % ${change.name}"
@@ -85,6 +86,9 @@ class Changes(private val formatter: AmountFormatter = AmountFormatter()) {
             }
         }
     }
+
+    /** "+2 min bake", "+2 min bake (step 5)" */
+    private val TIME = Regex(""" ?time(?=$| \()""")
 
     /** Whole percents; tenths where that would say 0. */
     private fun percent(share: Double): String =

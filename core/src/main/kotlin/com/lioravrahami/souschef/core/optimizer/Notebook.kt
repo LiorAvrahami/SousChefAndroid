@@ -15,6 +15,7 @@ import com.lioravrahami.souschef.core.units.AmountFormatter
 import com.lioravrahami.souschef.core.units.Pantry
 import com.lioravrahami.souschef.core.units.Units
 import kotlin.math.abs
+import kotlin.math.sign
 
 /**
  * A recipe and its runs in numbers. Every knob is a column, measured in notches from where the recipe started (see [Dial]).
@@ -84,7 +85,13 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
         val isHeat: Boolean,
         /** What is expected of a notch more, by scale; see [com.lioravrahami.souschef.core.model.AxisLink.effect]. */
         val effects: DoubleArray,
-    )
+    ) {
+        /**
+         * How many steps of a scale a notch more has really moved the taste, where that was much more than one would think: water in a
+         * dough, or the last minutes in the oven. 0 = nothing of that kind was seen.
+         */
+        val steep = DoubleArray(effects.size)
+    }
 
     val scales: List<RatingAxis> = details.axes
 
@@ -138,6 +145,29 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
                 weight = trial.extra.trust.coerceIn(0.0, 1.0),
             )
         }
+        noteSteepAmounts()
+    }
+
+    /** "Way too dry" with 340 g of water and "way too wet" with 400 g, everything else being equal. An answer is rounded, so a step may be too many. */
+    private fun noteSteepAmounts() {
+        for ((column, pairs) in opposites().groupBy { it.column }) for (scale in scales.indices) {
+            val seen = pairs.mapNotNull { (_, low, high) ->
+                val moved = high.said[scale] - low.said[scale]
+                if (low.said[scale] * high.said[scale] < 0) (moved - sign(moved)) / (high.at[column] - low.at[column]) else null
+            }
+            val average = if (seen.isEmpty()) 0.0 else seen.average()
+            if (abs(average) > STEEP) columns[column].steep[scale] = average.coerceIn(-STEEPEST, STEEPEST)
+        }
+    }
+
+    /** Two runs that differ in one amount only, and on one scale the cook has complained about both sides. */
+    private data class Opposites(val column: Int, val low: Run, val high: Run)
+
+    private fun opposites(): List<Opposites> = runs.flatMap { a ->
+        runs.mapNotNull { b ->
+            val column = a.at.indices.singleOrNull { abs(a.at[it] - b.at[it]) >= ALIKE }
+            if (column == null || a.at[column] > b.at[column] || scales.indices.none { a.said[it] * b.said[it] < 0 }) null else Opposites(column, a, b)
+        }
     }
 
     /** The runs that cooked practically what [idea] is about, oldest first. */
@@ -148,24 +178,17 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
      * column. The worlds may take one of the two answers for a slip and look elsewhere. No cook would.
      */
     val between: Map<Int, ClosedFloatingPointRange<Double>> by lazy {
-        val found = HashMap<Int, ClosedFloatingPointRange<Double>>()
-        val contradictory = HashSet<Int>()
-        for (a in runs) for (b in runs) {
-            val column = a.at.indices.singleOrNull { abs(a.at[it] - b.at[it]) >= ALIKE } ?: continue
-            if (a.at[column] > b.at[column] || scales.indices.none { a.said[it] * b.said[it] < 0 }) continue
-            val known = found[column]
-            val low = maxOf(a.at[column], known?.start ?: a.at[column])
-            val high = minOf(b.at[column], known?.endInclusive ?: b.at[column])
-            if (low < high) found[column] = low..high else contradictory += column
-        }
-        found - contradictory
+        opposites().groupBy { it.column }
+            .mapValues { (column, pairs) -> pairs.maxOf { it.low.at[column] }..pairs.minOf { it.high.at[column] } }
+            // Two answers against two others: then nobody knows.
+            .filterValues { !it.isEmpty() }
     }
 
     /** Tells apart everything the first [count] runs can teach, together with what was assumed before them. */
     fun fingerprint(count: Int): Long {
         val text = StringBuilder()
         scales.joinTo(text) { it.id }
-        columns.joinTo(text) { "${it.knobId} ${it.isHeat} ${it.effects.joinToString()}" }
+        columns.joinTo(text) { "${it.knobId} ${it.isHeat} ${it.effects.joinToString()} ${it.steep.joinToString()}" }
         runs.take(count).joinTo(text) { "${it.at.joinToString()} ${it.score} ${it.said.joinToString()} ${it.weight}" }
         return text.fold(-0x340d631b7bdddcdbL) { hash, c -> (hash xor c.code.toLong()) * 0x100000001b3L } // FNV-1a
     }
@@ -198,5 +221,9 @@ internal class Notebook(private val details: RecipeDetails, private val pantry: 
 
         /** Nobody tastes a difference this small, in notches. */
         const val ALIKE = 0.15
+
+        /** Most amounts move a taste by less than one step per notch. */
+        const val STEEP = 1.5
+        const val STEEPEST = 6.0
     }
 }
