@@ -26,8 +26,8 @@ internal class Sentence(val text: String) {
         private val HAS_DIGITS = Regex("""[0-9\u00BC-\u00BE\u2150-\u215E]""")
         private const val GAPS = """ \t\n\u00A0\u2009\u202F"""
 
-        /** In Hebrew "at 180" is written as one word, "ב-180", but the number counts for itself. */
-        private val WORD = Regex("""\p{L}+(?=-\p{N})|[\p{L}\p{N}](?:[^$GAPS]*[\p{L}\p{N}\]°º˚])?|[^$GAPS]""")
+        /** In Hebrew "at 180" is written as one word, "ב-180" or "ב180", but the number counts for itself. */
+        private val WORD = Regex("""\p{L}+(?=-\p{N})|[\u05D0-\u05EA]+(?=\p{N})|[\p{L}\p{N}](?:[^$GAPS]*[\p{L}\p{N}\]°º˚])?|[^$GAPS]""")
 
         /** Also with a typo in it: "egss" is the same as "eggs", but "pans" is not. */
         fun isSameWord(a: String?, b: String?): Boolean {

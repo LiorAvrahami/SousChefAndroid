@@ -27,7 +27,7 @@ internal class BareNames(private val known: Set<String>) {
         while (i < words.size) {
             val phrase = words.subList(i, phraseEnd(words, i))
             val name = phrase.dropWhile { it.key in ROUGHLY }
-            if (name.isNotEmpty() && !Naming.isTaken(words, i) && !isWith(COOKWARE, phrase)) {
+            if (name.isNotEmpty() && !Naming.isTaken(words.subList(0, i + 1), i) && !isWith(COOKWARE, phrase)) {
                 val before = words.subList(0, i).lastOrNull { it.key !in Words.OF && it.key != "the" }
                 val isSure = isUsed(text, words, i) && !isWith(ROUGHLY, phrase)
                 mentions += Mention(comparable(name), step, words[i].start, isSure, isRest = before != null && isRest(before))
@@ -74,7 +74,7 @@ internal class BareNames(private val known: Set<String>) {
 
     // ------------------------------------------------------------ orders
 
-    /** "Butter a loaf pan", "cream the butter" */
+    /** "Butter a loaf pan", "generously butter two pans", "cream the butter" */
     private fun isOrder(words: List<Word>, i: Int): Boolean {
         val word = words[i]
         if (word.isHebrew) return Activities.startsJob(words, i) || isFirst(words, i) && looksLikeOrder(word)
@@ -82,8 +82,8 @@ internal class BareNames(private val known: Set<String>) {
         val next = words.getOrNull(i + 1)?.takeIf { !it.detached }?.key ?: return false
         // "toast until golden", but "beat eggs, sugar until white"
         val isAlone = next == "until" && Words.verb(word) != null
-        return Activities.canStartOrder(words, i) &&
-            (next in Words.DETERMINERS || isFirst(words, i) && (next !in Words.PREPOSITIONS || isAlone))
+        val hasObject = next in Words.DETERMINERS || next in Words.NUMBER_WORDS || next[0].isDigit()
+        return Activities.canStartOrder(words, i) && (hasObject || isFirst(words, i) && (next !in Words.PREPOSITIONS || isAlone))
     }
 
     private fun isFirst(words: List<Word>, i: Int) = i == 0 || words[i].detached || words[i].stem != words[i].key

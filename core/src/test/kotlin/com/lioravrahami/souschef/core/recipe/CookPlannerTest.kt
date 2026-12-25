@@ -135,6 +135,41 @@ class CookPlannerTest {
         "מוסיפים את כל הקמח ו-2[כפות] סוכר" to "¼ cup",
     ).forEach { (text, amount) -> assertEquals(text, amount, page(text, scale = 2.0).cards.single().view.written) }
 
+    /** A sign of a portion is there, but it belongs to the ladle, the pan or the cutlets. */
+    @Test
+    fun whatIsUsedBitByBitIsATotal() = mapOf(
+        "Gradually add 100[g] sugar a little at a time" to "200 g", "Add 250[g] butter, 1[] piece at a time" to "500 g",
+        "Add 500[g] flour a cup at a time" to "1000 g", "Add 1[l] hot stock a ladle at a time" to "2 l",
+        "Add 3[] eggs one egg at a time" to "6",
+        "Cook 500[g] pasta per package directions" to "1000 g", "Soak 200[g] rice noodles per the packet" to "400 g",
+        "Brown 800[g] beef on each side" to "1600 g", "Sear 800[g] beef per side" to "1600 g",
+        "Put 4[] chicken thighs in the pan and brown them on each side" to "8",
+        "Brush 4[] steaks on each side with oil" to "8", "Brown the chicken on each side in 2[tbsp] oil" to "¼ cup",
+        "Dip the cutlets in 150[g] breadcrumbs and repeat with the remaining cutlets" to "300 g",
+        "מוסיפים 100[גרם] סוכר מעט בכל פעם" to "200 g", "מוסיפים 200[גרם] חמאה קוביה בכל פעם" to "400 g",
+        "לטגן 500[גרם] שניצל על כל צד עד הזהבה" to "1000 g",
+    ).forEach { (text, amount) ->
+        val plan = plan(Step.Text(text), scale = 2.0)
+        assertEquals(text, amount, (plan.pages.single() as CookPage.Do).cards.single().view.written)
+        assertEquals("to get ready: $text", amount, plan.gather.single().view.written)
+    }
+
+    /** The same signs, and here they do mean the amount. */
+    @Test
+    fun whatIsTakenAgainAndAgainIsNoTotal() = listOf(
+        "Add 1[cup] of flour at a time", "Add 1/2[cup] of the flour at a time", "Fry 2[] chicken breasts at a time",
+        "Add 1[cup] water per packet of noodles",
+        "Spread 1[tbsp] butter on each side of the bread", "Brush each side with 1[tbsp] oil", "Fill each roll with 2[tbsp] cream",
+        "Put 1[tbsp] jam and cream on each scone",
+        "Roll 40[g] of dough into a ball and repeat", "Roll 40[g] of the dough into a ball and repeat with the remaining dough",
+        "Fry 4[] patties and repeat with the other patties",
+        "מוסיפים 2[כפות] קמח בכל פעם", "מורחים 1[כף] חמאה על כל צד",
+        "יוצקים 0.25[כוס] בלילה למחבת וחוזרים על הפעולה עם שאר הבלילה",
+    ).forEach { text ->
+        val plan = plan(Step.Text(text), scale = 2.0)
+        assertEquals(text, emptyList<AmountCard>(), (plan.pages.single() as CookPage.Do).cards + plan.gather)
+    }
+
     @Test
     fun strayMarksInCopiedTextDoNoHarm() {
         assertEquals("Add rice and bake 5 min", page("Add 1[cup] rice \uFFFC and bake 5[min]").plainText)
@@ -243,6 +278,8 @@ class CookPlannerTest {
         "Bake covered for 30[min], then uncovered for another 15[min]" to listOf("Bake", "Bake uncovered"),
         "Bake 10[min] at 250[°C] and 20[min] at 200[°C]" to listOf("Bake", "Bake at 200 °C"),
         "Boil the potatoes for 20[min] and the beans for 5[min]" to listOf("Boil the potatoes", "Boil the beans"),
+        "Chill for 1[hour] before baking for 40[min]" to listOf("Chill", "Bake"),
+        "Cool about 30[min] before covering the bowl and refrigerating for 4[hours]" to listOf("Cool", "Refrigerate"),
         "Rest 10[min], 5[min] more" to listOf("Rest", "Rest"),
         "לבשל את הביצים 7[דקות] ולהעביר למים קרים ל-5[דקות]" to listOf("לבשל את הביצים", "להעביר למים קרים"),
         "לאפות 20[דקות], להסיר את המכסה ולאפות עוד 15[דקות]" to listOf("לאפות", "להסיר את המכסה ולאפות"),

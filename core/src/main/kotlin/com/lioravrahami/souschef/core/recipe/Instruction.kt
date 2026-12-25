@@ -31,7 +31,7 @@ internal class Instruction(private val text: StepText, private val amounts: List
         return when {
             !isIngredient(amount, around) -> Place.SENTENCE
             // A card alone would say "do this once".
-            PerPiece.isPerPiece(amount.unit, around) -> if (PerPiece.isForEach(around)) Place.BOTH else Place.SENTENCE
+            PerPiece.isPerPiece(amount, around) -> if (PerPiece.isForEach(around)) Place.BOTH else Place.SENTENCE
             // "1[cup] and 2[tbsp] of water" stays together.
             previous != null && previous != Place.CARD && JOINT.containsMatchIn(around.before) -> Place.BOTH
             isMissed(amount, around) -> Place.BOTH

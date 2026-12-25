@@ -61,6 +61,38 @@ class EverydayRecipesTest {
         )
     }
 
+    /** Whatever else may be behind the first time, "and bake for 40 minutes" is no other choice. */
+    @Test
+    fun theNextJobHasItsOwnTimer() = mapOf(
+        "Refrigerate for 2 hours or overnight and bake for 40 minutes at 180C" to listOf("Refrigerate 2 h", "Bake 40 min"),
+        "Marinate 30 minutes or overnight and grill for 10 minutes" to listOf("Marinate 30 min", "Grill 10 min"),
+        "Bake for 25 minutes or just until set and cool for 1 hour" to listOf("Bake 25 min", "Cool 1 h"),
+        "Bake 20 minutes or to a golden brown and leave in the tin for 10 minutes" to listOf("Bake 20 min", "Leave in the tin 10 min"),
+        "Boil the pasta for 8 minutes or according to the package and simmer in the sauce for 2 minutes" to
+            listOf("Boil the pasta 8 min", "Simmer in the sauce 2 min"),
+        "Marinate for 2 hours or chill overnight and grill for 10 minutes" to listOf("Marinate 2 h", "Grill 10 min"),
+        "Refrigerate for 2 hours or overnight before baking for 40 minutes" to listOf("Refrigerate 2 h", "Bake 40 min"),
+        "Marinate for 1 hour or overnight in the fridge and 30 minutes at room temperature" to
+            listOf("Marinate 1 h", "Marinate at room temperature 30 min"),
+        "Bake for 20 minutes and let cool for up to 10 minutes" to listOf("Bake 20 min", "Let cool 10 min"),
+        "לשים 10 דקות או עד לקבלת בצק חלק ומתפיחים שעה" to listOf("לשים 10 min", "מתפיחים 1 h"),
+        "אופים 40 דקות או עד להזהבה ומצננים 20 דקות" to listOf("אופים 40 min", "מצננים 20 min"),
+        "מקררים שעתיים או לילה שלם ואופים 40 דקות" to listOf("מקררים 2 h", "אופים 40 min"),
+        "אופים חצי שעה או קצת יותר ומצננים רבע שעה" to listOf("אופים 30 min", "מצננים 15 min"),
+    ).forEach { (typed, both) -> assertEquals(typed, both, timers(typed)) }
+
+    /** "Or microwave" is what else could be done, not what comes next. */
+    @Test
+    fun anotherWayToDoItIsNoSecondTimer() = listOf(
+        "Steam for 12 minutes or microwave for 4 minutes",
+        "Fry the chicken for 10 minutes or the beef and onions for 5 minutes",
+        "Let it rest for 10 minutes or cover and chill for up to 24 hours",
+        "Marinate for 2 hours or, for a deeper flavour, up to 24 hours",
+        "מבשלים על אש נמוכה 3 שעות או בסיר לחץ 45 דקות",
+        "מקררים 30 דקות או מכסים ומשאירים עד 4 שעות",
+        "משרים שעה ועד 4 שעות",
+    ).forEach { assertEquals(it, 1, timers(it).size) }
+
     @Test
     fun theSecondTimerSaysWhatToDoNow() {
         val eggs = timers("Boil 6 eggs for 7 minutes and put them in cold water for 5 minutes")

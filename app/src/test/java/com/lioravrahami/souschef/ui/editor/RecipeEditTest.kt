@@ -52,6 +52,17 @@ class RecipeEditTest {
 
     // ---------------------------------------------------------------- the same dish
 
+    /** An hour and 30 minutes are one time, so there is nothing to ask about. */
+    @Test
+    fun aLongerTimeIsTheSameDish() {
+        val bread = recipe(Step.Text("Bake for 1[hour] at 180[°C]"))
+        val edit = bread.cooked(7.0).edit { write(1, "Bake for 1 hour 30 minutes at 180 °C") }
+        assertNull(edit.difference(bread))
+        val saved = edit.applyTo(bread, Way.IN_PLACE)
+        assertEquals(listOf(1.5, 180.0), RecipeText.values(saved.current!!.steps))
+        assertEquals(bread.knobs(), saved.knobs())
+    }
+
     @Test
     fun betterWordsChangeTheVersionItself() {
         val edit = rice.cooked(7.0).edit { write(2, "Pour in 400 g water and 3 shakes of salt") }

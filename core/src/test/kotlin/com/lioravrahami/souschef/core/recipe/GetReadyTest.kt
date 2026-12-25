@@ -193,6 +193,172 @@ class GetReadyTest {
         "Brush the dough with the butter. > butter, melted 50 g",
     )
 
+    /** It says when to stop pouring, not how much there is. */
+    @Test
+    fun whatGoesInLittleByLittleShowsItsTotalThere() = check(
+        """
+        100 g butter
+        2 1/2 cups all-purpose flour
+        """,
+        """
+        Cream the butter.
+        Start adding in the flour, 1/2 cup at a time.
+        Roll out the dough, using extra flour as needed.
+        """,
+        "Cream the butter. > butter 100 g",
+        "Start adding in the flour, ½ cup at a time. > all-purpose flour 2½ cups",
+        "Roll out the dough, using extra flour as needed.",
+    )
+
+    /** Most of it is in the bowl already, but nobody knows if that was all from the list. So the whole is only on the first page. */
+    @Test
+    fun nothingGoesInTwice() {
+        check(
+            """
+            5 cups flour
+            2 eggs
+            """,
+            """
+            Mix 500 g flour with one egg.
+            Add the second egg.
+            Knead, adding more flour as necessary.
+            """,
+            "Get ready: flour, eggs > flour 5 cups, eggs 2",
+            "Mix flour with 1 egg. > flour 500 g, egg 1",
+            "Add the second egg.",
+            "Knead, adding more flour as necessary.",
+        )
+        check(
+            """
+            200 g cashews
+            5 tbsp water
+            """,
+            """
+            Soak the cashews in hot water.
+            Blend them with 60 ml water.
+            """,
+            "Get ready: water > water ¼ cup + 1 tbsp",
+            "Soak the cashews in hot water. > cashews 200 g",
+            "Blend them with water. > water 60 ml",
+        )
+    }
+
+    /** The crust, the cream and the soak have sugar or milk of their own. */
+    @Test
+    fun aMeasuredPartBelongsToTheLineItFits() {
+        check(
+            """
+            1/4 cup sugar
+            1 1/2 cups sugar
+            """,
+            """
+            Heat the cream with 1/2 cup sugar.
+            Beat the yolks with 1 cup sugar.
+            Mix the crumbs with the sugar.
+            """,
+            "Heat the cream with sugar. > sugar ½ cup",
+            "Beat the yolks with sugar. > sugar 1 cup",
+            "Mix the crumbs with the sugar. > sugar ¼ cup",
+        )
+        check(
+            """
+            1/3 cup whole milk
+            1/2 cup whole milk
+            1 tsp vanilla
+            """,
+            """
+            Stir in 1/3 cup whole milk and 1 tsp vanilla.
+            Pour the whole milk over the cake.
+            """,
+            "Stir in whole milk and vanilla. > whole milk ⅓ cup, vanilla 1 tsp",
+            "Pour the whole milk over the cake. > whole milk ½ cup",
+        )
+        check(
+            """
+            2 tbsp olive oil
+            2 tbsp olive oil
+            """,
+            """
+            Rub the fish with 2 tbsp olive oil.
+            Toss the tomatoes with 2 tbsp olive oil.
+            Spread them out, still coated in oil.
+            """,
+            "Rub the fish with olive oil. > olive oil 2 tbsp",
+            "Toss the tomatoes with olive oil. > olive oil 2 tbsp",
+            "Spread them out, still coated in oil.",
+        )
+    }
+
+    /** The cake has butter as well, but its step does not say so. What stands around it on the list tells that this is the other one. */
+    @Test
+    fun namesakesAreKnownByTheirNeighbours() = check(
+        """
+        250 g flour
+        85 g butter, melted
+        1 tsp vanilla
+        3 eggs
+        85 g butter, softened
+        1 tbsp milk
+        1/2 tsp vanilla
+        200 g icing sugar
+        """,
+        """
+        Beat all the cake ingredients together.
+        For the frosting, work the butter, milk and vanilla into the icing sugar.
+        """,
+        "Get ready: flour; butter, melted; vanilla; eggs > flour 250 g, butter 85 g, vanilla 1 tsp, eggs 3",
+        "Beat all the cake ingredients together.",
+        "For the frosting, work the butter, milk and vanilla into the icing sugar. > " +
+            "butter, softened 85 g, milk 1 tbsp, vanilla ½ tsp, icing sugar 200 g",
+    )
+
+    /** One place too few or too many, and nothing else to go by: then both are on the first page. */
+    @Test
+    fun namesakesNobodyCanTellApartStayTogether() {
+        check(
+            """
+            100 g butter, cold
+            50 g butter, melted
+            200 g flour
+            """,
+            "Rub the butter into the flour.",
+            "Get ready: butter, cold; butter, melted > butter 100 g, butter 50 g",
+            "Rub the butter into the flour. > flour 200 g",
+        )
+        check(
+            """
+            125 g butter
+            2 eggs
+            50 g butter, cubed
+            1 tsp vanilla
+            """,
+            """
+            Melt the butter in a pan.
+            Beat the eggs into the butter.
+            Stir in the butter and the vanilla.
+            """,
+            "Get ready: butter; butter, cubed > butter 125 g, butter 50 g",
+            "Melt the butter in a pan.",
+            "Beat the eggs into the butter. > eggs 2",
+            "Stir in the butter and the vanilla. > vanilla 1 tsp",
+        )
+    }
+
+    /** Said twice in one line it is still one thing. */
+    @Test
+    fun oneLineGoesToOnePlace() = check(
+        """
+        2 cups bananas, mashed (about 4 bananas)
+        2 eggs
+        """,
+        """
+        Beat the eggs.
+        Stir in the bananas.
+        """,
+        "Beat the eggs. > eggs 2",
+        "Stir in the bananas. > bananas 2 cups, bananas 4",
+    )
+
     /** Whatever the list says about how much must not get lost with its page. */
     @Test
     fun roughAmountsAreCardsToo() = check(
@@ -307,6 +473,7 @@ class GetReadyTest {
         check("1 tsp baking powder", "Dust with cocoa powder.")
         check("1 red onion\n3 spring onions", "Fry the onions.")
         check("100 g butter", "Butter the tin.")
+        check("100 g butter", "Generously butter two round pans.")
         check("100 g cream", "Cream the sugar.")
         check("כף שמן שומשום\n3 כפות שמן", "מחממים את השמן.", "שמן")
         check("כפית אבקת אפייה", "מפזרים אבקת סוכר.")

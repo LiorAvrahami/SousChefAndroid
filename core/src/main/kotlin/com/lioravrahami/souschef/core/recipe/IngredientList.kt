@@ -40,10 +40,20 @@ internal class IngredientList(
     private val mentionsByName: Map<List<String>?, List<Mention>> =
         (names + amountsByName[null].orEmpty().map(measuredNames::getValue)).let { all -> mentions.groupBy { meant(it.name, all) } }
 
-    /** Each amount belongs to one item only: of butter for the dough and butter for the filling to the one with the same number. */
-    private val amountsByItem: Map<Int, List<Amount>> = names.indices.groupBy { names[it] }.flatMap { (name, twins) ->
-        amountsByName[name].orEmpty().groupBy { amount -> twins.firstOrNull { isNearly(amount, items[it].amount) } ?: twins[0] }.toList()
-    }.toMap()
+    /** What each piece gets, "add the flour, 1/2[cup] at a time", says nothing about how much is used of an item. */
+    private val amountsByItem: Map<Int, List<Amount>> = HashMap<Int, List<Amount>>().also { shares ->
+        names.indices.groupBy { names[it] }.forEach { (name, twins) ->
+            amountsByName[name].orEmpty().filterNot { PerPiece.isPerPiece(it, around(it)) }.forEach { amount ->
+                shares.merge(ownerOf(amount, twins, shares), listOf(amount)) { all, one -> all + one }
+            }
+        }
+    }
+
+    /** Butter for the dough or butter for the filling: the [amount] belongs to the one with the same number, else to the first that still has as much. */
+    private fun ownerOf(amount: Amount, twins: List<Int>, shares: Map<Int, List<Amount>>): Int =
+        twins.firstOrNull { shares[it] == null && isNearly(amount, items[it].amount) }
+            ?: twins.firstOrNull { used(shares[it].orEmpty() + amount, items[it].amount) <= 1 / NEARLY_ALL }
+            ?: twins[0]
 
     /** The one of [candidates] that fits [name] best; null when none does, or several do. */
     private fun meant(
@@ -64,9 +74,11 @@ internal class IngredientList(
         amountsOf(i).takeIf { parts -> parts.any(::isPart) || mentionsOf(i).any { it.isRest } }.orEmpty()
 
     private fun isPart(amount: Amount): Boolean {
-        val around = texts.getValue(amount.stepIndex).around(checkNotNull(amount.span))
+        val around = around(amount)
         return OF_THE.containsMatchIn(around.after) || Words.split(around.before).lastOrNull()?.let(::isRest) == true
     }
+
+    private fun around(amount: Amount): Surroundings = texts.getValue(amount.stepIndex).around(checkNotNull(amount.span))
 
     /** The places that name the item at [i] without an amount. */
     fun mentionsOf(i: Int): List<Mention> = mentionsByName[names[i]].orEmpty().map { mention ->
@@ -81,12 +93,18 @@ internal class IngredientList(
         val whole = items[i].amount ?: return false
         // A cup is not exactly 188 g of rice. But if the text goes on with "the remaining rice", there is some.
         val all = if (mentionsOf(i).any { it.isRest }) EXACTLY_ALL else NEARLY_ALL
-        return amountsOf(i).sumOf { it.inUnitOf(whole, it.value, pantry) ?: return false } >= all * whole.value
+        return used(amountsOf(i), whole).let { it.isFinite() && it >= all }
     }
 
-    private fun isNearly(amount: Amount, item: Amount?): Boolean {
-        val value = item?.let { amount.inUnitOf(it, amount.value, pantry) } ?: return false
-        return value in NEARLY_ALL * item.value..item.value / NEARLY_ALL
+    /** Whether these [amounts] are more than half of the item at [i]. */
+    fun isMost(amounts: List<Amount>, i: Int): Boolean = used(amounts, items[i].amount).let { it.isFinite() && it > 0.5 }
+
+    private fun isNearly(amount: Amount, item: Amount?): Boolean = used(listOf(amount), item) in NEARLY_ALL..1 / NEARLY_ALL
+
+    /** The share of the [whole] that these amounts are together; infinite if they cannot be compared. */
+    private fun used(amounts: List<Amount>, whole: Amount?): Double {
+        if (whole == null) return Double.POSITIVE_INFINITY
+        return amounts.sumOf { it.inUnitOf(whole, it.value, pantry) ?: return Double.POSITIVE_INFINITY } / whole.value
     }
 
     companion object {
