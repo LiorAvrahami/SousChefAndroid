@@ -2,62 +2,59 @@ package com.lioravrahami.souschef
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.ComposeTestRule
+import android.graphics.Bitmap
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import com.lioravrahami.souschef.data.model.Recipe
-import com.lioravrahami.souschef.data.model.Step
-import com.lioravrahami.souschef.data.model.Trial
-import com.lioravrahami.souschef.data.model.TrialMode
-import com.lioravrahami.souschef.domain.recipe.StepParser
-import kotlinx.coroutines.runBlocking
+import com.lioravrahami.souschef.timer.KitchenTimers
+import java.io.File
 
-/** Shared helpers for the on-device tests. */
+/** Shared helpers for the tests that run on a phone or an emulator. */
 object TestSupport {
     val context: Context get() = ApplicationProvider.getApplicationContext()
-    val container: AppContainer get() = AppContainer.from(context)
+    val app: AppContainer get() = AppContainer.from(context)
+    val timers: KitchenTimers get() = app.timers
     val device: UiDevice get() = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
 
-    /** Aborts any cooking session, silences any alarm. Leaves recipes alone. */
-    fun resetSessions() = runBlocking {
-        container.repository.getInProgressTrials().forEach { container.sessions.abort(it.id) }
-        container.timerScheduler.cancel()
-        container.timerScheduler.stopRinging()
-    }
-
-    fun createRecipe(name: String, steps: List<Step>): Recipe = runBlocking {
-        container.repository.createRecipe(name, steps)
-    }
-
-    /** Starts a cooking session of the recipe's only version with the values as written. */
-    fun startSession(recipe: Recipe): Trial = runBlocking {
-        val version = container.repository.getDetails(recipe.id)!!.versions.first()
-        container.sessions.start(recipe.id, version.id, StepParser.baseValues(version.steps), TrialMode.AS_WRITTEN)
-    }
-
-    fun launchIntent(trialId: String? = null): Intent =
-        Intent(context, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (trialId != null) putExtra(MainActivity.EXTRA_TRIAL_ID, trialId)
+    /** Opens the app. A phone that has only just started may swallow the first attempts. */
+    fun openApp() {
+        repeat(4) {
+            context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            if (happensWithin(10_000) { device.currentPackageName == context.packageName }) return
+            // "Pixel Launcher isn't responding": an emulator that has only just started is slow.
+            runCatching { device.findObject(By.text("Close app"))?.click() }
         }
+        val there = device.findObjects(By.textContains("")).mapNotNull { runCatching { it.text }.getOrNull() }
+        throw AssertionError("The app does not come to the front. There is ${device.currentPackageName}, showing $there")
+    }
 
-    /** Polls [condition] (off the UI thread) until true or [timeoutMs] elapses. */
+    fun stopAllTimers() = timers.timers.value.forEach { timers.stop(it.id) }
+
+    /** Whether the phone itself says that an alarm is sounding, whatever this app believes. */
+    fun anAlarmIsSounding(): Boolean = context.getSystemService(AudioManager::class.java)
+        .activePlaybackConfigurations.any { it.audioAttributes.usage == AudioAttributes.USAGE_ALARM }
+
     fun waitFor(timeoutMs: Long, what: String, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (condition()) return
-            Thread.sleep(200)
-        }
-        throw AssertionError("Timed out after $timeoutMs ms waiting for: $what")
+        if (!happensWithin(timeoutMs, condition)) throw AssertionError("Waited $timeoutMs ms in vain for: $what")
     }
-}
 
-fun ComposeTestRule.waitForTag(tag: String, timeoutMs: Long = 15_000) =
-    waitForNode(hasTestTag(tag), timeoutMs)
+    private fun happensWithin(timeoutMs: Long, condition: () -> Boolean): Boolean {
+        val end = SystemClock.elapsedRealtime() + timeoutMs
+        while (!condition()) {
+            if (SystemClock.elapsedRealtime() > end) return false
+            Thread.sleep(50)
+        }
+        return true
+    }
 
-fun ComposeTestRule.waitForNode(matcher: SemanticsMatcher, timeoutMs: Long = 15_000) {
-    waitUntil(timeoutMs) { onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+    /** A picture of the whole screen, system included. The script collects them for people (and AIs) to look at. */
+    fun screenshot(name: String) {
+        val picture = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+        val folder = File(context.filesDir, "screenshots").apply { mkdirs() }
+        File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }

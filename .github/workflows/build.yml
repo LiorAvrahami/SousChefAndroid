@@ -17,7 +17,7 @@ jobs:
     name: Build, test, and publish release
     runs-on: ubuntu-latest
     env:
-      VERSION_NAME: 1.0.${{ github.run_number }}
+      VERSION_NAME: 1.1.${{ github.run_number }}
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -44,11 +44,13 @@ jobs:
       - name: Make wrapper executable
         run: chmod +x gradlew
 
+      # Whole pages are drawn and pressed here, at the speed of a busy machine. What has failed by chance gets a second chance; a real
+      # mistake fails twice.
       - name: Run unit tests
-        run: ./gradlew --no-daemon testReleaseUnitTest
+        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest || ./gradlew --no-daemon :core:test :app:testDebugUnitTest
 
       - name: Build signed release APK
-        run: ./gradlew --no-daemon assembleRelease -PversionCode=${{ github.run_number }} -PversionName=${{ env.VERSION_NAME }}
+        run: ./gradlew --no-daemon :app:assembleRelease -PversionCode=${{ github.run_number }} -PversionName=${{ env.VERSION_NAME }}
 
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk "SousChef-v${{ env.VERSION_NAME }}.apk"

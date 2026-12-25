@@ -20,4 +20,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "SousChef"
+include(":core")
 include(":app")
+include(":core-on-phone")

@@ -1,27 +1,33 @@
-name: On-device smoke test
+name: On-device tests
 
-# Boots an Android emulator, installs the app and drives it like a user would.
-# It does not block the release build (build.yml); it exists to catch crashes and
-# broken flows that compiling alone cannot detect. Screenshots and logs are uploaded
-# as an artifact named "ui-test-output".
+# Boots Android emulators, old and new, and proves that the app works there (.github/scripts/run-ui-tests.sh). Above all that
+# timers ring: with the screen off, in deep sleep with battery saver, after the app was killed, swiped away or updated, with a
+# changed clock and after a reboot.
+# It does not block the release build (build.yml). How late every alarm was is shown in the summary of the run; screenshots and
+# logs are attached to it as "ui-test-output".
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      pictures-in-log:
+        description: Also write the screenshots into the log (for an AI that cannot download them)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ui-test-main
+  group: ui-test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  emulator:
-    name: Smoke test on emulator
+  build:
+    name: Build the app and its tests
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -43,19 +49,55 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Make scripts executable
-        run: chmod +x gradlew .github/scripts/*.sh
-
-      # Two builds of the same app that differ only in version code, to prove that
-      # installing an update keeps the user's recipes.
-      - name: Build app (version 1), app (version 2) and test APK
+      - name: Build
         run: |
-          ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest -PversionCode=1 -PversionName=1.0.1-test
-          mkdir -p ui-test-apks
-          cp app/build/outputs/apk/debug/app-debug.apk ui-test-apks/app-v1.apk
+          chmod +x gradlew
+          # Newer than anything released, or the phone would refuse the update.
+          ./gradlew --no-daemon -PversionCode=1000 :app:assembleDebug :app:assembleDebugAndroidTest \
+            :core-on-phone:lintDebug :core-on-phone:assembleDebugAndroidTest
+          mkdir ui-test-apks
+          cp app/build/outputs/apk/debug/app-debug.apk ui-test-apks/app.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk ui-test-apks/app-test.apk
-          ./gradlew --no-daemon assembleDebug -PversionCode=2 -PversionName=1.0.2-test
-          cp app/build/outputs/apk/debug/app-debug.apk ui-test-apks/app-v2.apk
+          cp core-on-phone/build/outputs/apk/androidTest/debug/core-on-phone-debug-androidTest.apk ui-test-apks/core-test.apk
+
+      - name: Fetch the last release of the first Sous Chef, to try the update with
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1.0.5 --repo "$GITHUB_REPOSITORY" --pattern "*.apk" --output ui-test-apks/first-app.apk
+
+      - name: Hand the APKs to the emulators
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-apks
+          path: ui-test-apks/
+          retention-days: 1
+
+  emulator:
+    name: Android API ${{ matrix.api-level }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # From the oldest Android the app runs on (8) to the newest (17).
+        api-level: ["26", "31", "33", "34", "35", "36", "37.0"]
+        include:
+          - trials: "yes"
+          # These lack some of the commands that make life hard for the phone.
+          - api-level: "26"
+            trials: "no"
+          - api-level: "31"
+            trials: "no"
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Fetch the APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: ui-test-apks
+          path: ui-test-apks/
 
       - name: Enable KVM for the emulator
         run: |
@@ -63,22 +105,38 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run smoke tests on emulator
+      # "google_apis" images allow "adb root", which the script needs to kill the app and to read its diary.
+      - name: Run the tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
           target: google_apis
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash .github/scripts/run-ui-tests.sh
+          script: TRIALS=${{ matrix.trials }} bash .github/scripts/run-ui-tests.sh
 
-      - name: Upload screenshots and logs
+      - name: Upload screenshots, logs and measurements
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-test-output
+          name: ui-test-output-api-${{ matrix.api-level }}
           path: ui-test-output/
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Write the screenshots into the log
+        if: always() && inputs.pictures-in-log
+        run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install --quiet pillow
+          /tmp/venv/bin/python - <<'EOF'
+          import base64, glob, io, os
+          from PIL import Image
+          for path in sorted(glob.glob("ui-test-output/screenshots/*.png")):
+              small = io.BytesIO()
+              picture = Image.open(path).convert("RGB")
+              picture.thumbnail((400, 900))
+              picture.save(small, "JPEG", quality=45)
+              print("PICTURE", os.path.basename(path)[:-4], base64.b64encode(small.getvalue()).decode())
+          EOF

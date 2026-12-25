@@ -1,200 +1,162 @@
 package com.lioravrahami.souschef.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.lioravrahami.souschef.AppContainer
-import com.lioravrahami.souschef.data.model.Recipe
 import com.lioravrahami.souschef.ui.components.BigButton
-import com.lioravrahami.souschef.ui.components.ScreenScaffold
-import kotlinx.coroutines.delay
+import com.lioravrahami.souschef.ui.components.ButtonRole
+import com.lioravrahami.souschef.ui.components.ConfirmDialog
+import com.lioravrahami.souschef.ui.components.Loading
+import com.lioravrahami.souschef.ui.components.MessagePage
+import com.lioravrahami.souschef.ui.components.SousCard
+import com.lioravrahami.souschef.ui.components.SousScreen
+import com.lioravrahami.souschef.ui.components.ago
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
-/** What the typed-confirmation dialog is about to delete forever. */
-private sealed interface PendingDelete {
-    data class One(val recipeId: String, val name: String) : PendingDelete
-    data object All : PendingDelete
+internal data class TrashedRecipe(val id: String, val name: String, val deletedAt: Long, val runs: Int)
+
+internal data class TrashState(
+    val recipes: List<TrashedRecipe>,
+    /** Name of the recipe that was brought back last. */
+    val restored: String? = null,
+)
+
+internal class TrashViewModel(private val app: AppContainer) : ViewModel() {
+    private val restored = MutableStateFlow<String?>(null)
+
+    /** Null while loading. */
+    val state: StateFlow<TrashState?> = combine(
+        app.repository.trash.map { trash ->
+            trash.map { TrashedRecipe(it.id, it.name, it.deletedAt ?: it.updatedAt, app.repository.details(it.id)?.doneTrials?.size ?: 0) }
+        },
+        restored,
+        ::TrashState,
+    ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    // All in the app's own scope: what the cook has decided happens, even if they leave at once.
+    fun restore(recipe: TrashedRecipe) {
+        app.scope.launch {
+            app.repository.restore(recipe.id)
+            restored.value = recipe.name
+        }
+    }
+
+    fun deleteForever(recipes: List<TrashedRecipe>) {
+        app.scope.launch { recipes.forEach { app.repository.deleteForever(it.id) } }
+    }
 }
 
-/**
- * Lists recipes in the trash. Each can be restored or deleted forever; "Empty trash"
- * deletes all of them. Permanent deletion always requires typing "delete".
- */
 @Composable
-fun TrashScreen(
-    container: AppContainer,
+fun TrashScreen(app: AppContainer, onBack: () -> Unit) {
+    val vm: TrashViewModel = viewModel(factory = viewModelFactory { initializer { TrashViewModel(app) } })
+    val state by vm.state.collectAsStateWithLifecycle()
+    TrashPage(state, onBack, vm::restore, vm::deleteForever)
+}
+
+@Composable
+internal fun TrashPage(
+    state: TrashState?,
     onBack: () -> Unit,
+    onRestore: (TrashedRecipe) -> Unit,
+    onDeleteForever: (List<TrashedRecipe>) -> Unit,
+    today: LocalDate = LocalDate.now(),
 ) {
-    val repository = container.repository
-    val trash by repository.observeTrash().collectAsStateWithLifecycle(initialValue = null)
-    val scope = rememberCoroutineScope()
-    var pending by remember { mutableStateOf<PendingDelete?>(null) }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
-
-    // Refresh "deleted 5 minutes ago" texts while the screen is open.
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(60_000)
-            now = System.currentTimeMillis()
-        }
-    }
-
-    fun launchAction(action: suspend () -> Unit) {
-        scope.launch {
-            try {
-                action()
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                error = e.message ?: e.toString()
-            }
-        }
-    }
-
-    ScreenScaffold(title = "Trash", onBack = onBack) { inner ->
-        val recipes = trash?.sortedByDescending { it.deletedAt ?: 0L }
-        Column(
-            modifier = Modifier
-                .padding(inner)
-                .fillMaxSize(),
-        ) {
-            when {
-                recipes == null -> Unit
-                recipes.isEmpty() -> EmptyTrash(Modifier.weight(1f))
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        item {
-                            HelpText("Recipes stay here until you delete them forever. Restoring brings back every version and cooking.")
-                        }
-                        items(recipes, key = { it.id }) { recipe ->
-                            TrashedRecipeCard(
-                                recipe = recipe,
-                                now = now,
-                                onRestore = { launchAction { repository.restoreFromTrash(recipe.id) } },
-                                onDeleteForever = { pending = PendingDelete.One(recipe.id, recipe.name) },
-                            )
-                        }
-                    }
-                    HorizontalDivider()
-                    BigButton(
-                        text = "Empty trash (${recipes.size})",
-                        onClick = { pending = PendingDelete.All },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                        ),
-                        modifier = Modifier.padding(16.dp),
-                    )
+    /** What the cook is being asked about. */
+    var doomed by remember { mutableStateOf(emptyList<TrashedRecipe>()) }
+    SousScreen("Trash", onBack = onBack) { padding ->
+        when {
+            state == null -> Loading(Modifier.padding(padding))
+            state.recipes.isEmpty() -> MessagePage(
+                title = if (state.restored == null) "Nothing in here" else "${inQuotes(state.restored)} is back",
+                text = if (state.restored == null) "Recipes you throw away wait here, in case you change your mind." else "You find it with your other recipes. The trash is empty now.",
+                modifier = Modifier.padding(padding),
+            )
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (state.restored != null) item(key = "restored") { Hint("${inQuotes(state.restored)} is back with your other recipes.", good = true) }
+                items(state.recipes, key = { it.id }) { recipe ->
+                    TrashCard(recipe, today, onRestore = { onRestore(recipe) }, onDelete = { doomed = listOf(recipe) })
+                }
+                if (state.recipes.size > 1) {
+                    item(key = "all") { BigButton("Empty the trash", { doomed = state.recipes }, role = ButtonRole.DANGER) }
                 }
             }
         }
     }
-
-    when (val p = pending) {
-        is PendingDelete.One -> TypedDeleteDialog(
-            title = "Delete \"${p.name}\" forever?",
-            message = "The recipe, all its versions and all its cookings will be erased from this phone.",
-            confirmLabel = "Delete forever",
+    if (doomed.isNotEmpty()) {
+        ConfirmDialog(
+            title = if (doomed.size == 1) "Delete ${inQuotes(doomed.single().name)} for good?" else "Delete all ${doomed.size} recipes for good?",
+            text = doomed.lossInWords(),
+            confirm = "Delete",
+            dismiss = "Keep",
+            danger = true,
             onConfirm = {
-                pending = null
-                launchAction { repository.purge(p.recipeId) }
+                onDeleteForever(doomed)
+                doomed = emptyList()
             },
-            onDismiss = { pending = null },
+            onDismiss = { doomed = emptyList() },
         )
-        PendingDelete.All -> TypedDeleteDialog(
-            title = "Empty the trash?",
-            message = "Every recipe in the trash (${trash?.size ?: 0}), with all versions and cookings, will be erased from this phone.",
-            confirmLabel = "Empty trash",
-            onConfirm = {
-                pending = null
-                launchAction { repository.emptyTrash() }
-            },
-            onDismiss = { pending = null },
-        )
-        null -> Unit
-    }
-
-    error?.let { message ->
-        MessageDialog(title = "Something went wrong", message = message, onDismiss = { error = null })
     }
 }
 
+private fun List<TrashedRecipe>.lossInWords(): String {
+    val runs = sumOf { it.runs }
+    val what = if (size == 1) "The recipe" else "The recipes"
+    return (if (runs > 0) "$what and ${counted(runs, "run")} with scores and comments will be gone. " else "$what will be gone. ") +
+        "Nobody can bring that back."
+}
+
 @Composable
-private fun EmptyTrash(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+private fun TrashCard(recipe: TrashedRecipe, today: LocalDate, onRestore: () -> Unit, onDelete: () -> Unit) {
+    SousCard {
         Text(
-            "The trash is empty.\nDeleted recipes show up here until you delete them forever.",
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
+            recipe.name,
+            style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Content),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            "Thrown away ${ago(recipe.deletedAt, today)}" + if (recipe.runs > 0) " · ${counted(recipe.runs, "run").replace(' ', '\u00A0')}" else "",
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun TrashedRecipeCard(
-    recipe: Recipe,
-    now: Long,
-    onRestore: () -> Unit,
-    onDeleteForever: () -> Unit,
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(recipe.name, style = MaterialTheme.typography.headlineSmall)
-            recipe.deletedAt?.let {
-                Text(
-                    "Deleted ${relativeTime(it, now)}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            BigButton(text = "Restore", onClick = onRestore)
-            OutlinedButton(
-                onClick = onDeleteForever,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp),
-            ) {
-                Text("Delete forever", style = MaterialTheme.typography.titleLarge)
-            }
+        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BigButton("Bring it back", onRestore)
+            BigButton("Delete for good", onDelete, role = ButtonRole.QUIET)
         }
     }
 }
